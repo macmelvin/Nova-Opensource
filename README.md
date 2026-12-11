@@ -186,4 +186,4 @@ python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 
 ## Licence
 
-Not yet chosen. Until a LICENSE file is added, do not redistribute.
+Apache License 2.0, copyright 2026 Bricks2Clicks-Consulting. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

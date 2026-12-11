@@ -35,7 +35,7 @@ Model behaviour was not re-tested; see [RELEASE-READINESS.md](RELEASE-READINESS.
 - [ ] Decide who signs in after a restart
 
 ### Customers: not ready
-- [ ] Confirm you own all the code; name the copyright holder; approve a licence
+- [x] Ownership confirmed, Apache 2.0 approved, holder Bricks2Clicks-Consulting (LICENSE added)
 - [ ] Make your signing key ([RELEASING.md](RELEASING.md))
 - [ ] Apple notarisation (paid; without it customers must override a macOS warning)
 - [ ] Install on a second, clean Mac, including Ollama and the model download

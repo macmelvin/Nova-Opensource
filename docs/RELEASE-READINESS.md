@@ -86,7 +86,7 @@ use on one Mac. All tests used made-up data on this MacBook Air (M3, 16 GB) with
 - **Secrets and BCOS material:** none found in git history (only made-up test strings) or in
   the built app. Documentation mentions BCOS by name.
 - **Licences:** Python (PSF), Ollama (MIT), Qwen (Apache 2.0), whisper.cpp and Whisper
-  weights (MIT), OpenSSL (Apache 2.0). The project has **no licence of its own**.
+  weights (MIT), OpenSSL (Apache 2.0). The project is licensed Apache 2.0 (Bricks2Clicks-Consulting, from 2026-12-12).
 
 ## Supervised personal use
 
@@ -133,7 +133,7 @@ Unseen-wording scores, from sets written after the changes (`tools/reliability_c
 - Web answers now say when more websites contradict a figure. NOVA still cannot tell which
   is true.
 - Replies show which saved memories were used and where each came from.
-- Licence: [recommendation](LICENCE-RECOMMENDATION.md), awaiting the owner.
+- Licence: [recommendation](LICENCE-RECOMMENDATION.md), decided: Apache 2.0.
 - Windows: configuration only; blockers in [PLATFORMS.md](PLATFORMS.md).
 - Regression: 548 unit tests; installed app 39/39; service 29/29; distribution 16/16;
   automation drafting 18/18; end-to-end suites all pass except one WhatsApp check
