@@ -69,6 +69,12 @@ NOVA is local-only. You can optionally let your own phone or another computer re
 over an encrypted connection; this is off until you turn it on. See
 [docs/REMOTE.md](docs/REMOTE.md).
 
+## Install on a Mac
+
+NOVA can be built as a normal Mac app with a DMG installer (`python3 tools/build_mac.py`),
+with a setup screen, safe data copying and signed updates. See
+[docs/INSTALL.md](docs/INSTALL.md).
+
 ## macOS and Windows
 
 NOVA is tested on Apple Silicon Macs. Windows support is written but **not yet tested on

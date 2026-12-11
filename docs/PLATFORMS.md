@@ -94,12 +94,10 @@ Web search can optionally use a Tavily key you create yourself (free tier); it i
 service, not a bundled component. An installer that bundles any of these must include
 their licence texts.
 
-## Ready for the installer (NOVA-022), and still to decide
+## Installers (NOVA-022)
 
-- One entry point on every system: `python -m nova.start`.
-- On Windows, data is already kept apart from the program, so updates can replace the
-  program.
-- On a Mac, data is still inside the NOVA folder. An installer must move it, with your
-  approval and a backup first.
-- To decide: bundling Python; installing or only detecting Ollama; code signing (Apple and
-  Microsoft signing certificates normally cost money).
+- Mac: an app and DMG, with data kept apart in Application Support. See
+  [INSTALL.md](INSTALL.md).
+- Windows: `packaging/windows/nova.iss` is a starting configuration, not built or tested.
+- Python is not bundled and Ollama is only detected, with a link to get it. Signing is
+  free ad-hoc signing; paid certificates were not bought.

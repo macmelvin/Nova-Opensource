@@ -171,6 +171,11 @@ def run_powershell(script, values=None, timeout=60, run=subprocess.run):
                env=env, capture_output=True, timeout=timeout)
 
 
+def open_in_background(app):
+    """The command a Mac login item uses to start the app without opening a window."""
+    return ["/usr/bin/open", "-g", app, "--args", "--background"]
+
+
 # --- notifications and dialogs ----------------------------------------------------
 MAC_NOTIFY = ('display notification (item 1 of argv) with title (item 2 of argv) '
               'subtitle (item 3 of argv) sound name "Glass"')

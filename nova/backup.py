@@ -821,8 +821,13 @@ def apply_pending(data_dir):
                      + [[str(staged / n), str(data / n)] for n in incoming])
             if (restore / "staging" / "documents").is_dir():
                 # Outside the data folder, so you can add them to AI Brain.
+                beside = data.parent
+                # The installed app keeps data under ~/Library, which AI Brain never reads.
+                if platforms.blocked_folder(os.path.realpath(str(beside)),
+                                            os.path.realpath(str(Path.home()))):
+                    beside = Path.home() / "Documents"
                 moves.append([str(restore / "staging" / "documents"),
-                              str(data.parent / ("NOVA restored documents " + stamp))])
+                              str(beside / ("NOVA restored documents " + stamp))])
             plan = {"action": action, "moves": moves,
                     "last": {"previous": str(previous), "items": sorted(set(current + incoming)),
                              "time": now_sg().strftime("%Y-%m-%d %H:%M"), "from": summary["created"]}}

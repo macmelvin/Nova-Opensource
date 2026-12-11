@@ -3,13 +3,18 @@
 Windows uses this through run.cmd. On a Mac, ./run.sh does the same job.
 """
 import os
+import signal
 import subprocess
+import threading
 import time
-from urllib.request import urlopen
+import webbrowser
+from urllib.request import ProxyHandler, build_opener
 
 from . import config, platforms
 
 OLLAMA = "127.0.0.1:11434"
+# Checks of this computer must never be sent through a system proxy.
+urlopen = build_opener(ProxyHandler({})).open
 
 
 def running():
@@ -39,11 +44,42 @@ def start_ollama(wait=15):
     raise SystemExit("Ollama did not start; see %s" % (config.LOG_DIR / "ollama.log"))
 
 
+def _stop(*_):
+    raise KeyboardInterrupt
+
+
+def when_ready(seconds=60):
+    """Once NOVA answers: record that this version works, and open it."""
+    from . import updates
+    url = "http://%s:%d/" % (config.HOST, config.PORT)
+    for _ in range(seconds * 2):
+        try:
+            with urlopen(url + "api/version", timeout=2):
+                break
+        except OSError:
+            time.sleep(0.5)
+    else:
+        return
+    updates.confirm(config.HOME)
+    if os.environ.get("NOVA_OPEN") == "1":
+        webbrowser.open(url)
+
+
 def main():
     os.umask(0o077)
-    started = start_ollama()
+    app = os.environ.get("NOVA_APP") == "1"
+    signal.signal(signal.SIGTERM, _stop)  # quitting the app stops everything tidily
+    try:
+        started = start_ollama()
+    except SystemExit as problem:
+        if not app:
+            raise
+        started = None  # the setup screen explains how to fix it
+        print(problem, flush=True)
     try:
         from . import server
+        if app:
+            threading.Thread(target=when_ready, daemon=True).start()
         server.main()
     except KeyboardInterrupt:
         pass

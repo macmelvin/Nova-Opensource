@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import briefing, config, platforms
-from . import knowledge
+from . import knowledge, migrate, updates, wizard
 from . import websearch
 from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
@@ -43,6 +43,7 @@ FILES = {
     "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
     "/health.js": ("health.js", "text/javascript; charset=utf-8"),
     "/backup.js": ("backup.js", "text/javascript; charset=utf-8"),
+    "/setup.js": ("setup.js", "text/javascript; charset=utf-8"),
     "/pair.html": ("pair.html", "text/html; charset=utf-8"),
     "/pair.js": ("pair.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
@@ -187,6 +188,9 @@ class NovaServer(ThreadingHTTPServer):
         self.remote = Remote(store.directory, self.auth, self.installation)
         self.backups = backup.Backups(store.directory, self.auth, self.installation, notify=notify)
         self.health = health.Health(self)
+        self.setup = wizard.Setup(engine, self.auth, data=store.directory,
+                                  home=config.HOME if config.INSTALLED else store.directory.parent)
+        self.restart = False
 
     def server_close(self):
         self.installation.close()
@@ -264,6 +268,28 @@ class Handler(BaseHTTPRequestHandler):
         self.server.auth.logout(self._token())
         self.set_cookie = self._cookie("", "; Max-Age=0")
         self._json(200, {"ok": True})
+
+    def _setup(self, operation, body):
+        """First-launch setup and updates. Once a passcode exists, you must be signed in."""
+        try:
+            if operation == "passcode":
+                token = self.server.setup.set_passcode(body.get("passcode"))
+                self.set_cookie = self._cookie(token)
+                self.server.studio.unlock(self.server.auth.key(token, False))
+                return self._json(200, {"ok": True})
+            if operation == "choose":
+                return self._json(200, {"path": choose_folder()})
+            if operation == "restart":
+                if not config.INSTALLED:
+                    return self._error(409, "Quit NOVA and start it again.")
+                self.server.restart = True
+                self._json(200, {"ok": True})
+                return threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return self._json(200, wizard.handle(self.server.setup, operation, body))
+        except (wizard.SetupError, migrate.MigrationError, updates.UpdateError, knowledge.BrainError) as err:
+            return self._error(err.code, str(err))
+        except OSError as err:
+            return self._error(500, "That didn't work: %s." % (err.strerror or type(err).__name__))
 
     def _whatsapp(self, operation, body):
         key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
@@ -729,6 +755,8 @@ class Handler(BaseHTTPRequestHandler):
         service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes|backup)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
+        if self.path.startswith("/api/setup/"):
+            return self._setup(self.path[len("/api/setup/"):], body)
         if self.path.startswith("/api/remote/"):
             return self._remote(self.path[len("/api/remote/"):], body)
         if self.path.startswith("/api/health/"):
@@ -928,6 +956,9 @@ class Handler(BaseHTTPRequestHandler):
             pass  # user pressed Stop or closed the tab
 
 
+RESTART = 75  # the app starts NOVA again when it exits with this
+
+
 def choose_folder():
     """Show the system's folder picker. Returns "" if cancelled."""
     try:
@@ -975,7 +1006,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        server.setup.stop()
         server.server_close()
+    if server.restart:
+        raise SystemExit(RESTART)
 
 
 if __name__ == "__main__":

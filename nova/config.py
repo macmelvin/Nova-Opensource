@@ -1,16 +1,31 @@
 """Settings. Every value can be overridden with an environment variable."""
+import json
 import os
 from pathlib import Path
 
 from . import platforms
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME = platforms.home_for(ROOT)  # the NOVA folder; on Windows, the user's AppData
+# The installed app sets NOVA_HOME, so your data lives apart from the program and survives
+# updates and removal. Run from the source folder, data stays beside it as before.
+INSTALLED = bool(os.environ.get("NOVA_HOME"))
+HOME = Path(os.environ["NOVA_HOME"]) if INSTALLED else platforms.home_for(ROOT)
 LOG_DIR = HOME / "logs"
 
 HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
 PORT = int(os.environ.get("NOVA_PORT", "8830"))
-MODEL = os.environ.get("NOVA_MODEL", "qwen3.5:4b")
+MODELS = ("qwen3.5:4b", "qwen3.5:9b")
+
+
+def _chosen_model():
+    try:
+        model = json.loads((HOME / "settings.json").read_text(encoding="utf-8"))["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MODELS[0]
+    return model if model in MODELS else MODELS[0]
+
+
+MODEL = os.environ.get("NOVA_MODEL") or _chosen_model()
 OLLAMA_URL = os.environ.get("NOVA_OLLAMA_URL", "http://127.0.0.1:11434")
 CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
 MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))
