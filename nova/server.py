@@ -1,0 +1,227 @@
+"""Local web server: static UI, conversation API and streaming chat."""
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import config
+from .engine import EngineError, OllamaEngine
+from .store import Store
+
+STATIC = Path(__file__).resolve().parent / "static"
+FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+
+
+def build_prompt(history, user_text):
+    """System prompt, then as much recent history as fits, then the new message."""
+    kept, used = [], len(user_text)
+    # History is stored in user/assistant pairs; keep or drop a whole pair.
+    for index in range(len(history) - 2, -1, -2):
+        pair = history[index:index + 2]
+        used += sum(len(m["content"]) for m in pair)
+        if used > config.MAX_HISTORY_CHARS:
+            break
+        kept[:0] = [{"role": m["role"], "content": m["content"]} for m in pair]
+    system = config.SYSTEM_PROMPT + (config.HISTORY_NOTE if kept else "")
+    return ([{"role": "system", "content": system}] + kept
+            + [{"role": "user", "content": user_text}])
+
+
+class NovaServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, engine, store):
+        super().__init__(address, Handler)
+        self.engine = engine
+        self.store = store
+        # One reply at a time: a 16 GB machine cannot usefully run two.
+        self.generating = threading.Lock()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "NOVA"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):
+        # Method, path and status only. Message text is never logged.
+        super().log_message(fmt, *args)
+
+    # --- helpers ---
+    def _local_request(self):
+        """Block DNS rebinding and cross-site requests from other web pages."""
+        port = self.server.server_address[1]
+        allowed = ("127.0.0.1:%d" % port, "localhost:%d" % port)
+        if self.headers.get("Host") not in allowed:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin in tuple("http://" + a for a in allowed)
+
+    def _headers(self, code, ctype, length=None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+
+    def _json(self, code, payload):
+        data = json.dumps(payload).encode()
+        self._headers(code, "application/json", len(data))
+        self.wfile.write(data)
+
+    def _error(self, code, message):
+        self._json(code, {"error": message})
+
+    def _body(self):
+        """Parse a JSON object body, or answer with an error and return None."""
+        if self.headers.get_content_type() != "application/json":
+            self._error(415, "Expected application/json.")
+            return None
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 100_000:
+                self._error(413, "Request is empty or too large.")
+                return None
+            body = json.loads(self.rfile.read(length))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            self._error(400, "Invalid JSON.")
+            return None
+        return body
+
+    def _conversation_id(self):
+        parts = self.path.split("/")
+        if len(parts) == 4 and parts[1:3] == ["api", "conversations"]:
+            return parts[3]
+        return None
+
+    # --- routes ---
+    def do_GET(self):
+        if not self._local_request():
+            return self._error(403, "Local requests only.")
+        if self.path in FILES:
+            name, ctype = FILES[self.path]
+            data = (STATIC / name).read_bytes()
+            self._headers(200, ctype, len(data))
+            return self.wfile.write(data)
+        if self.path == "/api/status":
+            return self._json(200, self.server.engine.status())
+        if self.path == "/api/conversations":
+            return self._json(200, self.server.store.list())
+        cid = self._conversation_id()
+        conversation = self.server.store.get(cid) if cid else None
+        if conversation:
+            return self._json(200, conversation)
+        self._error(404, "Not found.")
+
+    def do_POST(self):
+        if not self._local_request():
+            return self._error(403, "Local requests only.")
+        body = self._body()
+        if body is None:
+            return
+        if self.path == "/api/conversations":
+            return self._json(201, self.server.store.create())
+        if self.path == "/api/chat":
+            return self._chat(body)
+        self._error(404, "Not found.")
+
+    def do_PATCH(self):
+        if not self._local_request():
+            return self._error(403, "Local requests only.")
+        body = self._body()
+        if body is None:
+            return
+        title = body.get("title")
+        if not isinstance(title, str) or not title.strip():
+            return self._error(400, "Title is required.")
+        cid = self._conversation_id()
+        if cid and self.server.store.rename(cid, title.strip()):
+            return self._json(200, {"ok": True})
+        self._error(404, "Not found.")
+
+    def do_DELETE(self):
+        if not self._local_request():
+            return self._error(403, "Local requests only.")
+        cid = self._conversation_id()
+        if cid and self.server.store.delete(cid):
+            return self._json(200, {"ok": True})
+        self._error(404, "Not found.")
+
+    def _chat(self, body):
+        text, cid = body.get("message"), body.get("conversation_id")
+        if not isinstance(text, str) or not text.strip():
+            return self._error(400, "Type a message first.")
+        if len(text) > config.MAX_MESSAGE_CHARS:
+            return self._error(400, "Message is too long (limit %d characters)."
+                               % config.MAX_MESSAGE_CHARS)
+        conversation = self.server.store.get(cid) if isinstance(cid, str) else None
+        if conversation is None:
+            return self._error(404, "Conversation not found.")
+        if not self.server.generating.acquire(blocking=False):
+            return self._error(409, "NOVA is still answering. Wait or press Stop.")
+        try:
+            self._stream_reply(cid, build_prompt(conversation["messages"], text.strip()),
+                               text.strip())
+        finally:
+            self.server.generating.release()
+
+    def _stream_reply(self, cid, prompt, text):
+        """Send newline-delimited JSON events: delta*, then done or error."""
+        self._headers(200, "application/x-ndjson")
+        reply, complete = [], False
+        chunks = self.server.engine.stream_chat(prompt)
+
+        def emit(event):
+            self.wfile.write((json.dumps(event) + "\n").encode())
+            self.wfile.flush()
+
+        try:
+            try:
+                for chunk in chunks:
+                    reply.append(chunk)
+                    emit({"type": "delta", "text": chunk})
+                complete = True
+            except EngineError as err:
+                emit({"type": "error", "message": str(err)})
+            finally:
+                chunks.close()  # stops the model if the browser went away
+                if reply:
+                    # Saved before "done" so the browser's refresh sees it.
+                    self.server.store.add_exchange(cid, text, "".join(reply), complete)
+            if complete:
+                if not reply:
+                    emit({"type": "error", "message": "The model returned an empty reply."})
+                else:
+                    emit({"type": "done"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # user pressed Stop or closed the tab
+
+
+def main():
+    engine = OllamaEngine(config.OLLAMA_URL, config.MODEL,
+                          config.CONTEXT_TOKENS, config.MAX_REPLY_TOKENS)
+    try:
+        server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR))
+    except OSError:
+        raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
+    print("NOVA is at http://%s:%d/  (model: %s). Ctrl+C to stop."
+          % (config.HOST, config.PORT, config.MODEL), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

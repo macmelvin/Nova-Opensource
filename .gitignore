@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+# Conversations and logs are private: never commit them
+data/
+logs/
+models/
+.env
+.env.*
+*.env
+.DS_Store

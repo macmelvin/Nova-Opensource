@@ -1,0 +1,47 @@
+{
+ "model": "qwen3.5:9b",
+ "before": {
+  "system_free_percent": 66,
+  "swap_used_mb": 0.0
+ },
+ "runs": {
+  "short": {
+   "first_token_s": 8.43,
+   "total_s": 10.14,
+   "tokens": 29,
+   "tokens_per_s": 12.3,
+   "load_s": 5.92,
+   "reply": "A local AI model is an artificial intelligence system that runs entirely on a user's own device or server without relying on external cloud services for processing."
+  },
+  "long": {
+   "first_token_s": 0.37,
+   "total_s": 20.57,
+   "tokens": 400,
+   "tokens_per_s": 19.7,
+   "load_s": 0.0,
+   "reply": "Here is a practical, seven-step plan designed specifically for small teams. Small teams often struggle with the \"too many cooks\" problem or meeting fatigue, so this plan focuses on **clarity, autonomy, and brevity**.\n\n### 1. Define the Recurring Rhythm (The Anchor)\nEstablish a consistent weekly cadence that sets expectations before the week begins. In small teams, predictability reduces anxiety.\n*   **Action:** Set two fixed meetings: a short **Planning Sync** (15–20 mins) at the start of the week and a brief **Block & Review** (15 mins) on Thursday or Friday afternoon.\n*   **Goal:** Ensure everyone knows exactly when they are expected to touch tasks, preventing last-minute rushes.\n\n### 2. Clarify Roles vs. Responsibilities\nIn small teams, boundaries blur easily. One person might think they own a task that the other thinks is their job.\n*   **Action:** Use the \"RACI\" model lightly: Who is **Responsible** for doing it? Who is **Accountable** for the result? (Ideally, 1 R and 1 A per small task).\n*   **Goal:** Eliminate duplicate work or tasks that fall through the cracks due to ambiguity.\n\n### 3. Capture in a Single Source of Truth\nStop relying on scattered emails or mental notes. All recurring and one-off tasks must live in one digital place (e.g., Notion, Trello, Asana, or even a shared Google Sheet).\n*   **Action:** Create a \"Weekly View\" board/list. Include only relevant items for the current week to avoid cognitive overload. Archive past-week items immediately.\n*   **Goal:** Ensure everyone is looking at the same list with real-time updates.\n\n### 4. The \"Sunday Night\" Pre-Game Session\nThe most effective planning happens before Monday morning when energy is high and"
+  },
+  "chinese": {
+   "first_token_s": 0.33,
+   "total_s": 12.25,
+   "tokens": 239,
+   "tokens_per_s": 19.9,
+   "load_s": 0.01,
+   "reply": "新加坡属于典型的**热带雨林气候**，全年气温炎热且稳定，降雨分布较为均匀。主要特点如下：\n\n*   **温度恒定**：全年来看，日最高气温通常在 31°C–35°C 之间，最低气温在 24°C–27°C 左右。无论春夏秋冬，体感都较为炎热潮湿。\n*   **降雨频繁**：新加坡素有“湿岛”之称，全年约 80% 的日子会有雨。雨水多呈**阵雨**形式，常伴有雷暴。虽然一天内可能多次下雨，但通常持续时间不长，雨后往往会出现彩虹，随即转晴。\n*   **季节划分不明显**：这里没有温带国家那种明显的四季之分，只有**旱季**（约 12 月至次年 5 月）和**雨季**（约 6 月至 9 月）。不过这种区分并不绝对，旱季也可能有雨，雨季也可能晴天较多，主要区别在于降雨的频率和雷暴的强度。\n\n总体而言，去新加坡旅行或生活，建议始终携带雨具，并做好防暑降温的准备。"
+  },
+  "reasoning": {
+   "first_token_s": 0.34,
+   "total_s": 7.97,
+   "tokens": 200,
+   "tokens_per_s": 25.9,
+   "load_s": 0.01,
+   "reply": "To find the end time of the meeting, we add the duration to the start time.\n\n**Step-by-step calculation:**\n1.  **Start Time:** 2:45 pm\n2.  **Duration:** 100 minutes\n3.  **Break down the duration:** 100 minutes equals 1 hour and 40 minutes ($60 + 40 = 100$).\n4.  **Add to start time:**\n    *   Add the 1 hour: $2{:}45 \\text{ pm} + 1 \\text{ hour} = 3{:}45 \\text{ pm}$\n    *   Add the remaining 40 minutes: $3{:}45 \\text{ pm} + 40 \\text{ minutes} = 4{:}25 \\text{ pm}$\n\n**Conclusion:**\nThe meeting ends at **4:25 pm**."
+  }
+ },
+ "loaded_gb": 8.13,
+ "gpu_gb": 8.13,
+ "after": {
+  "system_free_percent": 26,
+  "swap_used_mb": 3025.5
+ }
+}

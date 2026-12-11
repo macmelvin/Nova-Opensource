@@ -1,0 +1,88 @@
+"""AI engines. The server only depends on the `Engine` interface."""
+import json
+import urllib.error
+import urllib.request
+from urllib.parse import urlparse
+
+
+class EngineError(Exception):
+    """A failure with a message that is safe and useful to show the user."""
+
+
+class Engine:
+    model = "none"
+
+    def status(self):
+        """Return {"ready": bool, "model": str, "detail": str}."""
+        raise NotImplementedError
+
+    def stream_chat(self, messages):
+        """Yield reply text chunks. Closing the generator stops generation."""
+        raise NotImplementedError
+
+
+class OllamaEngine(Engine):
+    def __init__(self, base_url, model, context_tokens, max_reply_tokens, timeout=180):
+        if urlparse(base_url).hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("NOVA only talks to a model server on this computer")
+        # Ollama can proxy "cloud" models through the local server: refuse them.
+        if model.endswith("cloud"):
+            raise ValueError("NOVA only runs models on this computer, not cloud models")
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.context_tokens = context_tokens
+        self.max_reply_tokens = max_reply_tokens
+        self.timeout = timeout
+        # Ignore HTTP_PROXY so prompts can never be routed off the machine.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def _open(self, path, body=None, timeout=None):
+        request = urllib.request.Request(
+            self.base_url + path,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            return self._opener.open(request, timeout=timeout or self.timeout)
+        except urllib.error.HTTPError as err:
+            if err.code == 404:
+                raise EngineError(
+                    "Model %s is not installed. Run: ollama pull %s" % (self.model, self.model))
+            raise EngineError("The model server returned an error (HTTP %d)." % err.code)
+        except (urllib.error.URLError, OSError):
+            raise EngineError("Cannot reach Ollama. Start it with: ./run.sh")
+
+    def status(self):
+        try:
+            with self._open("/api/tags", timeout=3) as response:
+                names = [m.get("name") for m in json.load(response).get("models", [])]
+        except (EngineError, OSError, ValueError) as err:
+            return {"ready": False, "model": self.model, "detail": str(err)}
+        if self.model not in names:
+            return {"ready": False, "model": self.model,
+                    "detail": "Model not installed. Run: ollama pull %s" % self.model}
+        return {"ready": True, "model": self.model, "detail": "Running locally"}
+
+    def stream_chat(self, messages):
+        body = {
+            "model": self.model,
+            "messages": messages,
+            "stream": True,
+            "think": False,
+            "keep_alive": "10m",
+            "options": {"num_ctx": self.context_tokens, "num_predict": self.max_reply_tokens},
+        }
+        with self._open("/api/chat", body) as response:
+            try:
+                for line in response:
+                    event = json.loads(line)
+                    if event.get("error"):
+                        raise EngineError("The model failed: %s" % event["error"])
+                    text = event.get("message", {}).get("content", "")
+                    if text:
+                        yield text
+                    if event.get("done"):
+                        return
+            except (OSError, ValueError):
+                raise EngineError("The connection to the model was interrupted.")
+        raise EngineError("The model stopped before finishing its reply.")

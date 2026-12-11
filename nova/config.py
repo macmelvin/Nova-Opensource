@@ -1,0 +1,29 @@
+"""Settings. Every value can be overridden with an environment variable."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
+PORT = int(os.environ.get("NOVA_PORT", "8830"))
+MODEL = os.environ.get("NOVA_MODEL", "qwen3.5:9b")
+OLLAMA_URL = os.environ.get("NOVA_OLLAMA_URL", "http://127.0.0.1:11434")
+CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
+MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))
+DATA_DIR = Path(os.environ.get("NOVA_DATA_DIR", str(ROOT / "data")))
+
+MAX_MESSAGE_CHARS = 8000
+# Rough guard so old turns are dropped before the model's context overflows.
+MAX_HISTORY_CHARS = 12000
+
+SYSTEM_PROMPT = (
+    "You are NOVA, a helpful assistant running entirely on the user's own computer. "
+    "Be clear, warm and concise. Reply in the language the user writes in. "
+    "If you do not know something, say so. You have no internet access and cannot "
+    "read files, send messages or take actions."
+)
+# Added only when a chat has earlier turns, so a first message is not affected.
+HISTORY_NOTE = (
+    " The earlier messages in this chat are your saved history, even if NOVA was "
+    "restarted since: use them naturally."
+)

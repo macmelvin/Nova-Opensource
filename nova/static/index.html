@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOVA</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="orb"></span>NOVA</div>
+    <button id="new" type="button">+ New chat</button>
+    <ul id="list"></ul>
+  </aside>
+  <main>
+    <header>
+      <span id="title">New chat</span>
+      <span id="actions">
+        <button id="rename" type="button" hidden>Rename</button>
+        <button id="delete" type="button" hidden>Delete</button>
+      </span>
+      <span id="status">Checking…</span>
+    </header>
+    <section id="messages" aria-live="polite"></section>
+    <p id="error" role="alert" hidden></p>
+    <form id="form">
+      <textarea id="input" rows="2" maxlength="8000" placeholder="Message NOVA" aria-label="Message NOVA"></textarea>
+      <button id="send" type="submit">Send</button>
+      <button id="stop" type="button" hidden>Stop</button>
+    </form>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

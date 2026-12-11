@@ -1,0 +1,189 @@
+/* NOVA text chat. All model output is inserted with textContent, never as HTML. */
+const $ = (id) => document.getElementById(id);
+let currentId = null;
+let controller = null; // set while a reply is streaming
+
+async function api(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw new Error("Cannot reach NOVA. Is ./run.sh still running?");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed (${response.status}).`);
+  }
+  return response;
+}
+
+const send = (method, path, body, signal) => api(path, {
+  method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+function showError(message) {
+  $("error").textContent = message || "";
+  $("error").hidden = !message;
+}
+
+function addMessage(role, text, extra) {
+  $("messages").querySelector(".empty")?.remove();
+  const el = document.createElement("div");
+  el.className = `msg ${role} ${extra || ""}`;
+  el.textContent = text;
+  $("messages").append(el);
+  el.scrollIntoView({ block: "end" });
+  return el;
+}
+
+function showEmpty() {
+  const el = document.createElement("div");
+  el.className = "empty";
+  el.textContent = "Ask NOVA anything. Everything stays on this computer.";
+  $("messages").replaceChildren(el);
+}
+
+async function refreshList() {
+  const chats = await (await api("/api/conversations")).json();
+  $("list").replaceChildren(...chats.map((chat) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = chat.title;
+    button.disabled = Boolean(controller);
+    button.setAttribute("aria-current", String(chat.id === currentId));
+    button.onclick = () => openChat(chat.id).catch((err) => showError(err.message));
+    item.append(button);
+    return item;
+  }));
+  const current = chats.find((chat) => chat.id === currentId);
+  $("title").textContent = current ? current.title : "New chat";
+  $("rename").hidden = $("delete").hidden = !current;
+}
+
+async function openChat(id) {
+  const chat = await (await api(`/api/conversations/${id}`)).json();
+  currentId = id;
+  showError("");
+  showEmpty();
+  for (const m of chat.messages) addMessage(m.role, m.content, m.complete === false ? "partial" : "");
+  await refreshList();
+}
+
+function newChat() {
+  currentId = null;
+  showError("");
+  showEmpty();
+  refreshList().catch((err) => showError(err.message));
+  $("input").focus();
+}
+
+function setBusy(busy) {
+  $("send").hidden = busy;
+  $("stop").hidden = !busy;
+  for (const el of [$("new"), $("rename"), $("delete"), ...$("list").querySelectorAll("button")]) {
+    el.disabled = busy;
+  }
+}
+
+async function ask(text) {
+  showError("");
+  controller = new AbortController();
+  setBusy(true);
+  let question = null;
+  let answer = null;
+  let received = "";
+  try {
+    if (!currentId) currentId = (await (await send("POST", "/api/conversations", {})).json()).id;
+    question = addMessage("user", text);
+    answer = addMessage("assistant", "", "waiting");
+    $("input").value = "";
+    const response = await send("POST", "/api/chat",
+      { conversation_id: currentId, message: text }, controller.signal);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let finished = false;
+    while (!finished) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line);
+        if (event.type === "error") throw new Error(event.message);
+        if (event.type === "done") finished = true;
+        if (event.type === "delta") {
+          received += event.text;
+          answer.classList.remove("waiting");
+          answer.textContent = received;
+          answer.scrollIntoView({ block: "end" });
+        }
+      }
+    }
+    if (!finished) throw new Error("The reply was cut off.");
+  } catch (err) {
+    if (err.name !== "AbortError") showError(err.message);
+    if (received) {
+      answer.classList.add("partial");
+    } else {
+      // Nothing came back, so nothing was saved: give the text back.
+      question?.remove();
+      answer?.remove();
+      $("input").value = text;
+    }
+  } finally {
+    answer?.classList.remove("waiting");
+    controller = null;
+    setBusy(false);
+    // After Stop the server needs a moment to save the partial reply.
+    setTimeout(() => refreshList().catch(() => {}), 300);
+  }
+}
+
+async function checkStatus() {
+  let status;
+  try {
+    status = await (await api("/api/status")).json();
+  } catch (err) {
+    status = { ready: false, detail: err.message };
+  }
+  $("status").textContent = status.ready ? `● ${status.model} · local` : status.detail;
+  $("status").classList.toggle("bad", !status.ready);
+}
+
+$("form").onsubmit = (event) => {
+  event.preventDefault();
+  const text = $("input").value.trim();
+  if (text && !controller) ask(text);
+};
+$("input").onkeydown = (event) => {
+  // isComposing: Enter is confirming Chinese/Japanese input, not sending.
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("form").requestSubmit();
+  }
+};
+$("stop").onclick = () => controller?.abort();
+$("new").onclick = newChat;
+$("rename").onclick = async () => {
+  const title = prompt("New name for this chat", $("title").textContent)?.trim();
+  if (!title) return;
+  try {
+    await send("PATCH", `/api/conversations/${currentId}`, { title });
+    await refreshList();
+  } catch (err) { showError(err.message); }
+};
+$("delete").onclick = async () => {
+  if (!confirm("Delete this chat? This cannot be undone.")) return;
+  try {
+    await api(`/api/conversations/${currentId}`, { method: "DELETE" });
+    newChat();
+  } catch (err) { showError(err.message); }
+};
+
+showEmpty();
+refreshList().catch((err) => showError(err.message));
+checkStatus();
+setInterval(checkStatus, 15000);
