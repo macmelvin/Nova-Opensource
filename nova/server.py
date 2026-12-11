@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, inbox, mail, mcphub, studio, workspaces
+from . import calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .workflows import WorkflowError
 from .mcpclient import MCPError
 from . import whatsapp
@@ -38,6 +38,7 @@ FILES = {
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
+    "/health.js": ("health.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
     "/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
@@ -173,6 +174,7 @@ class NovaServer(ThreadingHTTPServer):
                                     self.hub, engine, self.generating, notify=notify)
         self.inbox = inbox.Inbox(store.directory, self.mail, self.calendar, self.tasks, self.studio,
                                  self.hub, self.wa, engine)
+        self.health = health.Health(self)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -211,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
         # The page marks requests made when you haven't touched it, and the timed checks
         # don't count even without the mark.
         active = self.headers.get("X-Nova-Idle") is None and not (
-            self.command == "GET" and path in ("/api/status", "/api/tasks", "/api/briefing"))
+            self.command == "GET" and path in ("/api/status", "/api/tasks", "/api/briefing", "/api/health"))
         try:
             if not self.server.auth.configured() or self.server.auth.key(self._token(), active):
                 return False
@@ -306,6 +308,31 @@ class Handler(BaseHTTPRequestHandler):
             if thinks:
                 self.server.generating.release()
         self._json(200, result)
+
+    def _health(self, operation, body):
+        monitor = self.server.health
+        try:
+            if operation == "report":
+                return self._json(200, {"report": monitor.report()})
+            if operation == "thresholds":
+                return self._json(200, {"thresholds": monitor.set_thresholds(body.get("thresholds"))})
+            if operation == "connections":
+                # Reading calendar and email needs the same unlock as their own screens.
+                if not self.server.auth.configured():
+                    return self._error(403, "Testing calendar and email needs a passcode.")
+                return self._json(200, monitor.test_connections())
+            if operation == "model":
+                if not self.server.generating.acquire(blocking=False):
+                    return self._error(409, "NOVA is still answering. Wait or press Stop.")
+                try:
+                    return self._json(200, monitor.test_model())
+                finally:
+                    self.server.generating.release()
+        except health.HealthError as err:
+            return self._error(err.code, str(err))
+        except EngineError as err:
+            return self._error(502, str(err))
+        self._error(404, "Not found.")
 
     def _inbox_line(self, chinese):
         """Counts from Smart Inbox for the briefing, only in an unlocked session."""
@@ -588,6 +615,8 @@ class Handler(BaseHTTPRequestHandler):
                 configured and self.server.auth.key(self._token(), False))})
         if self.path == "/api/settings":
             return self._settings()
+        if self.path == "/api/health":  # timed, so it never renews your session
+            return self._json(200, self.server.health.snapshot())
         if self.path == "/api/wa":
             return self._whatsapp("overview", {})
         if self.path in FILES:
@@ -644,6 +673,8 @@ class Handler(BaseHTTPRequestHandler):
         service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
+        if self.path.startswith("/api/health/"):
+            return self._health(self.path[len("/api/health/"):], body)
         if self.path.startswith("/api/wa/"):
             return self._whatsapp(self.path[len("/api/wa/"):], body)
         if self.path == "/api/web/prepare":

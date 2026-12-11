@@ -319,7 +319,10 @@ def start_reminders(store, notify=mac_notify, interval=20, also=None):
                 store.send_due_reminders(notify)
                 if also:
                     also()
+                store.last_check, store.check_failed = time.time(), ""
             except Exception as err:  # keep reminding even if one check fails
+                store.last_check, store.check_failed = time.time(), type(err).__name__
                 print("Reminder check failed: %s" % type(err).__name__, file=sys.stderr)
             time.sleep(interval)
+    store.last_check, store.check_failed = time.time(), ""
     threading.Thread(target=loop, daemon=True).start()

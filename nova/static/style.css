@@ -327,3 +327,22 @@ dialog .field textarea { width:100%; resize:vertical; }
 .history-item { display:block; margin:6px 0; text-align:left; }
 #note-list > button { margin:6px 0; }
 #chat-workspace { max-width:11rem; }
+
+/* System Health */
+.state { display:inline-block; border:1px solid currentColor; border-radius:999px; padding:2px 10px; font-size:.8rem; white-space:nowrap; }
+.state:empty { display:none; }
+.state.operational { color:var(--ok-text); }
+.state.degraded, .state.demo { color:var(--warn-text); }
+.state.unavailable { color:var(--bad-text); }
+.state.unconfigured, .state.untested { color:var(--quiet-text); }
+:root { --ok-text:#4ade80; --warn-text:#fbbf24; --bad-text:#f87171; --quiet-text:#a5b0c8; }
+:root[data-theme="light"] { --ok-text:#166534; --warn-text:#92400e; --bad-text:#b91c1c; --quiet-text:#475569; }
+.service { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:8px 0; }
+.service + .service { border-top:1px solid rgba(128,128,128,.25); }
+.health-warning { border:1px solid var(--warn-text); border-radius:12px; padding:10px 14px; margin:8px 0; overflow-wrap:anywhere; }
+.health-warning.critical { border-color:var(--bad-text); }
+.health-warning p { margin:4px 0 0; }
+.facts { display:grid; grid-template-columns:minmax(8rem, max-content) 1fr; gap:6px 14px; margin:0; }
+.facts dd { margin:0; overflow-wrap:anywhere; }
+#health-cards > section { margin:12px 0; }
+#health-download { color:inherit; }

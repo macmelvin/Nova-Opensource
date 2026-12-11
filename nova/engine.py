@@ -1,7 +1,9 @@
 """AI engines. The server only depends on the `Engine` interface."""
 import json
+import time
 import urllib.error
 import urllib.request
+from collections import deque
 from urllib.parse import urlparse
 
 
@@ -41,6 +43,8 @@ class OllamaEngine(Engine):
         self.context_tokens = context_tokens
         self.max_reply_tokens = max_reply_tokens
         self.timeout = timeout
+        # Timings of recent replies, for the health screen. Numbers only, never any text.
+        self.recent = deque(maxlen=20)
         # Ignore HTTP_PROXY so prompts can never be routed off the machine.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -71,6 +75,32 @@ class OllamaEngine(Engine):
                     "detail": "Model not installed. Run: ollama pull %s" % self.model}
         return {"ready": True, "model": self.model, "detail": "Running locally"}
 
+    def models(self):
+        """{"installed": [{name, bytes}], "loaded": [{name, bytes, gpu_bytes}]}, or None."""
+        try:
+            with self._open("/api/tags", timeout=3) as response:
+                installed = [{"name": str(m.get("name")), "bytes": int(m.get("size") or 0)}
+                             for m in json.load(response).get("models", [])]
+            with self._open("/api/ps", timeout=3) as response:
+                loaded = [{"name": str(m.get("name")), "bytes": int(m.get("size") or 0),
+                           "gpu_bytes": int(m.get("size_vram") or 0)}
+                          for m in json.load(response).get("models", [])]
+        except (EngineError, OSError, ValueError, TypeError, AttributeError):
+            return None
+        return {"installed": installed, "loaded": loaded}
+
+    def _timed(self, started, first, event):
+        """Keep how long a reply took. `event` is Ollama's final message."""
+        count, spent = event.get("eval_count"), event.get("eval_duration")
+        self.recent.append({
+            "ok": True, "seconds": round(time.time() - started, 2),
+            "first_seconds": None if first is None else round(first - started, 2),
+            "load_seconds": round((event.get("load_duration") or 0) / 1e9, 2),
+            "tokens_per_second": round(count / (spent / 1e9), 1) if count and spent else None})
+
+    def _failed(self):
+        self.recent.append({"ok": False})
+
     def complete_json(self, messages, schema):
         body = {
             "model": self.model, "messages": messages, "stream": False, "think": False,
@@ -78,11 +108,19 @@ class OllamaEngine(Engine):
             "options": {"num_ctx": self.context_tokens, "num_predict": 200,
                         "temperature": 0, "presence_penalty": 0},
         }
-        with self._open("/api/chat", body) as response:
-            try:
-                return json.load(response)["message"]["content"]
-            except (OSError, ValueError, KeyError, TypeError):
-                raise EngineError("The model did not return a usable reply.")
+        started = time.time()
+        try:
+            with self._open("/api/chat", body) as response:
+                try:
+                    event = json.load(response)
+                    content = event["message"]["content"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    raise EngineError("The model did not return a usable reply.")
+        except EngineError:
+            self._failed()
+            raise
+        self._timed(started, None, event)
+        return content
 
     def stream_chat(self, messages):
         body = {
@@ -93,19 +131,26 @@ class OllamaEngine(Engine):
             "keep_alive": "10m",
             "options": {"num_ctx": self.context_tokens, "num_predict": self.max_reply_tokens},
         }
-        with self._open("/api/chat", body) as response:
-            try:
-                for line in response:
-                    event = json.loads(line)
-                    if event.get("error"):
-                        raise EngineError("The model failed: %s" % event["error"])
-                    text = event.get("message", {}).get("content", "")
-                    if text:
-                        yield text
-                    if event.get("done"):
-                        if event.get("done_reason") == "length":
-                            yield TRUNCATED
-                        return
-            except (OSError, ValueError):
-                raise EngineError("The connection to the model was interrupted.")
-        raise EngineError("The model stopped before finishing its reply.")
+        started, first = time.time(), None
+        try:
+            with self._open("/api/chat", body) as response:
+                try:
+                    for line in response:
+                        event = json.loads(line)
+                        if event.get("error"):
+                            raise EngineError("The model failed: %s" % event["error"])
+                        text = event.get("message", {}).get("content", "")
+                        if text:
+                            first = first or time.time()
+                            yield text
+                        if event.get("done"):
+                            self._timed(started, first, event)
+                            if event.get("done_reason") == "length":
+                                yield TRUNCATED
+                            return
+                except (OSError, ValueError):
+                    raise EngineError("The connection to the model was interrupted.")
+            raise EngineError("The model stopped before finishing its reply.")
+        except EngineError:
+            self._failed()
+            raise

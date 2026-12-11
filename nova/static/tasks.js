@@ -238,14 +238,14 @@ $("quick-form").onsubmit = async (event) => {
 };
 
 function showView(name) {
-  for (const view of ["today", "inbox", "chat", "calendar", "email", "tasks", "memory", "brain", "auto", "mcp", "whatsapp", "settings"]) {
+  for (const view of ["today", "inbox", "chat", "calendar", "email", "tasks", "memory", "brain", "auto", "mcp", "whatsapp", "health", "settings"]) {
     $(`${view}-view`).hidden = view !== name;
     $(`tab-${view}`).setAttribute("aria-current", String(view === name));
   }
   showError("");
   closeSidebar();
   const load = { today: () => loadToday(), inbox: () => loadInbox(), calendar: () => loadCalendar(), email: () => loadMail(), tasks: () => loadTasks(), memory: () => loadMemory(),
-    brain: () => loadBrain(), auto: () => loadStudio(), mcp: () => loadMcp(), whatsapp: () => loadWhatsApp(), settings: () => loadSettings() }[name];
+    brain: () => loadBrain(), auto: () => loadStudio(), mcp: () => loadMcp(), whatsapp: () => loadWhatsApp(), health: () => loadHealth(), settings: () => loadSettings() }[name];
   if (!load) return;
   const view = $(`${name}-view`);
   view.setAttribute("aria-busy", "true"); // shows the loading bar

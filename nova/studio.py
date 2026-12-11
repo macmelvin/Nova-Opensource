@@ -70,6 +70,7 @@ class Studio:
         self.now = now
         self.approvals = Approvals()
         self.key = None  # the master key, in memory only, once you have unlocked NOVA
+        self.last_tick, self.scheduler_problem = None, ""  # for the health screen
         self.lock = threading.RLock()
         self.running = threading.Lock()
         try:
@@ -586,10 +587,14 @@ class Studio:
             while True:
                 try:
                     self.tick()
+                    self.scheduler_problem = ""
                 except Exception as err:  # keep the scheduler alive; no details in the log
+                    self.scheduler_problem = type(err).__name__
                     print("Automation scheduler problem: %s" % type(err).__name__, flush=True)
+                self.last_tick = time.time()
                 time.sleep(interval)
 
+        self.last_tick = time.time()
         threading.Thread(target=loop, daemon=True).start()
 
 

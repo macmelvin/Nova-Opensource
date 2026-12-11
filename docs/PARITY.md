@@ -25,7 +25,7 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Daily briefing | Partial | Tasks, calendar and important email (demo until connected); no messages |
 | Calendar | Partial | Built in NOVA-013; demo data until the owner connects Apple Calendar |
 | Email | Partial | Built in NOVA-013; demo data until the owner connects an account |
-| System Health Dashboard | Missing | Planned, not yet numbered; about NOVA and this computer; no BCOS connection |
+| System Health Dashboard | Done (NOVA-018) | About NOVA and this computer only; no BCOS connection. See [HEALTH.md](HEALTH.md) |
 | Settings screen | Working | New. Read-only |
 | Passcode lock | Working | Optional; off until you set one |
 | Encryption at rest | Partial | WhatsApp vaults by NOVA; everything else relies on FileVault |
@@ -51,8 +51,9 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-015 | Automation Studio (built; [details](AUTOMATION.md)) |
 | NOVA-016 | Smart Inbox (done) |
 | NOVA-017 | AI Brain expansion (done) |
+| NOVA-018 | System Health Dashboard (done) |
 
-System Health Dashboard, and security and release readiness, are not yet scheduled.
+Security and release readiness is not yet scheduled.
 
 Live WhatsApp stays deferred until there is a suitable connector and the owner approves it
 (the account rule above must be settled first).

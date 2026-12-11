@@ -27,6 +27,7 @@
       <button id="tab-auto" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 13h6l-1 8 9-11h-6z"/></svg><span>Automations</span></button>
       <button id="tab-mcp" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></svg><span>MCP tools</span></button>
       <button id="tab-whatsapp" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></svg><span>WhatsApp</span><small class="chip demo">Demo</small></button>
+      <button id="tab-health" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>System Health</span></button>
       <button id="tab-settings" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
     </nav>
     <div class="side-label" id="recent-label">Recent chats</div>
@@ -239,6 +240,33 @@
       <div id="wa-chat"></div>
     </div>
   </main>
+  <main id="health-view" hidden>
+    <header><h1 class="heading">System Health</h1><span id="health-overall" class="state"></span><span id="health-time" class="note"></span><button id="health-refresh" type="button">Refresh</button></header>
+    <div class="brain-body">
+      <div id="health-warnings" aria-live="polite"></div>
+      <div class="row wrap">
+        <button id="health-test-model" type="button">Test model</button>
+        <button id="health-test-connections" type="button">Test connections</button>
+        <button id="health-report" type="button">Diagnostic report…</button>
+      </div>
+      <p id="health-result" class="task-meta" aria-live="polite"></p>
+      <section id="health-report-box" class="brief-card" hidden>
+        <h2>Diagnostic report</h2>
+        <p class="task-meta">No names, file paths, messages, documents or passwords. Read it before you share it.</p>
+        <pre id="health-report-text" class="mcp-args"></pre>
+        <p><a id="health-download" download="nova-diagnostic.txt">Download report</a></p>
+      </section>
+      <div id="health-cards"><p class="empty">Checking…</p></div>
+      <details>
+        <summary>Warning limits</summary>
+        <form id="health-limits">
+          <div id="health-limit-fields"></div>
+          <div class="row"><button type="submit">Save limits</button><span id="health-saved" class="task-meta" aria-live="polite"></span></div>
+        </form>
+      </details>
+      <p class="hint">Checked once a minute while this screen is open. NOVA never restarts or changes anything by itself.</p>
+    </div>
+  </main>
   <main id="settings-view" hidden>
     <header><h1 class="heading">Settings</h1></header>
     <div class="brain-body" id="settings-list"><p class="empty">Loading…</p></div>
@@ -384,6 +412,7 @@
   <script src="/studio.js"></script>
   <script src="/inbox.js"></script>
   <script src="/settings.js"></script>
+  <script src="/health.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>
   <script src="/shell.js"></script>

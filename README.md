@@ -63,6 +63,12 @@ messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.
 The **Settings** tab shows the model, passcode, FileVault, search and voice state.
 [What works and what's missing](docs/PARITY.md) · [Protecting your data](docs/DATA-PROTECTION.md)
 
+## System Health
+
+The **System Health** screen shows the computer, the model and every integration, with
+warnings, automation history and a diagnostic report that leaves out private data. See
+[docs/HEALTH.md](docs/HEALTH.md).
+
 ## Smart Inbox
 
 One list of what needs attention from email, calendar, tasks, automations and MCP tools, with
