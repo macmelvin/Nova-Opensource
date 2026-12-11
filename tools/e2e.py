@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """End-to-end test against the real model, launched through ./run.sh.
 
-Needs Ollama not already running (so the launcher itself is tested).
+Needs Ollama not already running (so the launcher itself is tested), unless
+--reuse-ollama is given. Set NOVA_MODEL to test another model.
 Uses a temporary data folder and synthetic messages only.
 """
 import json
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -15,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8839
+REUSE = "--reuse-ollama" in sys.argv
 BASE = "http://127.0.0.1:%d" % PORT
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 results = []
@@ -86,7 +89,7 @@ def chat(cid, message, watch_network=False):
 
 
 def main():
-    if up("http://127.0.0.1:11434/api/version"):
+    if not REUSE and up("http://127.0.0.1:11434/api/version"):
         raise SystemExit("Stop the running Ollama first.")
     with tempfile.TemporaryDirectory() as data:
         app = launch(data)
@@ -132,8 +135,13 @@ def main():
             before = get("/api/conversations/" + cid)["messages"]
         finally:
             stop(app)
-        check("Ctrl+C stops NOVA and the Ollama it started",
-              not up(BASE + "/api/status") and not up("http://127.0.0.1:11434/api/version"))
+        if REUSE:
+            check("Ctrl+C stops NOVA and leaves the existing Ollama running",
+                  not up(BASE + "/api/status") and up("http://127.0.0.1:11434/api/version"))
+        else:
+            check("Ctrl+C stops NOVA and the Ollama it started",
+                  not up(BASE + "/api/status")
+                  and not up("http://127.0.0.1:11434/api/version"))
 
         app = launch(data)
         try:

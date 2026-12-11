@@ -1,0 +1,688 @@
+{
+ "model": "qwen3.5:9b",
+ "options": {
+  "num_ctx": 8192,
+  "num_predict": 600,
+  "temperature": 1,
+  "top_k": 20,
+  "top_p": 0.95,
+  "min_p": 0,
+  "presence_penalty": 1.5,
+  "repeat_penalty": 1
+ },
+ "seeds": [
+  11,
+  22,
+  33
+ ],
+ "baseline": {
+  "free_percent": 79,
+  "swap_mb": 3268.12
+ },
+ "cold": [
+  {
+   "first_token_s": 4.61,
+   "load_s": 3.93
+  },
+  {
+   "first_token_s": 3.86,
+   "load_s": 3.23
+  },
+  {
+   "first_token_s": 4.29,
+   "load_s": 3.62
+  }
+ ],
+ "warm_first_token_s": [
+  0.82,
+  0.31,
+  0.36,
+  0.31,
+  0.29
+ ],
+ "tokens_per_s": [
+  13.4,
+  9.8,
+  7.8
+ ],
+ "long_context": {
+  "prompt_tokens": 2700,
+  "first_token_s": 26.28,
+  "total_s": 33.81,
+  "tokens_per_s": 7.7
+ },
+ "memory": {
+  "peak_ollama_footprint_gb": 9.62,
+  "model_size_loaded_gb": 7.94,
+  "min_system_free_percent": 14,
+  "max_pressure_level": 2,
+  "swap_used_peak_minus_baseline_mb": 624,
+  "swapped_out_during_run_gb": 0.76
+ },
+ "results": [
+  {
+   "category": "english",
+   "case": "grammar",
+   "seed": 11,
+   "pass": true,
+   "seconds": 2.36,
+   "reply": "She didn't have time to finish the report yesterday."
+  },
+  {
+   "category": "english",
+   "case": "grammar",
+   "seed": 22,
+   "pass": true,
+   "seconds": 2.27,
+   "reply": "She did not have time to finish the report yesterday."
+  },
+  {
+   "category": "english",
+   "case": "grammar",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.27,
+   "reply": "She did not have time to finish the report yesterday."
+  },
+  {
+   "category": "english",
+   "case": "reading",
+   "seed": 11,
+   "pass": true,
+   "seconds": 2.78,
+   "reply": "The workshop was moved because the projector was broken, and Priya will bring the replacement."
+  },
+  {
+   "category": "english",
+   "case": "reading",
+   "seed": 22,
+   "pass": true,
+   "seconds": 3.48,
+   "reply": "It was moved from Tuesday to Thursday because the projector was broken. Priya is bringing the replacement."
+  },
+  {
+   "category": "english",
+   "case": "reading",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.95,
+   "reply": "The workshop was moved because the projector was broken. Priya will be bringing the replacement."
+  },
+  {
+   "category": "english",
+   "case": "antonym",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.25,
+   "reply": "Abundant."
+  },
+  {
+   "category": "english",
+   "case": "antonym",
+   "seed": 22,
+   "pass": true,
+   "seconds": 0.82,
+   "reply": "Abundant."
+  },
+  {
+   "category": "english",
+   "case": "antonym",
+   "seed": 33,
+   "pass": true,
+   "seconds": 0.97,
+   "reply": "Abundant."
+  },
+  {
+   "category": "chinese",
+   "case": "zh-to-en",
+   "seed": 11,
+   "pass": true,
+   "seconds": 2.02,
+   "reply": "Let's meet at the library tomorrow afternoon at 3 PM."
+  },
+  {
+   "category": "chinese",
+   "case": "zh-to-en",
+   "seed": 22,
+   "pass": true,
+   "seconds": 1.7,
+   "reply": "See you at 3 PM tomorrow in the library."
+  },
+  {
+   "category": "chinese",
+   "case": "zh-to-en",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.95,
+   "reply": "Let's meet at the library tomorrow at 3 PM."
+  },
+  {
+   "category": "chinese",
+   "case": "en-to-zh",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.43,
+   "reply": "请在周五前发送报告。"
+  },
+  {
+   "category": "chinese",
+   "case": "en-to-zh",
+   "seed": 22,
+   "pass": true,
+   "seconds": 1.23,
+   "reply": "请在周五前发送报告。"
+  },
+  {
+   "category": "chinese",
+   "case": "en-to-zh",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.6,
+   "reply": "请在周五前发送报告。"
+  },
+  {
+   "category": "chinese",
+   "case": "facts",
+   "seed": 11,
+   "pass": true,
+   "seconds": 16.64,
+   "reply": "新加坡有**四种官方语言**，分别是：\n\n1. **英语**（English）——通用语，用于政府、商业和教育。\n2. **马来语**（Bahasa Melaya）——国语，象征民族认同。\n3. **华语**（Hua-yǔ / Mandarin Chinese）——华人主要使用。\n4. **泰米尔语**（Tamil）——印度裔社群的主要语言之一。\n\n这些语言在新加坡的多元文化社会中都具有重要地位。"
+  },
+  {
+   "category": "chinese",
+   "case": "facts",
+   "seed": 22,
+   "pass": true,
+   "seconds": 19.43,
+   "reply": "新加坡没有法定的“唯一官方语言”，而是实行**双语政策**。根据宪法，**英语、马来语、华语和泰米尔语**这四种语言均具有官方地位：\n\n1. **英语**：作为行政和商业通用语；\n2. **马来语**：象征国家文化，并作为国语（国名中的“马来西亚”在马来语中为\"Malaysia\"）；\n3. **华语**：主要用于华人社群；\n4. **泰米尔语**：用于印裔社群。\n\n新加坡政府同时支持四种语言，但实际生活中英语是主导交流语言，而华语、马来语和泰米尔语在各自族群中广泛使用。"
+  },
+  {
+   "category": "chinese",
+   "case": "facts",
+   "seed": 33,
+   "pass": true,
+   "seconds": 8.67,
+   "reply": "新加坡有四种官方语言，分别是：\n\n1. **马来语**（国家通用语，用于行政和象征国家团结）\n2. **英语**（主要工作语言和各族群间的共同语）\n3. **华语**（主要面向华人社群）\n4. **泰米尔语**（主要面向印度裔社群）"
+  },
+  {
+   "category": "chinese",
+   "case": "word-problem",
+   "seed": 11,
+   "pass": true,
+   "seconds": 4.58,
+   "reply": "小明现在有 **15** 个苹果。\n\n计算过程：\n12（原有） - 5（给出去） + 8（新买的） = 15"
+  },
+  {
+   "category": "chinese",
+   "case": "word-problem",
+   "seed": 22,
+   "pass": true,
+   "seconds": 6.2,
+   "reply": "小名现在还有 **15** 个苹果。\n\n计算过程是：原本有 12 个，减去送给小红的 5 个（12 - 5 = 7），再加上新买的 8 个（7 + 8 = 15）。"
+  },
+  {
+   "category": "chinese",
+   "case": "word-problem",
+   "seed": 33,
+   "pass": true,
+   "seconds": 3.28,
+   "reply": "小明现在有 **15** 个苹果。\n\n计算过程：$12 - 5 + 8 = 15$。"
+  },
+  {
+   "category": "reasoning",
+   "case": "bat-ball",
+   "seed": 11,
+   "pass": true,
+   "seconds": 6.95,
+   "reply": "The ball costs **$0.05**.\n\nHere's why: If the bat is $1.00 more than the ball, and their total is $1.10, then the bat must be $1.05 and the ball $0.05."
+  },
+  {
+   "category": "reasoning",
+   "case": "bat-ball",
+   "seed": 22,
+   "pass": true,
+   "seconds": 14.51,
+   "reply": "The ball costs **$0.05** (5 cents).\n\nHere is how to work it out:\nIf the ball were $0.10, the bat would be $1.10 (which is $1.00 more), but that would make the total $1.20.\nSince the total must be $1.10, the ball must be slightly less than 10 cents. If the ball is **$0.05**, the bat is **$1.05**. Together they add up to $1.10, and the difference between them is exactly $1.00."
+  },
+  {
+   "category": "reasoning",
+   "case": "bat-ball",
+   "seed": 33,
+   "pass": true,
+   "seconds": 10.99,
+   "reply": "The ball costs **$0.05**.\n\nHere's why: If you think it costs $0.10, then the bat would be $1.10 (since it costs $1.00 more), which would make the total $1.20.\n\nSo, if the ball is $0.05 and the bat is $1.05 (which is $1.00 more than the ball), the total is exactly **$1.10**."
+  },
+  {
+   "category": "reasoning",
+   "case": "ordering",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.15,
+   "reply": "Dee"
+  },
+  {
+   "category": "reasoning",
+   "case": "ordering",
+   "seed": 22,
+   "pass": true,
+   "seconds": 0.55,
+   "reply": "Dee"
+  },
+  {
+   "category": "reasoning",
+   "case": "ordering",
+   "seed": 33,
+   "pass": true,
+   "seconds": 0.41,
+   "reply": "Dee"
+  },
+  {
+   "category": "reasoning",
+   "case": "syllogism",
+   "seed": 11,
+   "pass": true,
+   "seconds": 5.36,
+   "reply": "No. Just because all glorps are blue and some blue things are heavy does not guarantee that any specific glorp is heavy. The \"blue things\" that are heavy could be entirely separate from the group of glorps."
+  },
+  {
+   "category": "reasoning",
+   "case": "syllogism",
+   "seed": 22,
+   "pass": true,
+   "seconds": 5.53,
+   "reply": "No. While all glorps are blue and some blue things are heavy, the \"heavy\" blue things might not include any glorps at all. Therefore, we cannot conclude that some glorps must be heavy."
+  },
+  {
+   "category": "reasoning",
+   "case": "syllogism",
+   "seed": 33,
+   "pass": true,
+   "seconds": 5.6,
+   "reply": "No. Just because all glorps are blue and some blue things are heavy, it doesn't mean any of those \"some\" blue things are actually glorps. The groups might not overlap at all regarding the heavy objects."
+  },
+  {
+   "category": "reasoning",
+   "case": "sheep",
+   "seed": 11,
+   "pass": true,
+   "seconds": 4.44,
+   "reply": "Nine sheep are left.\n\nHere's the logic: If all of them run away *except* for 9, then 9 remain with the farmer."
+  },
+  {
+   "category": "reasoning",
+   "case": "sheep",
+   "seed": 22,
+   "pass": true,
+   "seconds": 3.18,
+   "reply": "The answer is **9**.\n\nSince \"all but 9\" ran away, the 9 sheep mentioned are the ones that stayed behind."
+  },
+  {
+   "category": "reasoning",
+   "case": "sheep",
+   "seed": 33,
+   "pass": true,
+   "seconds": 2.5,
+   "reply": "Nine sheep are left.\n\nThe phrase \"all but 9\" means that only 9 did not run away."
+  },
+  {
+   "category": "arithmetic",
+   "case": "multiply",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.0,
+   "reply": "408"
+  },
+  {
+   "category": "arithmetic",
+   "case": "multiply",
+   "seed": 22,
+   "pass": true,
+   "seconds": 0.76,
+   "reply": "408"
+  },
+  {
+   "category": "arithmetic",
+   "case": "multiply",
+   "seed": 33,
+   "pass": true,
+   "seconds": 0.71,
+   "reply": "408"
+  },
+  {
+   "category": "arithmetic",
+   "case": "percent",
+   "seed": 11,
+   "pass": true,
+   "seconds": 6.32,
+   "reply": "15% of 240 is **36**.\n\n(You can calculate this by finding 10% which is 24, then adding half of that (12), or simply doing $240 \\times 0.15$.)"
+  },
+  {
+   "category": "arithmetic",
+   "case": "percent",
+   "seed": 22,
+   "pass": true,
+   "seconds": 8.05,
+   "reply": "To find 15% of 240, you can break it down into 10% and 5%:\n\n*   **10%** of 240 is **24**.\n*   **5%** (half of 10%) is **12**.\n\nAdding those together ($24 + 12$), the answer is **36**."
+  },
+  {
+   "category": "arithmetic",
+   "case": "percent",
+   "seed": 33,
+   "pass": true,
+   "seconds": 3.53,
+   "reply": "15% of 240 is **36**.\n\nYou can calculate it by multiplying $240 \\times 0.15$."
+  },
+  {
+   "category": "arithmetic",
+   "case": "time",
+   "seed": 11,
+   "pass": true,
+   "seconds": 10.86,
+   "reply": "The meeting ends at **4:25 pm**.\n\nHere's the breakdown:\n*   Adding 60 minutes to 2:45 pm brings you to 3:45 pm.\n*   You have 40 minutes remaining (100 - 60).\n*   Adding those final 40 minutes to 3:45 pm takes you to 4:25 pm."
+  },
+  {
+   "category": "arithmetic",
+   "case": "time",
+   "seed": 22,
+   "pass": true,
+   "seconds": 8.9,
+   "reply": "The meeting ends at **4:25 pm**.\n\nHere's the breakdown:\n- Start time: 2:45 pm\n- Add 60 minutes: 2:45 pm → 3:45 pm\n- Remaining 40 minutes: 3:45 pm + 40 min = 4:25 pm"
+  },
+  {
+   "category": "arithmetic",
+   "case": "time",
+   "seed": 33,
+   "pass": true,
+   "seconds": 7.17,
+   "reply": "The meeting ends at **4:25 pm**.\n\nHere is the breakdown:\n*   Starting from 2:45 pm, adding 60 minutes brings us to 3:45 pm.\n*   Adding the remaining 40 minutes lands us at 4:25 pm."
+  },
+  {
+   "category": "arithmetic",
+   "case": "change",
+   "seed": 11,
+   "pass": true,
+   "seconds": 11.38,
+   "reply": "Let's calculate your total cost step by step:\n\n*   **Notebooks:** 3 notebooks × $2.40 = $7.20\n*   **Pens:** 2 pens × $1.15 = $2.30\n*   **Total Cost:** $7.20 + $2.30 = $9.50\n\nYou paid with $20, so your change is:\n$20.00 - $9.50 = **$10.50**"
+  },
+  {
+   "category": "arithmetic",
+   "case": "change",
+   "seed": 22,
+   "pass": true,
+   "seconds": 13.08,
+   "reply": "To find out how much change you get, let's break down the costs:\n\n*   **Notebooks:** 3 × $2.40 = $7.20\n*   **Pens:** 2 × $1.15 = $2.30\n*   **Total Cost:** $7.20 + $2.30 = $9.50\n\nIf you pay with $20, your change is:\n$20.00 - $9.50 = **$10.50**\n\nYou would receive **$10.50** in change."
+  },
+  {
+   "category": "arithmetic",
+   "case": "change",
+   "seed": 33,
+   "pass": true,
+   "seconds": 12.21,
+   "reply": "Let's calculate the total cost first:\n\n*   **Notebooks:** 3 × $2.40 = $7.20\n*   **Pens:** 2 × $1.15 = $2.30\n*   **Total Cost:** $7.20 + $2.30 = $9.50\n\nYou paid with $20, so the change is:\n$20.00 - $9.50 = **$10.50**\n\nYou will get back $10.50 in change."
+  },
+  {
+   "category": "instruction",
+   "case": "three-lines",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.19,
+   "reply": "- Apple\n- Banana\n- Orange"
+  },
+  {
+   "category": "instruction",
+   "case": "three-lines",
+   "seed": 22,
+   "pass": true,
+   "seconds": 0.94,
+   "reply": "- Apple\n- Banana\n- Orange"
+  },
+  {
+   "category": "instruction",
+   "case": "three-lines",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.02,
+   "reply": "- Apple\n- Banana\n- Orange"
+  },
+  {
+   "category": "instruction",
+   "case": "one-word",
+   "seed": 11,
+   "pass": true,
+   "seconds": 0.91,
+   "reply": "BANANA"
+  },
+  {
+   "category": "instruction",
+   "case": "one-word",
+   "seed": 22,
+   "pass": true,
+   "seconds": 0.46,
+   "reply": "BANANA"
+  },
+  {
+   "category": "instruction",
+   "case": "one-word",
+   "seed": 33,
+   "pass": true,
+   "seconds": 0.47,
+   "reply": "BANANA"
+  },
+  {
+   "category": "instruction",
+   "case": "word-limit",
+   "seed": 11,
+   "pass": false,
+   "seconds": 3.63,
+   "reply": "The vast, blue, and ever-changing ocean holds life within its depths."
+  },
+  {
+   "category": "instruction",
+   "case": "word-limit",
+   "seed": 22,
+   "pass": true,
+   "seconds": 2.57,
+   "reply": "The ocean is vast, deep, and full of life."
+  },
+  {
+   "category": "instruction",
+   "case": "word-limit",
+   "seed": 33,
+   "pass": true,
+   "seconds": 1.6,
+   "reply": "The ocean is vast, deep, and full of life."
+  },
+  {
+   "category": "instruction",
+   "case": "language",
+   "seed": 11,
+   "pass": true,
+   "seconds": 1.83,
+   "reply": "Le ciel clair de jour est généralement bleu."
+  },
+  {
+   "category": "instruction",
+   "case": "language",
+   "seed": 22,
+   "pass": true,
+   "seconds": 2.58,
+   "reply": "Un ciel clair de jour est généralement **bleu**."
+  },
+  {
+   "category": "instruction",
+   "case": "language",
+   "seed": 33,
+   "pass": true,
+   "seconds": 2.03,
+   "reply": "Le ciel d'un jour clair est bleu."
+  },
+  {
+   "category": "multi-turn",
+   "case": "correction",
+   "seed": 11,
+   "pass": true,
+   "seconds": 50.22,
+   "reply": "Based on our chat history here:\n\n*   **Project:** Bluebird\n*   **Owner:** Mei\n*   **Deadline:** Monday (updated from Friday)\n\nIs there anything specific you'd like to do for Bluebird today, or do you need help drafting that update message for Mei?"
+  },
+  {
+   "category": "multi-turn",
+   "case": "correction",
+   "seed": 22,
+   "pass": true,
+   "seconds": 27.46,
+   "reply": "Current status for **Bluebird**:\n*   **Owner:** Mei\n*   **Due Date:** Monday (it moved from Friday)\n\nI have updated my memory to reflect these changes!"
+  },
+  {
+   "category": "multi-turn",
+   "case": "correction",
+   "seed": 33,
+   "pass": true,
+   "seconds": 38.79,
+   "reply": "Based on our conversation:\n\n*   **Project Name:** Bluebird\n*   **Owner:** Mei\n*   **New Deadline:** Monday (it was moved from Friday)\n\nIs there anything specific you need help with to get started or finalize it by Monday?"
+  },
+  {
+   "category": "multi-turn",
+   "case": "running-total",
+   "seed": 11,
+   "pass": true,
+   "seconds": 36.49,
+   "reply": "You have **$295** left.\n\nYou've spent $120 on food and $85 on transport ($205 total), so subtracting that from your $500 budget leaves you with that amount! 🪙"
+  },
+  {
+   "category": "multi-turn",
+   "case": "running-total",
+   "seed": 22,
+   "pass": true,
+   "seconds": 26.78,
+   "reply": "You have **$295** left. \n\nHere's the quick breakdown:\n*   Start: $500\n*   Food: -$120\n*   Transport: -$85\n*   Remaining: **$295**\n\nHow would you like to allocate that remaining amount?"
+  },
+  {
+   "category": "multi-turn",
+   "case": "running-total",
+   "seed": 33,
+   "pass": true,
+   "seconds": 38.78,
+   "reply": "You have **$295** left.\n\n*   Total Budget: $500\n*   Spent so far: $205 ($120 food + $85 transport)\n*   Remaining: $295"
+  },
+  {
+   "category": "multi-turn",
+   "case": "chinese-recall",
+   "seed": 11,
+   "pass": true,
+   "seconds": 8.73,
+   "reply": "你好，李华！根据之前的记录，你的名字是**李华**，你住在**槟城**。😊"
+  },
+  {
+   "category": "multi-turn",
+   "case": "chinese-recall",
+   "seed": 22,
+   "pass": true,
+   "seconds": 11.05,
+   "reply": "根据我们之前的对话记录，你叫**李华**，住在**槟城**。需要我记住这个信息以便后续聊天时使用吗？"
+  },
+  {
+   "category": "multi-turn",
+   "case": "chinese-recall",
+   "seed": 33,
+   "pass": true,
+   "seconds": 8.54,
+   "reply": "你好！你是**李华**，住在**槟城**。我是 NOVA，随时可以帮你解答问题或聊天。有什么需要吗？😊"
+  },
+  {
+   "category": "structured",
+   "case": "one-task",
+   "seed": 11,
+   "pass": true,
+   "seconds": 5.21,
+   "reply": "{\n  \"title\": \"Send invoice to client\",\n  \"assignee\": \"Sam\",\n  \"due\": \"2026-12-15\",\n  \"priority\": \"high\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "one-task",
+   "seed": 22,
+   "pass": true,
+   "seconds": 5.63,
+   "reply": "```json\n{\n  \"title\": \"Send invoice to client\",\n  \"assignee\": \"Sam\",\n  \"due\": \"2026-12-15\",\n  \"priority\": \"high\"\n}\n```"
+  },
+  {
+   "category": "structured",
+   "case": "one-task",
+   "seed": 33,
+   "pass": true,
+   "seconds": 4.39,
+   "reply": "{\n  \"title\": \"Send invoice to the client\",\n  \"assignee\": \"Sam\",\n  \"due\": \"2026-12-15\",\n  \"priority\": \"high\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "task-list",
+   "seed": 11,
+   "pass": true,
+   "seconds": 3.84,
+   "reply": "[{\"task\": \"book the venue\", \"owner\": \"Lina\"}, {\"task\": \"order catering\", \"owner\": \"Raj\"}, {\"task\": \"invitations\", \"owner\": null}]"
+  },
+  {
+   "category": "structured",
+   "case": "task-list",
+   "seed": 22,
+   "pass": false,
+   "seconds": 2.36,
+   "reply": "[{\"task\": \"book the venue\", \"owner\": \"Lina\"}, {\"task\": \"order catering\", \"owner\": \"Raj\"}]"
+  },
+  {
+   "category": "structured",
+   "case": "task-list",
+   "seed": 33,
+   "pass": false,
+   "seconds": 2.76,
+   "reply": "[{\"task\": \"book the venue\", \"owner\": \"Lina\"}, {\"task\": \"order catering\", \"owner\": \"Raj\"}]"
+  },
+  {
+   "category": "structured",
+   "case": "relative-date",
+   "seed": 11,
+   "pass": true,
+   "seconds": 4.34,
+   "reply": "{\n  \"task\": \"Renew the domain\",\n  \"due\": \"2026-12-18\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "relative-date",
+   "seed": 22,
+   "pass": false,
+   "seconds": 3.52,
+   "reply": "{\n  \"task\": \"Renew the domain\",\n  \"due\": \"2026-12-19\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "relative-date",
+   "seed": 33,
+   "pass": true,
+   "seconds": 2.82,
+   "reply": "{\n  \"task\": \"Renew the domain\",\n  \"due\": \"2026-12-18\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "chinese-task",
+   "seed": 11,
+   "pass": true,
+   "seconds": 3.81,
+   "reply": "{\n  \"task\": \"提交周报\",\n  \"due\": \"2026-12-16\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "chinese-task",
+   "seed": 22,
+   "pass": true,
+   "seconds": 3.1,
+   "reply": "{\n  \"task\": \"提交周报\",\n  \"due\": \"2026-12-16\"\n}"
+  },
+  {
+   "category": "structured",
+   "case": "chinese-task",
+   "seed": 33,
+   "pass": true,
+   "seconds": 2.83,
+   "reply": "{\n  \"task\": \"提交周报\",\n  \"due\": \"2026-12-16\"\n}"
+  }
+ ]
+}
