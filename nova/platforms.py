@@ -202,6 +202,8 @@ if ($d.ShowDialog() -eq 'OK') {
 
 def notify(heading, message, subtitle, run=subprocess.run):
     """Show a system notification. Returns whether it was shown."""
+    if os.environ.get("NOVA_NO_ALERTS") == "1":  # test copies and scripted runs stay silent
+        return False
     try:
         if is_mac():
             run(["/usr/bin/osascript", "-e", "on run argv", "-e", MAC_NOTIFY, "-e", "end run",

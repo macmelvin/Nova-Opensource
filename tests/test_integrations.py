@@ -428,3 +428,12 @@ class SearchKeyTest(AccountsTest):
         self.assertNotIn(self.KEY, json.dumps(nova.call("/api/settings", method="GET")[1]))
         nova.call("/api/accounts/searchkeyremove", {})
         self.assertFalse(nova.call("/api/accounts/status")[1]["search"]["has_key"])
+
+
+class QuietTest(unittest.TestCase):
+    def test_no_alerts_switch_silences_notifications(self):
+        from nova import platforms
+        calls = []
+        with mock.patch.dict("os.environ", {"NOVA_NO_ALERTS": "1"}):
+            self.assertFalse(platforms.notify("NOVA", "Locked", "x", run=lambda *a, **k: calls.append(a)))
+        self.assertEqual(calls, [])
