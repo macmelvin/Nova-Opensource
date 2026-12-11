@@ -9,10 +9,14 @@
 <body>
   <aside>
     <div class="brand"><span class="orb"></span>NOVA</div>
+    <nav>
+      <button id="tab-chat" type="button" aria-current="true">Chat</button>
+      <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
+    </nav>
     <button id="new" type="button">+ New chat</button>
     <ul id="list"></ul>
   </aside>
-  <main>
+  <main id="chat-view">
     <header>
       <span id="title">New chat</span>
       <span id="actions">
@@ -22,13 +26,39 @@
       <span id="status">Checking…</span>
     </header>
     <section id="messages" aria-live="polite"></section>
-    <p id="error" role="alert" hidden></p>
     <form id="form">
       <textarea id="input" rows="2" maxlength="8000" placeholder="Message NOVA" aria-label="Message NOVA"></textarea>
       <button id="send" type="submit">Send</button>
       <button id="stop" type="button" hidden>Stop</button>
     </form>
   </main>
+  <main id="tasks-view" hidden>
+    <header><span class="heading">Tasks</span><span class="note">Singapore time · reminders only while NOVA is running</span></header>
+    <form id="quick-form">
+      <input id="quick-input" maxlength="500" placeholder="Remind me to call Ali tomorrow at 3pm · 提醒我明天下午三点开会" aria-label="Describe a task">
+      <button id="quick-add" type="submit">Add</button>
+    </form>
+    <section id="task-list"></section>
+  </main>
+  <p id="error" role="alert" hidden></p>
+  <dialog id="task-dialog">
+    <form id="task-form">
+      <h2 id="t-heading">New task</h2>
+      <p id="t-notice"></p>
+      <div id="t-questions"></div>
+      <label>Task<input id="t-title" required maxlength="200"></label>
+      <div class="row">
+        <label>Date<input id="t-date" type="date"></label>
+        <label>Time<input id="t-time" type="time"></label>
+        <label>Priority<select id="t-priority"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+      </div>
+      <label>Notes<textarea id="t-notes" rows="2" maxlength="2000"></textarea></label>
+      <p id="t-error" role="alert"></p>
+      <div class="row end"><button id="t-cancel" type="button">Cancel</button><button id="t-save" type="submit">Save task</button></div>
+    </form>
+  </dialog>
+  <script src="/markdown.js"></script>
   <script src="/app.js"></script>
+  <script src="/tasks.js"></script>
 </body>
 </html>

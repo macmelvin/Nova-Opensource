@@ -22,6 +22,12 @@ SYSTEM_PROMPT = (
     "If you do not know something, say so. You have no internet access and cannot "
     "read files, send messages or take actions."
 )
+# Added only when a message mentions tasks or reminders, so other chat is unaffected.
+TASK_NOTE = (
+    " You cannot save, change or see tasks or reminders from this chat, so never say you "
+    "have. To add one, the user can start a message with 'Remind me to' or '提醒我', or "
+    "open Tasks."
+)
 # Added only when a chat has earlier turns, so a first message is not affected.
 HISTORY_NOTE = (
     " The earlier messages in this chat are your saved history, even if NOVA was "

@@ -113,7 +113,7 @@ def main():
             text, done, _ = chat(cid, "请用中文回答：我的项目叫什么名字？")
             check("Chinese reply with context",
                   done and any("一" <= c <= "鿿" for c in text)
-                  and "bluebird" in text.lower())
+                  and ("bluebird" in text.lower() or "蓝鸟" in text))
 
             text, done, _ = chat(cid, "Now in English: what is 17 + 25? Just the number.")
             check("switches back to English", done and "42" in text)

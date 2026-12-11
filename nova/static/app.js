@@ -27,11 +27,17 @@ function showError(message) {
   $("error").hidden = !message;
 }
 
+// Replies are formatted; what the user typed is shown exactly as typed.
+function setText(el, role, text) {
+  if (role === "assistant" && text) renderMarkdown(el, text);
+  else el.textContent = text;
+}
+
 function addMessage(role, text, extra) {
   $("messages").querySelector(".empty")?.remove();
   const el = document.createElement("div");
   el.className = `msg ${role} ${extra || ""}`;
-  el.textContent = text;
+  setText(el, role, text);
   $("messages").append(el);
   el.scrollIntoView({ block: "end" });
   return el;
@@ -65,13 +71,14 @@ async function refreshList() {
 async function openChat(id) {
   const chat = await (await api(`/api/conversations/${id}`)).json();
   currentId = id;
-  showError("");
+  showView("chat");
   showEmpty();
   for (const m of chat.messages) addMessage(m.role, m.content, m.complete === false ? "partial" : "");
   await refreshList();
 }
 
 function newChat() {
+  showView("chat");
   currentId = null;
   showError("");
   showEmpty();
@@ -117,7 +124,7 @@ async function ask(text) {
         if (event.type === "delta") {
           received += event.text;
           answer.classList.remove("waiting");
-          answer.textContent = received;
+          setText(answer, "assistant", received);
           answer.scrollIntoView({ block: "end" });
         }
       }
@@ -156,8 +163,26 @@ async function checkStatus() {
 $("form").onsubmit = (event) => {
   event.preventDefault();
   const text = $("input").value.trim();
-  if (text && !controller) ask(text);
+  if (!text || controller) return;
+  if (TASK_TRIGGER.test(text)) addTaskFromChat(text);
+  else ask(text);
 };
+
+// Task requests open a form to confirm. The confirmation shown afterwards comes from
+// the saved task, not from the model.
+async function addTaskFromChat(text) {
+  showError("");
+  $("send").disabled = true;
+  $("send").textContent = "Reading…";
+  try {
+    await draftFromText(text, (task) => {
+      addMessage("assistant", "", "saved").textContent = `✓ Task saved: ${task.title} (${dueText(task)})`;
+    });
+    $("input").value = "";
+  } catch (err) { showError(err.message); }
+  $("send").disabled = false;
+  $("send").textContent = "Send";
+}
 $("input").onkeydown = (event) => {
   // isComposing: Enter is confirming Chinese/Japanese input, not sending.
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {

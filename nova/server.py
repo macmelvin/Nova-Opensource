@@ -1,19 +1,28 @@
 """Local web server: static UI, conversation API and streaming chat."""
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import config
+from .extract import draft_task
 from .engine import EngineError, OllamaEngine
 from .store import Store
+from .tasks import TaskError, TaskStore, start_reminders
+from .when import now_sg
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
+    "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
+
+
+TASK_TALK = re.compile(r"\btasks?\b|\breminders?\b|to-?do|任务|待办|提醒事项|设.{0,4}提醒", re.I)
 
 
 def build_prompt(history, user_text):
@@ -27,6 +36,8 @@ def build_prompt(history, user_text):
             break
         kept[:0] = [{"role": m["role"], "content": m["content"]} for m in pair]
     system = config.SYSTEM_PROMPT + (config.HISTORY_NOTE if kept else "")
+    if TASK_TALK.search(user_text):
+        system += config.TASK_NOTE
     return ([{"role": "system", "content": system}] + kept
             + [{"role": "user", "content": user_text}])
 
@@ -34,10 +45,11 @@ def build_prompt(history, user_text):
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store):
+    def __init__(self, address, engine, store, tasks=None):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
+        self.tasks = tasks or TaskStore(store.directory / "tasks")
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -97,11 +109,40 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return body
 
-    def _conversation_id(self):
+    def _item_id(self, collection):
         parts = self.path.split("/")
-        if len(parts) == 4 and parts[1:3] == ["api", "conversations"]:
+        if len(parts) == 4 and parts[1:3] == ["api", collection]:
             return parts[3]
         return None
+
+    def _conversation_id(self):
+        return self._item_id("conversations")
+
+    def _tasks(self, action):
+        """Run a task operation and turn TaskError into an HTTP answer."""
+        try:
+            code, payload = action()
+        except TaskError as err:
+            return self._json(err.code, {"error": str(err), "existing": err.existing})
+        self._json(code, payload)
+
+    def _parse_task(self, body):
+        text = body.get("text")
+        if not isinstance(text, str) or not 0 < len(text.strip()) <= 500:
+            return self._error(400, "Describe the task in up to 500 characters.")
+        if not self.server.generating.acquire(blocking=False):
+            return self._error(409, "NOVA is still answering. Wait or press Stop.")
+        try:
+            result = draft_task(self.server.engine, text.strip())
+        finally:
+            self.server.generating.release()
+
+        def action():
+            draft = result["draft"]
+            result["duplicate"] = (self.server.tasks.find_duplicate(draft)
+                                   if draft["title"] else None)
+            return 200, result
+        self._tasks(action)
 
     # --- routes ---
     def do_GET(self):
@@ -116,6 +157,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.engine.status())
         if self.path == "/api/conversations":
             return self._json(200, self.server.store.list())
+        if self.path == "/api/tasks":
+            return self._tasks(lambda: (200, {
+                "tasks": self.server.tasks.list(),
+                "now": now_sg().strftime("%Y-%m-%dT%H:%M")}))
         cid = self._conversation_id()
         conversation = self.server.store.get(cid) if cid else None
         if conversation:
@@ -132,6 +177,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(201, self.server.store.create())
         if self.path == "/api/chat":
             return self._chat(body)
+        if self.path == "/api/tasks/parse":
+            return self._parse_task(body)
+        if self.path == "/api/tasks":
+            return self._tasks(lambda: (201, self.server.tasks.create(body)))
         self._error(404, "Not found.")
 
     def do_PATCH(self):
@@ -140,6 +189,9 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
+        task_id = self._item_id("tasks")
+        if task_id:
+            return self._tasks(lambda: (200, self.server.tasks.update(task_id, body)))
         title = body.get("title")
         if not isinstance(title, str) or not title.strip():
             return self._error(400, "Title is required.")
@@ -151,6 +203,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self._local_request():
             return self._error(403, "Local requests only.")
+        task_id = self._item_id("tasks")
+        if task_id:
+            return self._tasks(lambda: (self.server.tasks.delete(task_id), (200, {"ok": True}))[1])
         cid = self._conversation_id()
         if cid and self.server.store.delete(cid):
             return self._json(200, {"ok": True})
@@ -213,6 +268,8 @@ def main():
         server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR))
     except OSError:
         raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
+    start_reminders(server.tasks)
+    print("Task reminders work only while this window stays open.", flush=True)
     print("NOVA is at http://%s:%d/  (model: %s). Ctrl+C to stop."
           % (config.HOST, config.PORT, config.MODEL), flush=True)
     try:

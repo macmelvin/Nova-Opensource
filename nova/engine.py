@@ -20,6 +20,10 @@ class Engine:
         """Yield reply text chunks. Closing the generator stops generation."""
         raise NotImplementedError
 
+    def complete_json(self, messages, schema):
+        """Return the model's full reply to a request for JSON. Callers must validate it."""
+        raise NotImplementedError
+
 
 class OllamaEngine(Engine):
     def __init__(self, base_url, model, context_tokens, max_reply_tokens, timeout=180):
@@ -62,6 +66,19 @@ class OllamaEngine(Engine):
             return {"ready": False, "model": self.model,
                     "detail": "Model not installed. Run: ollama pull %s" % self.model}
         return {"ready": True, "model": self.model, "detail": "Running locally"}
+
+    def complete_json(self, messages, schema):
+        body = {
+            "model": self.model, "messages": messages, "stream": False, "think": False,
+            "keep_alive": "10m", "format": schema,
+            "options": {"num_ctx": self.context_tokens, "num_predict": 200,
+                        "temperature": 0, "presence_penalty": 0},
+        }
+        with self._open("/api/chat", body) as response:
+            try:
+                return json.load(response)["message"]["content"]
+            except (OSError, ValueError, KeyError, TypeError):
+                raise EngineError("The model did not return a usable reply.")
 
     def stream_chat(self, messages):
         body = {
