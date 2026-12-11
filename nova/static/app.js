@@ -12,7 +12,7 @@ async function checkVersion() {
     const response = await fetch("/api/version");
     const now = response.ok ? await response.json() : null;
     if (!now || now.restart_required) {
-      message = "NOVA has been updated. Restart it: press Ctrl+C in the NOVA window, run ./run.sh, then reload this page.";
+      message = "NOVA has been updated. Restart it: press Ctrl+C in the NOVA window, start NOVA again, then reload this page.";
     } else if (now.build !== BUILD) {
       message = "NOVA was restarted with a new version. Reload this page.";
     }
@@ -39,7 +39,7 @@ async function api(path, options = {}) {
     response = await fetch(path, options);
   } catch (err) {
     if (err.name === "AbortError") throw err;
-    throw new Error("Cannot reach NOVA. Is ./run.sh still running?");
+    throw new Error("Cannot reach NOVA. Is it still running?");
   }
   if (response.status === 401 && path !== "/api/auth/login") showLock();
   if (!response.ok) {

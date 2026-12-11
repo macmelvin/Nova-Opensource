@@ -69,6 +69,12 @@ NOVA is local-only. You can optionally let your own phone or another computer re
 over an encrypted connection; this is off until you turn it on. See
 [docs/REMOTE.md](docs/REMOTE.md).
 
+## macOS and Windows
+
+NOVA is tested on Apple Silicon Macs. Windows support is written but **not yet tested on
+Windows**. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for what works where and the
+hardware you need.
+
 ## Backup
 
 The **Backup** screen makes encrypted, verified backups to a folder you choose (a OneDrive

@@ -140,7 +140,7 @@ function bkRestore(data) {
   const card = bkCard("Restore");
   if (data.result) card.append(bkText(`${data.result.time}: ${data.result.message}`, ""));
   if (data.pending) {
-    card.append(bkText(`${data.pending === "apply" ? "The restore" : "Going back"} happens when NOVA starts again. Quit NOVA (Ctrl+C in its window) and run ./run.sh.`, "warn"),
+    card.append(bkText(`${data.pending === "apply" ? "The restore" : "Going back"} happens when NOVA starts again. Quit NOVA (Ctrl+C in its window) and start it again.`, "warn"),
       waButton("Cancel", async () => { await backupCall("cancel"); await loadBackup(); }));
     return card;
   }

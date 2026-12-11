@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import connections, mcpclient, schema, untrusted
+from . import connections, mcpclient, platforms, schema, untrusted
 from .approvals import Approvals, fingerprint
 from .auth import write_private
 from .mcpclient import MCPError
@@ -128,7 +128,7 @@ class Hub:
         saved = {}
         if self.path.exists():
             try:
-                saved = json.loads(self.path.read_text())["servers"]
+                saved = json.loads(self.path.read_text(encoding="utf-8"))["servers"]
                 assert isinstance(saved, dict)
             except (OSError, ValueError, KeyError, AssertionError):
                 raise MCPError("The MCP settings file is damaged: %s" % self.path, 500)
@@ -165,13 +165,17 @@ class Hub:
     # --- connecting ---
     def _environment(self, server, server_id, scratch):
         """A small environment: servers don't inherit NOVA's, and secrets come from the Keychain."""
-        env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": str(Path.home()),
-               "TMPDIR": scratch, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+        env = platforms.child_environment(scratch)
         for name in server.get("secrets") or []:
             env[name] = connections.read_secret(KEYCHAIN, "%s/%s" % (server_id, name))
         return env
 
     def _session(self, server_id, server, scratch):
+        # Without a sandbox an added server could read everything you can. Only the demo,
+        # which is part of NOVA, runs there.
+        if not self.sandbox and not platforms.is_mac() and server_id != DEMO:
+            raise MCPError("Added MCP servers can't run on this system yet: NOVA has no way to "
+                           "limit what they can reach. They work on a Mac.", 403)
         try:
             env = self._environment(server, server_id, scratch)
         except connections.ConnectionsError:
@@ -457,14 +461,14 @@ class Hub:
     # --- history: what ran and how it went, never the details or the output ---
     def history(self):
         try:
-            return json.loads(self.history_path.read_text())[-30:][::-1]
+            return json.loads(self.history_path.read_text(encoding="utf-8"))[-30:][::-1]
         except (OSError, ValueError):
             return []
 
     def _record(self, server_id, tool, status, started, proposal=None, error=""):
         with self.lock:
             try:
-                entries = json.loads(self.history_path.read_text())
+                entries = json.loads(self.history_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 entries = []
             for value in (proposal or {}).get("arguments", {}).values():

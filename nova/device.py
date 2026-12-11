@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from . import config
+from . import config, platforms
 from .auth import write_private
 from .studio import device_mark
 from .when import now_sg
@@ -64,7 +64,7 @@ class Device:
         with self.lock:
             if self.path.exists():
                 try:
-                    saved = json.loads(self.path.read_text())
+                    saved = json.loads(self.path.read_text(encoding="utf-8"))
                     assert saved["mode"] in MODES and isinstance(saved["id"], str)
                     assert isinstance(saved["owner"], bool) and isinstance(saved["epoch"], int)
                 except (OSError, ValueError, KeyError, TypeError, AssertionError):
@@ -81,7 +81,7 @@ class Device:
 
     def _new(self, owner):
         return {"id": uuid.uuid4().hex, "name": "%s computer" % (
-                    "Mac" if platform.system() == "Darwin" else platform.system() or "This"),
+                    "Mac" if platforms.is_mac() else platform.system() or "This"),
                 "mark": self.mark(), "mode": "standalone", "owner": owner, "epoch": 1,
                 "created": now_sg().isoformat(), "owner_since": None}
 
@@ -185,6 +185,17 @@ class Device:
 
 def autostart_text(root, data_dir):
     """Instructions only. NOVA never installs this itself."""
+    if platforms.is_windows():
+        return """To start NOVA whenever you sign in to Windows, run this in a Command Prompt:
+  schtasks /create /tn NOVA /sc onlogon /rl limited /tr "\\"%s\\""
+
+To stop it starting:  schtasks /delete /tn NOVA
+
+No passcode or key is stored. NOVA starts locked; scheduled automations and backups wait
+until you enter your passcode once. (Not yet tested on a real Windows computer.)""" % (
+            str(root).rstrip("/\\") + "\\run.cmd")
+    if not platforms.is_mac():
+        return "Starting NOVA at login is not set up for this system."
     return """To start NOVA again whenever you log in on this Mac, save the text below as
 ~/Library/LaunchAgents/local.nova.plist and then run:
   launchctl load ~/Library/LaunchAgents/local.nova.plist

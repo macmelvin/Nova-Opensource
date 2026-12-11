@@ -16,6 +16,7 @@ from . import config, sysmon
 from .auth import write_private
 from .tasks import is_overdue
 from .when import now_sg
+from . import platforms
 
 OK, DEGRADED, DOWN, DEMO, UNSET, UNTESTED = (
     "operational", "degraded", "unavailable", "demo", "unconfigured", "untested")
@@ -64,7 +65,7 @@ class Health:
     def thresholds(self):
         found = {k: v[0] for k, v in THRESHOLDS.items()}
         try:
-            saved = json.loads(self.path.read_text())
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
             for name, (_, low, high, _) in THRESHOLDS.items():
                 if type(saved.get(name)) is int and low <= saved[name] <= high:
                     found[name] = saved[name]
@@ -151,7 +152,7 @@ class Health:
             return _service("model", "Local AI model", OK, "%s is ready." % model["selected"])
         if not model["reachable"]:
             return _service("model", "Local AI model", DOWN, "Ollama is not answering.",
-                            "Start NOVA with ./run.sh, or open Ollama. Tasks and calendar still work.")
+                            "Start NOVA with %s, or open Ollama. Tasks and calendar still work." % platforms.start_command())
         return _service("model", "Local AI model", DOWN, "%s is not installed." % model["selected"],
                         "In a terminal: ollama pull %s" % model["selected"])
 
@@ -169,7 +170,7 @@ class Health:
         last = getattr(self.server.tasks, "last_check", None)
         if last is None:
             return _service("reminders", "Reminders", DOWN, "The reminder check is not running.",
-                            "Start NOVA with ./run.sh.")
+                            "Start NOVA with %s." % platforms.start_command())
         if self.clock() - last > SLOW_LOOP:
             return _service("reminders", "Reminders", DEGRADED, "The reminder check has stalled.",
                             "If the computer was asleep this clears by itself. Otherwise restart NOVA.")
@@ -194,7 +195,7 @@ class Health:
         if studio.last_tick is None or self.clock() - studio.last_tick > SLOW_LOOP + 300:
             state = DOWN if on else DEGRADED
             return _service("automations", "Automations", state, "The scheduler is not running.",
-                            "Restart NOVA with ./run.sh.")
+                            "Restart NOVA with %s." % platforms.start_command())
         if troubled:
             return _service("automations", "Automations", DEGRADED,
                             "%s need%s attention." % (_plural(troubled, "automation"),

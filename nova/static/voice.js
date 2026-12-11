@@ -81,7 +81,7 @@ function wavBlob(pcm) {
 
 function micProblem(err) {
   if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-    return "Microphone access was refused. Allow it for this page in your browser (and in macOS System Settings → Privacy & Security → Microphone). You can keep typing.";
+    return "Microphone access was refused. Allow it for this page in your browser (and in your computer's microphone privacy settings). You can keep typing.";
   }
   if (err.name === "NotFoundError") return "No microphone found. You can keep typing.";
   return "Could not use the microphone. You can keep typing.";

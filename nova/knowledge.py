@@ -21,7 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import office, untrusted
+from . import office, platforms, untrusted
 
 SUFFIXES = {".md", ".markdown", ".txt", ".csv", ".html", ".htm", ".docx", ".pdf", ".xlsx", ".pptx"}
 MAX_FILE_BYTES = 10_000_000
@@ -153,6 +153,8 @@ def docx_text(data):
 
 
 def pdf_pages(path):
+    if not platforms.is_mac():
+        raise ValueError("PDF files can only be read on a Mac for now")
     run = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", PDF_SCRIPT, path],
                          capture_output=True, timeout=60, check=True)
     return json.loads(run.stdout)
@@ -270,19 +272,10 @@ class Brain:
             raise BrainError("That folder does not exist.")
         home = os.path.realpath(os.path.expanduser("~"))
 
-        def inside(child, parent):
-            return child == parent or child.startswith(parent.rstrip("/") + "/")
-
-        if inside(home, real):
-            raise BrainError("That is too broad. Choose a specific folder, not your whole home folder or disk.")
-        if any(part.startswith(".") for part in real.split("/")[1:]):
-            raise BrainError("Hidden folders are not allowed.")
-        if any(inside(real, p) for p in (os.path.join(home, "Library"), "/System", "/Library",
-                                         "/Applications", "/private/etc", "/usr", "/bin", "/sbin")):
-            raise BrainError("System and application folders are not allowed.")
-        if inside(real, "/Volumes"):
-            raise BrainError("Network and external drives are not allowed.")
-        if inside(real, self.protected) or inside(self.protected, real):
+        why = platforms.blocked_folder(real, home)
+        if why:
+            raise BrainError(why)
+        if platforms.overlaps(real, self.protected):
             raise BrainError("NOVA's own data folder cannot be a source.")
         return real
 
@@ -293,7 +286,7 @@ class Brain:
             try:
                 with db:
                     for (other,) in db.execute("SELECT path FROM folders").fetchall():
-                        if (real + "/").startswith(other + "/") or (other + "/").startswith(real + "/"):
+                        if platforms.overlaps(real, other):
                             raise BrainError("That overlaps an approved folder: %s" % other, 409)
                     db.execute("INSERT INTO folders(path, added) VALUES(?, ?)",
                                (real, datetime.now().isoformat(timespec="seconds")))
@@ -341,9 +334,11 @@ class Brain:
 
     @staticmethod
     def _read(root, path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        if os.path.islink(path):  # Windows has no O_NOFOLLOW
+            raise ValueError("a link, not a file")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
         with os.fdopen(fd, "rb") as handle:
-            if not os.path.realpath(path).startswith(root + "/"):
+            if not platforms.inside(os.path.realpath(path), root):
                 raise ValueError("outside the approved folder")
             return handle.read(MAX_FILE_BYTES + 1)
 

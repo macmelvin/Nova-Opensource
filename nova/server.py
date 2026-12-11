@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import briefing, config
+from . import briefing, config, platforms
 from . import knowledge
 from . import websearch
 from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
@@ -376,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {
             "model": config.MODEL, "build": self.server.build,
             "passcode": self.server.auth.configured(), "filevault": filevault_status(),
+            "system": platforms.system(),
+            "limits": [{"feature": f, "why": w} for f, w in platforms.limits()],
             "search": provider.label if provider else None,
             "voice": bool(self.server.voice.status().get("input")),
             "calendar": {"demo": self.server.calendar.connector.synthetic,
@@ -927,19 +929,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def choose_folder():
-    """Show the macOS folder picker. Returns "" if cancelled."""
+    """Show the system's folder picker. Returns "" if cancelled."""
     try:
-        run = subprocess.run(
-            ["/usr/bin/osascript", "-e", 'POSIX path of (choose folder with prompt "Choose a folder NOVA may read")'],
-            capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired):
+        return platforms.choose_folder()
+    except OSError:
         raise knowledge.BrainError("Could not open the folder picker. Type the path instead.", 502)
-    return run.stdout.strip() if run.returncode == 0 else ""
 
 
 def main():
     os.umask(0o077)  # everything NOVA creates is readable by this user only
-    lock_down(config.DATA_DIR, config.ROOT / "logs")
+    try:
+        platforms.private_folder(config.DATA_DIR)  # Windows; macOS is handled just below
+    except OSError as err:
+        raise SystemExit("NOVA won't start: it could not make its data folder private (%s)." % err)
+    lock_down(config.DATA_DIR, config.LOG_DIR)
     engine = OllamaEngine(config.OLLAMA_URL, config.MODEL,
                           config.CONTEXT_TOKENS, config.MAX_REPLY_TOKENS)
     # A restore you asked for happens now, before anything opens the files.
@@ -952,7 +955,7 @@ def main():
         server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR),
                             notify=show_notification)
     except OSError:
-        raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
+        raise SystemExit("Port %d is busy. Set NOVA_PORT to another number and start again." % config.PORT)
     start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
         server.tasks, show_notification), may=server.installation.may_schedule)
     server.studio.start()

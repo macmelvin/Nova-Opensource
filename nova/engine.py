@@ -6,6 +6,8 @@ import urllib.request
 from collections import deque
 from urllib.parse import urlparse
 
+from . import platforms
+
 
 class EngineError(Exception):
     """A failure with a message that is safe and useful to show the user."""
@@ -62,7 +64,7 @@ class OllamaEngine(Engine):
                     "Model %s is not installed. Run: ollama pull %s" % (self.model, self.model))
             raise EngineError("The model server returned an error (HTTP %d)." % err.code)
         except (urllib.error.URLError, OSError):
-            raise EngineError("Cannot reach Ollama. Start it with: ./run.sh")
+            raise EngineError("Cannot reach Ollama. Start it with: %s" % platforms.start_command())
 
     def status(self):
         try:

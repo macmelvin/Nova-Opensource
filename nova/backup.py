@@ -26,13 +26,14 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import config, knowledge
+from . import config, knowledge, platforms
 from .auth import AuthError, seal, subkey, unseal, write_private
 from .device import Device, _lock_file
 from .studio import device_mark
 from .when import now_sg
 
 MAGIC = b"NOVABAK\n"
+BINARY = getattr(os, "O_BINARY", 0)  # Windows would otherwise rewrite line endings
 FORMAT = 1
 SUFFIX = ".novabak"
 NAME = re.compile(r"nova-backup-\d{8}-\d{6}-[0-9a-f]{6}\.novabak")
@@ -194,16 +195,14 @@ def check_archive(archive):
 # --- places -------------------------------------------------------------------
 def in_onedrive(path):
     real = os.path.realpath(str(path))
-    root = os.environ.get("OneDrive")
-    if root and (real + os.sep).startswith(os.path.realpath(root) + os.sep):
+    if any(platforms.inside(real, os.path.realpath(root)) for root in platforms.onedrive_roots()):
         return True
     return any(part == "OneDrive" or part.startswith(("OneDrive-", "OneDrive - "))
                for part in Path(real).parts)
 
 
 def _inside(child, parent):
-    child, parent = os.path.realpath(str(child)), os.path.realpath(str(parent))
-    return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
+    return platforms.inside(os.path.realpath(str(child)), os.path.realpath(str(parent)))
 
 
 # --- collecting what to back up ---------------------------------------------------
@@ -364,7 +363,7 @@ class Backups:
                  "messages": False, "confirmed": False, "history": [], "last_slot": "",
                  "installation": ""}
         try:
-            saved = dict(empty, **json.loads((self.directory / "settings.json").read_text()))
+            saved = dict(empty, **json.loads((self.directory / "settings.json").read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError):
             return empty
         # Settings copied from another computer never run there by themselves.
@@ -490,7 +489,7 @@ class Backups:
 
     def _write(self, partial, key, header, files, folders, settings):
         digests = {}
-        fd = os.open(str(partial), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(str(partial), os.O_WRONLY | os.O_CREAT | os.O_EXCL | BINARY, 0o600)
         with os.fdopen(fd, "wb") as handle:
             stream = Encryptor(handle, key, header)
             with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -515,7 +514,7 @@ class Backups:
         """The decrypted archive, in a private temporary file that is removed afterwards."""
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         temporary = self.directory / ("open-%s.tmp" % secrets.token_hex(6))
-        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL | BINARY, 0o600)
         try:
             with os.fdopen(fd, "wb") as out:
                 decrypt(path, key, out)
@@ -634,7 +633,7 @@ class Backups:
 
     def _json(self, name):
         try:
-            return json.loads((self.data / name).read_text())
+            return json.loads((self.data / name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
 
@@ -699,7 +698,13 @@ class Backups:
                 put("%s/%s.vault" % (parts[0], parts[1][:-5]), seal(subkey(master, context), content, context))
             elif parts[0] == "documents":
                 counts["documents"] += 1
-                write_private(staging.joinpath(*parts), content)
+                # A Mac file name may not be legal on Windows, and must never name a drive.
+                target = staging.joinpath(*[platforms.safe_filename(p) for p in parts])
+                number = 1
+                while target.exists():
+                    number += 1
+                    target = target.with_name("%d %s" % (number, platforms.safe_filename(parts[-1])))
+                write_private(target, content)
             elif name == "tasks/briefing.json":
                 put(name, json.dumps(dict(json.loads(content), enabled=False)).encode())
             elif name == "mcp.json":
@@ -795,14 +800,14 @@ def apply_pending(data_dir):
     journal = restore / "journal.json"
     if not journal.exists():
         try:
-            action = json.loads((restore / "pending.json").read_text())["action"]
+            action = json.loads((restore / "pending.json").read_text(encoding="utf-8"))["action"]
         except (OSError, ValueError, KeyError):
             return None
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
         if action == "apply":
             staged = restore / "staging" / "data"
             try:
-                summary = json.loads((restore / "staging" / "summary.json").read_text())
+                summary = json.loads((restore / "staging" / "summary.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 return None
             # A new identity that runs nothing on a schedule until you say so.
@@ -823,7 +828,7 @@ def apply_pending(data_dir):
                              "time": now_sg().strftime("%Y-%m-%d %H:%M"), "from": summary["created"]}}
         else:
             try:
-                last = json.loads((restore / "last.json").read_text())
+                last = json.loads((restore / "last.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 return None
             previous, undone = Path(last["previous"]), restore / "undone" / stamp
@@ -832,7 +837,7 @@ def apply_pending(data_dir):
                      + [[str(previous / n), str(data / n)] for n in _managed(previous, names)])
             plan = {"action": action, "moves": moves, "last": None}
         write_private(journal, json.dumps(plan).encode())
-    plan = json.loads(journal.read_text())
+    plan = json.loads(journal.read_text(encoding="utf-8"))
     _move(plan["moves"])
     if plan["action"] == "apply":
         write_private(restore / "last.json", json.dumps(plan["last"]).encode())
@@ -843,7 +848,7 @@ def apply_pending(data_dir):
         # Going back never reopens remote access by itself.
         remote = data / "remote" / "config.json"
         if remote.exists():
-            saved = json.loads(remote.read_text())
+            saved = json.loads(remote.read_text(encoding="utf-8"))
             write_private(remote, json.dumps(dict(saved, enabled=False, pairing=None)).encode())
         message = "Went back to how things were before the restore."
     shutil.rmtree(str(restore / "staging"), ignore_errors=True)

@@ -282,7 +282,7 @@ def tavily_key(data_dir):
     if key:
         return key
     try:
-        return (Path(data_dir) / "tavily.key").read_text().strip()
+        return (Path(data_dir) / "tavily.key").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 

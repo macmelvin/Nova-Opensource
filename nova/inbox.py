@@ -323,7 +323,7 @@ class Inbox:
         if not self.path.exists():
             return {}
         try:
-            saved = json.loads(self.path.read_text())["items"]
+            saved = json.loads(self.path.read_text(encoding="utf-8"))["items"]
             assert isinstance(saved, dict)
             return saved
         except (OSError, ValueError, KeyError, AssertionError):

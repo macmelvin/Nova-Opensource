@@ -96,7 +96,7 @@ class Auth:
 
     def _saved(self):
         try:
-            saved = json.loads(self.path.read_text())
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
             return (bytes.fromhex(saved["salt"]), int(saved["iterations"]),
                     bytes.fromhex(saved["key"]))
         except (OSError, ValueError, KeyError, TypeError):

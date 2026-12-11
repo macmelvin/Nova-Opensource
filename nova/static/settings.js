@@ -16,7 +16,7 @@ function appearanceRow() {
   const group = node("div", "segmented");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Appearance");
-  for (const [value, label] of [["auto", "Match Mac"], ["light", "Light"], ["dark", "Dark"]]) {
+  for (const [value, label] of [["auto", "Match system"], ["light", "Light"], ["dark", "Dark"]]) {
     const choice = node("button", "", label);
     choice.type = "button";
     choice.setAttribute("aria-pressed", String(savedTheme() === value));
@@ -74,9 +74,9 @@ async function loadSettings() {
     group("This computer"),
     settingRow("AI model", `${s.model} · runs on this computer`,
       "For the larger model, restart with: NOVA_MODEL=qwen3.5:9b ./run.sh", "ok"),
-    settingRow("Passcode", s.passcode ? "On. NOVA locks after 8 idle hours." : "Off — anyone using this Mac can open NOVA",
+    settingRow("Passcode", s.passcode ? "On. NOVA locks after 8 idle hours." : "Off — anyone using this computer can open NOVA",
       `${s.passcode ? "Change" : "Set"} it in a terminal, in the NOVA folder: python3 -m nova.auth`, s.passcode ? "ok" : "off"),
-    settingRow("Disk encryption (FileVault)", s.filevault,
+    settingRow(s.system === "mac" ? "Disk encryption (FileVault)" : "Disk encryption", s.filevault,
       "Chats, tasks, memory and the document index are protected by this, not by NOVA."),
     settingRow("Your data", s.data),
     group("Devices"),
@@ -103,6 +103,7 @@ async function loadSettings() {
       "Add servers in a terminal, in the NOVA folder: python3 -m nova.mcpctl", "ok"),
     settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
     group("Not available yet"),
+    ...(s.limits || []).map((l) => settingRow(l.feature, l.why, "", "none")),
     settingRow("Live WhatsApp", "On hold until there is a suitable connector and you approve it.", "", "none"),
     node("p", "task-meta", `Version ${s.build}`),
   );

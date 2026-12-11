@@ -18,9 +18,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import config, connections, mcphub
+from . import config, connections, mcphub, platforms
 
-CLAUDE_CONFIG = Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
+CLAUDE_CONFIG = (Path(os.environ.get("APPDATA", str(Path.home()))) / "Claude" if platforms.is_windows()
+                 else Path.home() / "Library/Application Support/Claude") / "claude_desktop_config.json"
 
 
 def identifier(name):
@@ -39,7 +40,7 @@ def entry(name, command, args, cwd=""):
 def import_config(servers, path):
     """Copy names and commands only. Returns lines describing what happened."""
     try:
-        found = json.loads(Path(path).read_text())["mcpServers"]
+        found = json.loads(Path(path).read_text(encoding="utf-8"))["mcpServers"]
         assert isinstance(found, dict)
     except (OSError, ValueError, KeyError, AssertionError):
         raise SystemExit("No MCP servers found in %s" % path)
@@ -65,7 +66,7 @@ def read_folder(text):
     """A folder a server may read. Never your whole home folder or anything above it."""
     folder = os.path.realpath(os.path.expanduser(text))
     home = os.path.realpath(str(Path.home()))
-    if not os.path.isdir(folder) or home == folder or home.startswith(folder.rstrip("/") + "/"):
+    if not os.path.isdir(folder) or platforms.inside(home, folder):
         raise SystemExit("Choose one specific folder, not %s." % text)
     return folder
 

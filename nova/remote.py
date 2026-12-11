@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config, sysmon
+from . import config, platforms, sysmon
 from .auth import Auth, AuthError, write_private
 from .device import Device, DeviceError
 
@@ -89,7 +89,7 @@ class Remote:
         empty = {"enabled": False, "address": "", "port": PORT, "devices": {}, "pairing": None,
                  "installation": ""}
         try:
-            saved = dict(empty, **json.loads(self.path.read_text()))
+            saved = dict(empty, **json.loads(self.path.read_text(encoding="utf-8")))
             # Settings copied from another computer count for nothing here.
             return saved if saved["installation"] == self.device.info()["id"] else empty
         except (OSError, ValueError, TypeError, DeviceError):
@@ -113,7 +113,10 @@ class Remote:
             private = False
         loose = [p.name for p in [self.data] + list(self.data.glob("*"))
                  if p.exists() and os.name != "nt" and p.stat().st_mode & 0o077]
-        return [
+        unsupported = [] if platforms.is_mac() else [
+            (False, "Remote access is only available on a Mac for now",
+             "NOVA can't yet check disk encryption or file privacy on this system")]
+        return unsupported + [
             (self.auth.configured(), "A passcode is set", "python3 -m nova.auth"),
             (info["mode"] == "host", "This computer is set up as the host",
              "python3 -m nova.device mode host"),
@@ -140,7 +143,7 @@ class Remote:
                 % (address, address))
         with tempfile.TemporaryDirectory(dir=str(self.directory)) as tmp:
             conf, key, cert = (Path(tmp) / n for n in ("conf", "key.pem", "cert.pem"))
-            conf.write_text(text)
+            conf.write_text(text, encoding="utf-8")
             done = subprocess.run(
                 [openssl(), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
                  "-days", str(CERT_DAYS), "-config", str(conf), "-keyout", str(key), "-out", str(cert)],
@@ -152,7 +155,7 @@ class Remote:
 
     def fingerprint(self):
         try:
-            der = ssl.PEM_cert_to_DER_cert(self.cert.read_text())
+            der = ssl.PEM_cert_to_DER_cert(self.cert.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return ""
         return ":".join("%02X" % b for b in hashlib.sha256(der).digest())

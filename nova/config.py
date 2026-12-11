@@ -2,7 +2,11 @@
 import os
 from pathlib import Path
 
+from . import platforms
+
 ROOT = Path(__file__).resolve().parent.parent
+HOME = platforms.home_for(ROOT)  # the NOVA folder; on Windows, the user's AppData
+LOG_DIR = HOME / "logs"
 
 HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
 PORT = int(os.environ.get("NOVA_PORT", "8830"))
@@ -10,11 +14,11 @@ MODEL = os.environ.get("NOVA_MODEL", "qwen3.5:4b")
 OLLAMA_URL = os.environ.get("NOVA_OLLAMA_URL", "http://127.0.0.1:11434")
 CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
 MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))
-DATA_DIR = Path(os.environ.get("NOVA_DATA_DIR", str(ROOT / "data")))
+DATA_DIR = Path(os.environ.get("NOVA_DATA_DIR", str(HOME / "data")))
 
 # Speech recognition (see tools/setup_voice.sh).
 WHISPER_BIN = os.environ.get("NOVA_WHISPER_BIN", "")
-WHISPER_MODEL = os.environ.get("NOVA_WHISPER_MODEL", str(ROOT / "models" / "ggml-small-q5_1.bin"))
+WHISPER_MODEL = os.environ.get("NOVA_WHISPER_MODEL", str(HOME / "models" / "ggml-small-q5_1.bin"))
 
 MAX_MESSAGE_CHARS = 8000
 # Tokens kept free for the system prompt and saved memories when trimming history.

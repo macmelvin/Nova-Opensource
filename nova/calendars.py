@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import platforms
 from .approvals import Approvals, fingerprint
 from .when import now_sg
 
@@ -80,6 +81,9 @@ class DemoCalendar:
 
 
 def _run_script(request):
+    if not platforms.is_mac():
+        raise CalendarError("Apple Calendar is only available on a Mac. NOVA can't connect "
+                            "other calendars yet.", 501)
     try:
         run = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", str(SCRIPT), json.dumps(request)],
                              capture_output=True, text=True, timeout=90)

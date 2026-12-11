@@ -13,6 +13,7 @@ import os
 import re
 import sys
 
+from . import platforms
 from . import calendars, config, connections, mail
 from .auth import Auth
 
@@ -28,6 +29,9 @@ MICROSOFT = ("outlook.com", "hotmail.com", "live.com", "msn.com")
 
 def require_protection():
     """Real messages are only handled on a Mac with an encrypted disk and a NOVA passcode."""
+    if not platforms.is_mac():
+        raise SystemExit("Real email and calendar accounts can only be connected on a Mac for "
+                         "now: NOVA can't confirm disk encryption on this system.")
     from .server import filevault_status
     if not Auth(config.DATA_DIR).configured():
         raise SystemExit("First set a NOVA passcode: python3 -m nova.auth")

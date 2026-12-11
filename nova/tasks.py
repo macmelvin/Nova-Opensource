@@ -11,6 +11,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
+from . import platforms
 from .when import SGT, now_sg
 
 PRIORITIES = ("urgent", "high", "normal", "low")
@@ -297,19 +298,8 @@ def mac_notify(task):
 
 
 def show_notification(heading, message, subtitle):
-    """Show a macOS notification. Text is passed as data, never as script."""
-    if sys.platform != "darwin":
-        return False
-    try:
-        subprocess.run(
-            ["/usr/bin/osascript", "-e", "on run argv", "-e",
-             'display notification (item 1 of argv) with title (item 2 of argv) '
-             'subtitle (item 3 of argv) sound name "Glass"', "-e", "end run",
-             message, heading, subtitle],
-            check=True, capture_output=True, timeout=10)
-        return True
-    except (OSError, subprocess.SubprocessError):
-        return False
+    """Show a system notification. Text is passed as data, never as script."""
+    return platforms.notify(heading, message, subtitle)
 
 
 def start_reminders(store, notify=mac_notify, interval=20, also=None, may=lambda: True):

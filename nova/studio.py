@@ -86,7 +86,7 @@ class Studio:
         if not path.exists():
             return empty
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             assert isinstance(data, dict)
             return data
         except (OSError, ValueError, AssertionError):

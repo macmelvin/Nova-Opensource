@@ -1,4 +1,4 @@
-"""Local speech: whisper.cpp for listening, macOS `say` for speaking.
+"""Local speech: whisper.cpp for listening; macOS `say` or Windows' own voices for speaking.
 
 Microphone audio is held in memory and piped to whisper.cpp: it is never written to
 disk or logged. Spoken replies pass through a private temporary file that is deleted
@@ -17,7 +17,7 @@ import time
 import wave
 from pathlib import Path
 
-from . import config
+from . import config, platforms
 
 SAMPLE_RATE = 16000
 MIN_SECONDS, MAX_SECONDS = 0.3, 60
@@ -75,19 +75,34 @@ def plain_text(text):
     return " ".join(text.split())[:MAX_SPEECH_CHARS]
 
 
+# The built-in Windows speech engine. The text arrives in a file, never inside the script.
+WINDOWS_SPEAK = """
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name.StartsWith($env:NOVA_LANGUAGE) } | Select-Object -First 1
+if ($v) { $s.SelectVoice($v.VoiceInfo.Name) } elseif ($env:NOVA_LANGUAGE -eq 'zh') { exit 3 }
+$s.SetOutputToWaveFile($env:NOVA_OUT)
+$s.Speak([System.IO.File]::ReadAllText($env:NOVA_IN, [System.Text.Encoding]::UTF8))
+$s.Dispose()
+"""
+
+
 class Voice:
     def __init__(self, whisper=None, model=None, say=None):
         self.whisper = whisper or config.WHISPER_BIN or shutil.which("whisper-cli") \
-            or "/opt/homebrew/bin/whisper-cli"
+            or ("/opt/homebrew/bin/whisper-cli" if platforms.is_mac() else "whisper-cli")
         self.model = Path(model or config.WHISPER_MODEL)
-        self.say = say or shutil.which("say")
+        self.say = say or (shutil.which("say") if platforms.is_mac() else
+                          platforms.powershell() if platforms.is_windows() else None)
         self.listening = threading.Lock()
 
     def status(self):
         can_listen = os.access(self.whisper, os.X_OK) and self.model.is_file()
         return {"input": bool(can_listen), "output": bool(self.say),
                 "detail": "" if can_listen else
-                "Voice input is not set up. Run tools/setup_voice.sh. Typing works as usual."}
+                "Voice input is not set up. %s Typing works as usual." % (
+                    "Run tools/setup_voice.sh." if platforms.is_mac() else
+                    "It needs whisper.cpp and its model: see docs/PLATFORMS.md.")}
 
     def transcribe(self, data, language="auto"):
         if language not in LANGUAGES:
@@ -121,15 +136,33 @@ class Voice:
         return {"text": clean_transcript(run.stdout.decode("utf-8", "replace")),
                 "seconds": round(time.time() - start, 2)}
 
+    def _speak_windows(self, text, language):
+        with tempfile.TemporaryDirectory() as folder:
+            source, path = Path(folder) / "reply.txt", Path(folder) / "reply.wav"
+            source.write_text(text, encoding="utf-8")
+            try:
+                done = platforms.run_powershell(WINDOWS_SPEAK, {
+                    "NOVA_IN": source, "NOVA_OUT": path, "NOVA_LANGUAGE": language})
+                if done.returncode == 3:
+                    raise VoiceError("Windows has no Chinese voice installed. Add one in "
+                                     "Settings > Time & language > Speech.", 503)
+                if done.returncode != 0:
+                    raise VoiceError("Could not read that aloud.", 502)
+                return path.read_bytes()
+            except (OSError, subprocess.SubprocessError):
+                raise VoiceError("Could not read that aloud.", 502)
+
     def speak(self, text):
         """Return WAV audio of the text."""
         if not self.say:
-            raise VoiceError("Spoken replies need macOS.", 503)
+            raise VoiceError("Spoken replies are not available on this system.", 503)
         text = plain_text(text) if isinstance(text, str) else ""
         if not text:
             raise VoiceError("Nothing to read.")
         chinese = len(re.findall(r"[一-鿿]", text))
         voice = CHINESE_VOICE if chinese * 8 >= len(text) else ENGLISH_VOICE
+        if platforms.is_windows():
+            return self._speak_windows(text, "zh" if voice == CHINESE_VOICE else "en")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "reply.wav"
             try:

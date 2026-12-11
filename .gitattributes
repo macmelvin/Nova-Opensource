@@ -1,0 +1,4 @@
+# Windows must not rewrite line endings in these
+*.novabak binary
+*.cmd text eol=crlf
+*.sh text eol=lf

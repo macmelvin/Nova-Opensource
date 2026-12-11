@@ -14,7 +14,7 @@ import re
 import secrets
 import threading
 
-from . import knowledge
+from . import knowledge, platforms
 from .approvals import Approvals
 from .auth import seal, unseal, write_private
 from .knowledge import BrainError
@@ -90,8 +90,7 @@ class Workspaces:
                 if other["id"] == workspace:
                     continue
                 for folder in self.brain(other["id"]).status()["folders"]:
-                    if (real + "/").startswith(folder["path"] + "/") or \
-                            (folder["path"] + "/").startswith(real + "/"):
+                    if platforms.overlaps(real, folder["path"]):
                         raise BrainError("That folder is already in the %s workspace. A folder can "
                                          "belong to only one." % other["name"], 409)
             return brain.add_folder(path)

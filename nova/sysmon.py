@@ -116,11 +116,51 @@ class MacMonitor(Monitor):
         return {"nova_bytes": nova, "model_bytes": model or None}
 
 
+def _windows_memory():
+    """(total, available) bytes from Windows itself."""
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+            (n, ctypes.c_uint64) for n in ("total", "available", "total_page", "free_page",
+                                           "total_virtual", "free_virtual", "extended")]
+
+    status = Status(length=ctypes.sizeof(Status))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise OSError("no memory reading")
+    return status.total, status.available
+
+
+class WindowsMonitor(Monitor):
+    """Memory and disk. Processor load, swap and process sizes show as unknown."""
+    name = "windows"
+
+    def __init__(self, memory=_windows_memory):
+        self.read_memory = memory
+
+    def _reading(self):
+        try:
+            return self.read_memory()
+        except (OSError, AttributeError):
+            return None, None
+
+    def device(self):
+        return dict(super().device(), system="Windows", memory_bytes=self._reading()[0])
+
+    def memory(self):
+        total, available = self._reading()
+        return {"used_bytes": total - available if total else None, "pressure": None}
+
+
 def filevault_status():
-    """"On", "Off" or "Unknown"."""
+    """"On", "Off" or "Unknown". Only macOS can be checked, so elsewhere it is Unknown."""
+    if sys.platform != "darwin":
+        return "Unknown"
     text = _run("/usr/bin/fdesetup", "status").lower()
     return "On" if "is on" in text else "Off" if "is off" in text else "Unknown"
 
 
 def current():
-    return MacMonitor() if sys.platform == "darwin" else Monitor()
+    if sys.platform == "darwin":
+        return MacMonitor()
+    return WindowsMonitor() if sys.platform == "win32" else Monitor()
