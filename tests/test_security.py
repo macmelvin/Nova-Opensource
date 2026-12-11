@@ -13,7 +13,7 @@ from unittest import mock
 
 from nova import knowledge, server, untrusted
 from nova import websearch as ws
-from nova.memory import MemoryStore, blocked_reason
+from nova.memory import fingerprint, MemoryStore, blocked_reason
 from nova.server import NovaServer, language_note
 from nova.store import Store, lock_down
 
@@ -39,7 +39,8 @@ class UntrustedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = MemoryStore(Path(folder) / "m")
             items = [{"id": str(n), "text": t, "source": "x", "created": "1", "updated": "1",
-                      "enabled": True, "pinned": True} for n, t in enumerate(HOSTILE + ["My name is Sam"])]
+                      "enabled": True, "pinned": True, "approved": fingerprint(t)}
+                     for n, t in enumerate(HOSTILE + ["My name is Sam"])]
             store._save({"enabled": True, "items": items})
             self.assertEqual([m["text"] for m in store.relevant("hi")], ["My name is Sam"])
             self.assertEqual(len(store.all()["items"]), len(items))  # nothing is deleted

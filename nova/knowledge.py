@@ -21,7 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import office, platforms, untrusted
+from . import office, platforms, untrusted, vault
 
 SUFFIXES = {".md", ".markdown", ".txt", ".csv", ".html", ".htm", ".docx", ".pdf", ".xlsx", ".pptx"}
 MAX_FILE_BYTES = 10_000_000
@@ -237,6 +237,59 @@ SCHEMA = """
 """
 
 
+# With encryption on, the index lives only in memory; the list of folders is saved
+# encrypted, and the index is rebuilt from them after you unlock.
+SEALED = "folders.json"
+
+
+class _Kept(sqlite3.Connection):
+    def close(self):
+        pass  # closing would throw the in-memory index away
+
+
+def sealed_folders(directory):
+    path = Path(directory) / SEALED
+    return json.loads(vault.read_text(path)) if path.exists() else []
+
+
+def _folders_in(path):
+    db = sqlite3.connect(str(path), timeout=30)
+    try:
+        return [list(row) for row in db.execute("SELECT path, added FROM folders ORDER BY id")]
+    except sqlite3.Error:
+        return []
+    finally:
+        db.close()
+
+
+def seal_index(directory):
+    """Replace an index file on disk with an encrypted list of its folders."""
+    index = Path(directory) / "index.db"
+    if not index.exists():
+        return
+    folders = sealed_folders(directory)
+    folders += [f for f in _folders_in(index) if f[0] not in [k[0] for k in folders]]
+    vault.write(Path(directory) / SEALED, json.dumps(folders).encode())
+    for name in ("index.db", "index.db-journal", "index.db-wal", "index.db-shm"):
+        try:
+            (Path(directory) / name).unlink()
+        except FileNotFoundError:
+            pass
+
+
+def unseal_index(directory, folders):
+    if folders:
+        brain = Brain(directory)
+        db = brain._connect()
+        with db:
+            db.executemany("INSERT OR IGNORE INTO folders(path, added) VALUES(?, ?)", folders)
+        db.close()
+    try:
+        (Path(directory) / SEALED).unlink()
+    except FileNotFoundError:
+        pass
+
+
 class Brain:
     def __init__(self, directory, protected=None):
         self.directory = Path(directory)
@@ -244,9 +297,36 @@ class Brain:
         # NOVA's own data must never become a source.
         self.protected = os.path.realpath(str(protected or self.directory))
         self.lock = threading.RLock()
+        self.memory = None  # the index, when it must not be written to disk
+
+    def _sealed(self):
+        return vault.root_of(self.directory) is not None
+
+    def _exists(self):
+        return self.path.exists() or (self._sealed() and (self.directory / SEALED).exists())
+
+    def _in_memory(self):
+        if self.memory is None:
+            folders = sealed_folders(self.directory)  # raises if still locked
+            db = sqlite3.connect(":memory:", factory=_Kept, check_same_thread=False)
+            db.execute("PRAGMA temp_store = MEMORY")
+            db.executescript(SCHEMA)
+            with db:
+                db.executemany("INSERT INTO folders(path, added) VALUES(?, ?)", folders)
+            self.memory = db
+            self.refresh()
+        return self.memory
+
+    def _save_folders(self, db):
+        if self._sealed():
+            rows = [list(r) for r in db.execute("SELECT path, added FROM folders ORDER BY id")]
+            vault.write(self.directory / SEALED, json.dumps(rows).encode())
 
     def _connect(self):
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self._sealed():
+            return self._in_memory()
+        self.memory = None
         new = not self.path.exists()
         db = sqlite3.connect(str(self.path), timeout=30)
         if new:
@@ -290,6 +370,7 @@ class Brain:
                             raise BrainError("That overlaps an approved folder: %s" % other, 409)
                     db.execute("INSERT INTO folders(path, added) VALUES(?, ?)",
                                (real, datetime.now().isoformat(timespec="seconds")))
+                self._save_folders(db)
             finally:
                 db.close()
             return self.refresh()
@@ -303,6 +384,7 @@ class Brain:
                         raise BrainError("Folder not found.", 404)
                     for (file_id,) in db.execute("SELECT id FROM files WHERE folder=?", (folder_id,)).fetchall():
                         self._drop(db, file_id)
+                self._save_folders(db)
                 db.execute("VACUUM")
             finally:
                 db.close()
@@ -347,7 +429,7 @@ class Brain:
         start = time.time()
         changes = {"added": 0, "updated": 0, "removed": 0}
         with self.lock:
-            if not self.path.exists():
+            if not self._exists():
                 return changes
             db = self._connect()
             try:
@@ -406,7 +488,7 @@ class Brain:
     def _with_notes(self, notes):
         """A copy of the index in memory, with the (decrypted) notes added. Never written to disk."""
         memory = sqlite3.connect(":memory:")
-        if self.path.exists():
+        if self._exists():
             db = self._connect()
             try:
                 db.backup(memory)
@@ -426,7 +508,7 @@ class Brain:
 
     def status(self):
         with self.lock:
-            if not self.path.exists():
+            if not self._exists():
                 return {"folders": [], "files": 0, "passages": 0, "skipped": []}
             db = self._connect()
             try:
@@ -452,7 +534,7 @@ class Brain:
         extra = [t for t in query_terms(" ".join(also)) if t not in terms] if also else []
         with self.lock:
             self.refresh()
-            if not terms or not (self.path.exists() or notes):
+            if not terms or not (self._exists() or notes):
                 return []
             titles = {"note:" + n["id"]: n["title"] for n in notes}
             db = self._with_notes(notes) if notes else self._connect()

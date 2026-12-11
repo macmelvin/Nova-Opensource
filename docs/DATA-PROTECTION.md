@@ -1,8 +1,18 @@
 # Protecting your existing data
 
-Chats, tasks, memories and the AI Brain index are plain files in `data/`. Only the WhatsApp
-vaults are encrypted by NOVA. **Nothing below has been run on your data.** It needs your
-decision.
+## NOVA's own encryption (0.24.0)
+
+Setup › Passcode and encryption › **Encrypt my data**. New installs have it on from the first
+passcode. It covers chats, tasks, memories, inbox choices, workspace names, automation
+definitions, tool history, the search key and your document folder list; the document index
+then lives only in memory. Connection and device settings and the automation run log stay
+plain. Back up first. The same screen turns it off again. After a restart, reminders wait
+until you sign in. It has been tested on made-up data only and **has not been run on yours**.
+
+## The disk-level options
+
+The steps below protect whole files, including what NOVA leaves plain. **Nothing below has
+been run on your data.** It needs your decision.
 
 ## Step 0: check FileVault (do this whatever else you choose)
 

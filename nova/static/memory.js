@@ -107,7 +107,8 @@ function memoryRow(m) {
   const body = node("div", "task-body");
   body.append(node("div", "task-title", m.text),
     node("div", "task-meta", `${m.source} · ${m.updated.slice(0, 10)}`
-      + (m.withheld ? " · not used: it reads like an instruction" : "")));
+      + (m.withheld ? " · not used: it reads like an instruction"
+        : m.waiting ? " · not used until you approve it" : "")));
   const change = async (fields) => {
     try {
       await send("PATCH", `/api/memory/${m.id}`, fields);
@@ -124,7 +125,8 @@ function memoryRow(m) {
     wrap.append(box, label);
     return wrap;
   };
-  row.append(body, toggle("On", "enabled"), toggle("Always use", "pinned"),
+  row.append(body, toggle("On", "enabled"), toggle("Use first", "pinned"),
+    ...(m.waiting && !m.withheld ? [button("Approve", () => change({ approve: true }))] : []),
     button("Edit", () => {
       const text = prompt("Edit memory", m.text)?.trim();
       if (text) change({ text });

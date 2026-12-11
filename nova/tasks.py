@@ -5,13 +5,13 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import platforms
+from . import platforms, vault
+from .auth import AuthError
 from .when import SGT, now_sg
 
 PRIORITIES = ("urgent", "high", "normal", "low")
@@ -118,18 +118,16 @@ class TaskStore:
 
     def _load(self):
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))["tasks"]
+            return json.loads(vault.read_text(self.path))["tasks"]
         except FileNotFoundError:
             return []
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AuthError):
             # Never overwrite a file we cannot read: the user's tasks may be in it.
             raise TaskError("The task file is damaged: %s" % self.path, 500)
 
     def _save(self, tasks):
-        fd, tmp = tempfile.mkstemp(dir=str(self.directory), suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump({"version": 1, "tasks": tasks}, handle, ensure_ascii=False, indent=1)
-        os.replace(tmp, str(self.path))
+        vault.write(self.path, json.dumps({"version": 1, "tasks": tasks}, ensure_ascii=False,
+                                          indent=1).encode())
 
     def list(self):
         with self._lock:

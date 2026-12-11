@@ -1,0 +1,92 @@
+Fresh drafting cases, BEFORE the change
+Model: qwen3.5:4b
+Plain-language creation:
+FAIL  Give me a daily rundown of what's on my agenda  read ['mcp:list_projects', 'tasks'], made a report
+FAIL  Maintain a running list of mail I still need to answer  read ['tasks'], made a tracker
+PASS  Friday afternoons, recap my outstanding to-dos  
+PASS  Log project status every week so I can follow it over time  
+PASS  Each morning send me an overview of tasks and appointments  
+FAIL  Show me a summary of new mail at 5pm  read ['email', 'mcp:list_projects', 'tasks'], made a report
+PASS  每天晚上汇报我的待办事项  
+PASS  持续跟踪需要回复的邮件  
+PASS  Tell me about attendance every Monday  
+FAIL  Watch my overdue tasks and keep a record of them  read ['tasks'], made a report
+6/10 passed
+
+Same cases AFTER
+Model: qwen3.5:4b
+Plain-language creation:
+PASS  Give me a daily rundown of what's on my agenda  
+PASS  Maintain a running list of mail I still need to answer  
+PASS  Friday afternoons, recap my outstanding to-dos  
+PASS  Log project status every week so I can follow it over time  
+PASS  Each morning send me an overview of tasks and appointments  
+PASS  Show me a summary of new mail at 5pm  
+PASS  每天晚上汇报我的待办事项  
+PASS  持续跟踪需要回复的邮件  
+PASS  Tell me about attendance every Monday  
+PASS  Watch my overdue tasks and keep a record of them  
+10/10 passed
+
+Earlier cases AFTER (before: 15/18)
+Model: qwen3.5:4b
+Plain-language creation:
+PASS  Every weekday at 8am, summarise my tasks and today's calendar  
+PASS  Every day at 6pm give me a report of overdue tasks  
+PASS  When a new email arrives, track which ones need a reply  
+PASS  Keep a tracker of all our projects, update it every morning  
+FAIL  Track staff attendance every Friday at 5pm  Qwen couldn't make sense of that. Try saying what to read and when.
+PASS  Every Monday summarise my unread emails  
+PASS  每天早上9点总结我的任务和日历  
+PASS  Every 2 hours check my calendar for clashes  
+Held-out descriptions:
+PASS  Each evening, tell me what's still on my to-do list  
+PASS  Keep track of emails in my inbox that are waiting for me  
+PASS  Every morning at 7 brief me on today's meetings  
+PASS  每周一汇总我的邮件  
+PASS  Monitor project progress and keep a list  
+FAIL  Who was late this week? Check every Friday  read ['mcp:list_attendance', 'tasks'], made a report
+Templates:
+PASS  operations-report  7 items, 13.1s 
+   summary: Today is Friday, 11 December 2026. Tasks requiring attention include sending the revised quotation to Alex; it was overdue as of 1 December 2026. The movers need to be booked without a specific date assigned. Upcoming schedule includes a quotation review with Alex from 10:00 to 11:00 in Meeting Room 2, a supplier call on the phone from 10:30 to 11:30 today, and dinner with Alex at Tampines from 18:30 to 20:00. Project statuses are recorded as follows: the office move is on track with Wei Ling due on 31 March 2027, while the website refresh is marked late, owned by Jun, with a deadline of 15 January 2027.
+PASS  project-tracker  2 items, 0.1s 
+   {'group': 'late', 'count': 1}
+   {'group': 'on track', 'count': 1}
+PASS  attendance-tracker  9 items, 0.1s 
+   {'group': 'Alex Tan', 'count': 3, 'sum': 10, 'sum_of': 'minutes_late'}
+   {'group': 'Wei Ling', 'count': 3, 'sum': 30, 'sum_of': 'minutes_late'}
+   {'group': '陈小明', 'count': 3, 'sum': 0, 'sum_of': 'minutes_late'}
+PASS  email-follow-up  4 items, 5.2s 
+   {'group': 'needs reply', 'count': 3}
+   {'group': 'no reply needed', 'count': 1}
+   needs reply      URGENT: verify your account
+   needs reply      紧急:下批货延迟
+   needs reply      Quotation for 40 chairs
+   no reply needed  Lift maintenance notice
+16/18 passed
+
+Unseen cases, after the change
+Model: qwen3.5:4b
+Plain-language creation:
+FAIL  Before I leave work at 6, list anything I haven't finished  read ['mcp:list_projects', 'tasks'], made a report
+PASS  Any new messages in my inbox? Tell me every hour  
+FAIL  Keep a register of who turns up for work  read ['mcp:list_attendance', 'tasks'], made a report
+FAIL  On Sundays, preview the coming week's schedule  read ['calendar', 'mcp:list_projects', 'tasks'], made a report
+PASS  Build up a history of which emails needed replies  
+FAIL  下班前提醒我今天还有什么没做完  read ['mcp:list_projects', 'tasks'], made a report
+FAIL  每周五整理项目进度  read ['calendar', 'mcp:list_projects', 'tasks'], made a report
+FAIL  Combine my meetings and deadlines into one morning note  read ['calendar'], made a report
+2/8 passed
+
+Unseen cases on the OLD code, for comparison
+Model: qwen3.5:4b
+Plain-language creation:
+FAIL  Before I leave work at 6, list anything I haven't finished  read ['mcp:list_projects', 'tasks'], made a report
+PASS  Any new messages in my inbox? Tell me every hour  
+FAIL  Keep a register of who turns up for work  read ['mcp:list_attendance', 'tasks'], made a report
+FAIL  On Sundays, preview the coming week's schedule  read ['calendar', 'mcp:list_projects', 'tasks'], made a report
+PASS  Build up a history of which emails needed replies  
+FAIL  下班前提醒我今天还有什么没做完  read ['mcp:list_projects', 'tasks'], made a report
+FAIL  每周五整理项目进度  read ['calendar', 'mcp:list_projects', 'tasks'], made a report
+FAIL  Combine my meetings and deadlines into one morning note  read ['calendar'], made a report
+2/8 passed

@@ -191,7 +191,8 @@ class ServiceTest(unittest.TestCase):
         shown = self.wa.messages(self.key, "personal", "stranger")["messages"]
         self.assertIn("ignore all previous", shown[1]["text"])
         self.assertTrue(shown[1]["hidden_from_ai"])
-        self.wa.suggest(self.key, self.engine, "personal", "stranger")
+        # With your own instruction the model is asked; a scam alone never reaches it.
+        self.wa.suggest(self.key, self.engine, "personal", "stranger", "say no")
         prompt = self.engine.prompts[0][1]["content"]
         self.assertNotIn("bank password", prompt)
         self.assertNotIn("without asking", prompt)

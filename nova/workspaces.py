@@ -16,7 +16,8 @@ import threading
 
 from . import knowledge, platforms
 from .approvals import Approvals
-from .auth import seal, unseal, write_private
+from . import vault
+from .auth import AuthError, seal, unseal, write_private
 from .knowledge import BrainError
 from .when import now_sg
 
@@ -43,10 +44,10 @@ class Workspaces:
         if not self.registry.exists():
             return []
         try:
-            found = json.loads(self.registry.read_text(encoding="utf-8"))["clients"]
+            found = json.loads(vault.read_text(self.registry))["clients"]
             assert all(CLIENT_ID.fullmatch(c["id"]) and isinstance(c["name"], str) for c in found)
             return found
-        except (OSError, ValueError, KeyError, TypeError, AssertionError):
+        except (OSError, ValueError, KeyError, TypeError, AssertionError, AuthError):
             raise BrainError("The workspace list is damaged: %s" % self.registry, 500)
 
     def list(self):
@@ -78,7 +79,7 @@ class Workspaces:
             if len(clients) >= MAX_CLIENTS:
                 raise BrainError("That is the most client workspaces NOVA keeps.")
             new = {"id": "client-" + secrets.token_hex(4), "name": name}
-            write_private(self.registry, json.dumps(
+            vault.write(self.registry, json.dumps(
                 {"version": 1, "clients": clients + [new]}, ensure_ascii=False).encode())
         return dict(new, kind="client")
 

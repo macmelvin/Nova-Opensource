@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import config, knowledge, platforms
+from . import vault
 from .auth import AuthError, seal, subkey, unseal, write_private
 from .device import Device, _lock_file
 from .studio import device_mark
@@ -216,7 +217,7 @@ def _sources(data):
 
     def plain(name, path):
         if path.is_file() and not path.is_symlink():
-            found.append((name, path, lambda master, p: p.read_bytes()))
+            found.append((name, path, lambda master, p: vault.read(p, master)))
 
     def locked(name, path, opener):
         if path.is_file() and not path.is_symlink():
@@ -292,7 +293,7 @@ def collect(data, master, messages):
                 return files
         except FileNotFoundError:
             pass
-        except (AuthError, ValueError, OSError) as err:
+        except (AuthError, ValueError, OSError, vault.Locked) as err:
             raise BackupError("A data file could not be read, so nothing was backed up (%s)."
                               % type(err).__name__, 500)
         time.sleep(0.5)
@@ -304,6 +305,11 @@ def brain_folders(data):
     found = {}
     indexes = [("personal", data / "brain" / "index.db")] + [
         (p.parent.name, p) for p in sorted((data / "brain" / "workspaces").glob("*/index.db"))]
+    for sealed in [data / "brain" / knowledge.SEALED] + sorted(
+            (data / "brain" / "workspaces").glob("*/" + knowledge.SEALED)):
+        workspace = "personal" if sealed.parent.name == "brain" else sealed.parent.name
+        if sealed.is_file():
+            found.setdefault(workspace, []).extend(f[0] for f in knowledge.sealed_folders(sealed.parent))
     for workspace, path in indexes:
         if not path.is_file():
             continue

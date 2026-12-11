@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import briefing, config, platforms
-from . import knowledge, migrate, sysmon, updates, wizard
+from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
 from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
@@ -21,6 +21,7 @@ from .mcpclient import MCPError
 from . import whatsapp
 from .auth import Auth, AuthError
 from .extract import draft_task
+from .memory import approved as memory_approved
 from .memory import (MemoryError_, MemoryStore, blocked_reason, context_block, handle_command,
                      parse_command, should_pin)
 from .engine import TRUNCATED, EngineError, OllamaEngine
@@ -193,7 +194,13 @@ class NovaServer(ThreadingHTTPServer):
                                   home=config.HOME if config.INSTALLED else store.directory.parent)
         self.restart = False
 
+    def unlock_data(self, key):
+        """After sign-in: stored data can be read, and scheduled work can run."""
+        vault.unlock(self.store.directory, key)
+        self.studio.unlock(key)
+
     def server_close(self):
+        vault.forget(self.store.directory)
         self.installation.close()
         super().server_close()
 
@@ -262,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(err.code, str(err))
         self.set_cookie = self._cookie(token)
         # Automations can run from now until NOVA stops.
-        self.server.studio.unlock(self.server.auth.key(token, False))
+        self.server.unlock_data(self.server.auth.key(token, False))
         self._json(200, {"ok": True})
 
     def _logout(self):
@@ -273,10 +280,15 @@ class Handler(BaseHTTPRequestHandler):
     def _setup(self, operation, body):
         """First-launch setup and updates. Once a passcode exists, you must be signed in."""
         try:
+            if operation == "encryption":
+                return self._encryption(body)
             if operation == "passcode":
+                fresh = migrate.is_empty(self.server.store.directory)
                 token = self.server.setup.set_passcode(body.get("passcode"))
+                if fresh:  # nothing to convert yet, so protect it from the start
+                    vault.enable(self.server.store.directory, self.server.auth.key(token, False))
                 self.set_cookie = self._cookie(token)
-                self.server.studio.unlock(self.server.auth.key(token, False))
+                self.server.unlock_data(self.server.auth.key(token, False))
                 return self._json(200, {"ok": True})
             if operation == "choose":
                 return self._json(200, {"path": choose_folder()})
@@ -291,6 +303,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(err.code, str(err))
         except OSError as err:
             return self._error(500, "That didn't work: %s." % (err.strerror or type(err).__name__))
+
+    def _encryption(self, body):
+        """Turn encryption of stored data on or off. Needs the passcode again and your say-so."""
+        if not self.server.auth.configured():
+            return self._error(409, "Set a passcode first.")
+        if body.get("approved") is not True or not isinstance(body.get("on"), bool):
+            return self._error(403, "Tick the box to confirm.")
+        try:
+            token = self.server.auth.login(body.get("passcode"))
+        except AuthError as err:
+            return self._error(err.code, str(err))
+        key = self.server.auth.key(token, False)
+        self.server.auth.logout(token)
+        with self.server.generating:  # not while a reply is being saved
+            (vault.enable if body["on"] else vault.disable)(self.server.store.directory, key)
+        self._json(200, {"ok": True, "encrypted": body["on"]})
 
     def _whatsapp(self, operation, body):
         key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
@@ -684,7 +712,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin=origin)
         prompt = websearch.build_question(text, results, now_sg().strftime("%d %B %Y"))
         prompt[0]["content"] += language_note(text)
-        self._stream_reply(cid, prompt, text, sources=websearch.sources(results), origin=origin)
+        self._stream_reply(cid, prompt, text, sources=websearch.sources(results), origin=origin,
+                           checked_against=results)
 
     # --- routes ---
     def do_GET(self):
@@ -724,7 +753,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/memory":
             def listing():
                 data = self.server.memory.all()
-                data["items"] = [dict(m, withheld=bool(blocked_reason(m["text"])))
+                data["items"] = [dict(m, withheld=bool(blocked_reason(m["text"])),
+                                      waiting=not memory_approved(m))
                                  for m in data["items"]]
                 return 200, data
             return self._memory(listing)
@@ -909,13 +939,13 @@ class Handler(BaseHTTPRequestHandler):
                            workspace=workspace)
 
     def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None,
-                      origin=None, workspace=None):
+                      origin=None, workspace=None, checked_against=None):
         """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
         chunks = (c for c in [fixed]) if fixed else self.server.engine.stream_chat(prompt)
-        if origin == "web" and not fixed:
-            chunks = websearch.guard(chunks, text)
+        if checked_against and not fixed:  # an answer from web pages
+            chunks = websearch.with_caution(websearch.guard(chunks, text), checked_against, text)
 
         def emit(event):
             self.wfile.write((json.dumps(event) + "\n").encode())
@@ -990,8 +1020,14 @@ def main():
                             notify=show_notification)
     except OSError:
         raise SystemExit("Port %d is busy. Set NOVA_PORT to another number and start again." % config.PORT)
+    data = server.store.directory
     start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
-        server.tasks, show_notification), may=server.installation.may_schedule)
+        server.tasks, show_notification),
+        may=lambda: server.installation.may_schedule() and not vault.locked(data))
+    if vault.locked(data):
+        print("Your data is encrypted: reminders start once you unlock NOVA.", flush=True)
+        if server.installation.may_schedule():
+            show_notification("NOVA", "Locked", "Unlock NOVA to get your reminders")
     server.studio.start()
     server.backups.start(lambda: server.studio.key)
     scheduling, why = server.installation.scheduling()

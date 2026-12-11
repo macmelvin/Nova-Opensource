@@ -11,7 +11,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from . import __version__, config, migrate, platforms, start, sysmon, updates
+from . import __version__, config, migrate, platforms, vault, start, sysmon, updates
 from .auth import AuthError, write_private
 
 GB = 1024 ** 3
@@ -105,6 +105,7 @@ class Setup:
                         "gigabytes": DOWNLOAD_GB[m], "memory": NEEDS_GB[m]} for m in config.MODELS],
             "download": dict(self.download),
             "passcode": self.auth.configured(),
+            "encrypted": vault.is_on(self.data),
             "folder": str(self.home),
             "empty": migrate.is_empty(self.data),
             "migration": {"pending": (migrate.pending(self.home) or {}).get("action"),

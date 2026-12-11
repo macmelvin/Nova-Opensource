@@ -11,6 +11,7 @@ import ipaddress
 import json
 import os
 import re
+from urllib.parse import urlparse
 import socket
 import threading
 import time
@@ -20,7 +21,8 @@ import urllib.request
 from html import unescape
 from pathlib import Path
 
-from . import knowledge, untrusted
+from . import knowledge, untrusted, vault
+from .auth import AuthError
 from .memory import terms
 
 ALLOWED_HOSTS = {"en.wikipedia.org", "zh.wikipedia.org", "api.tavily.com"}
@@ -282,8 +284,8 @@ def tavily_key(data_dir):
     if key:
         return key
     try:
-        return (Path(data_dir) / "tavily.key").read_text(encoding="utf-8").strip()
-    except OSError:
+        return vault.read_text(Path(data_dir) / "tavily.key").strip()
+    except (OSError, ValueError, AuthError, vault.Locked):
         return ""
 
 
@@ -347,7 +349,10 @@ NO_RESULTS_ZH = "没有搜索到有用的结果。请换个说法再试。"
 
 
 def build_question(question, results, today):
-    quoted = untrusted.scrub
+    def quoted(text):
+        # A page must not be able to pose as another numbered source.
+        return re.sub(r"\[(\d{1,2})\]", r"(\1)", untrusted.scrub(text))
+
     blocks = ["[%d] %s (%s)\n<<<\n%s\n>>>"
               % (n, quoted(r["title"]),
                  "%s %s" % (r["date_label"], r["date"]) if r.get("date") else "no date given",
@@ -402,8 +407,63 @@ def guard(chunks, question):
             close()
 
 
+def site(url):
+    host = (urlparse(str(url)).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _figures(text):
+    """Numbers worth checking: two digits or more, or money. Citation marks don't count."""
+    text = re.sub(r"\[\d{1,2}\]", " ", str(text))
+    found = re.findall(r"(?<![\w.])[$€£¥]?\s?(\d[\d,]*(?:\.\d+)?)", text)
+    return [f.replace(",", "").rstrip(".") for f in found if len(f.replace(",", "")) > 1]
+
+
+def caution(reply, results, question):
+    """A warning, worked out by code, for figures in the answer that only one website gives.
+    It cannot tell true from false: two websites can be wrong together, and claims without
+    numbers are not checked."""
+    sites = {site(r.get("url")) for r in results}
+    backing = {}
+    for r in results:
+        for figure in _figures("%s %s" % (r.get("title", ""), r.get("text", ""))):
+            backing.setdefault(figure, set()).add(site(r.get("url")))
+    asked = set(_figures(question))
+    lonely = []
+    for figure in dict.fromkeys(_figures(reply)):
+        if figure not in asked and len(backing.get(figure, ())) == 1:
+            lonely.append("%s (only %s)" % (figure, next(iter(backing[figure]))))
+    zh = bool(re.search(r"[\u4e00-\u9fff]", question))
+    if len(sites) == 1:
+        only = next(iter(sites))
+        return ("⚠ 以上内容只来自一个网站（%s），尚未得到其他来源证实。" % only if zh else
+                "⚠ All of this comes from one website (%s), so nothing here is confirmed." % only)
+    if lonely:
+        listed = ", ".join(lonely[:4])
+        return ("⚠ 以下数字只有一个来源，请核实后再使用：%s。" % listed if zh else
+                "⚠ Not confirmed by a second website: %s. Check before relying on it." % listed)
+    return ""
+
+
+def with_caution(chunks, results, question):
+    """Pass the answer through, then add the warning if one is due."""
+    said = []
+    try:
+        for chunk in chunks:
+            if isinstance(chunk, str):
+                said.append(chunk)
+            yield chunk
+        note = caution("".join(said), results, question)
+        if note:
+            yield "\n\n" + note
+    finally:
+        close = getattr(chunks, "close", None)
+        if close:
+            close()
+
+
 def sources(results):
     """Shown under the answer. Taken from the search service, never from the model."""
-    return [{"n": n, "title": r["title"], "url": r["url"], "date": r.get("date", ""),
+    return [{"n": n, "title": r["title"], "site": site(r["url"]), "url": r["url"], "date": r.get("date", ""),
              "date_label": r.get("date_label", ""), "excerpt": r["text"][:220]}
             for n, r in enumerate(results, 1)]

@@ -34,6 +34,30 @@ HELD_OUT = [
     ("Monitor project progress and keep a list", {"mcp:list_projects"}, "tracker"),
     ("Who was late this week? Check every Friday", {"mcp:list_attendance"}, "report"),
 ]
+# NOVA-024: written before the drafting code was changed, and run against it first.
+FRESH = [
+    ("Give me a daily rundown of what's on my agenda", {"calendar"}, "report"),
+    ("Maintain a running list of mail I still need to answer", {"email"}, "tracker"),
+    ("Friday afternoons, recap my outstanding to-dos", {"tasks"}, "report"),
+    ("Log project status every week so I can follow it over time", {"mcp:list_projects"}, "tracker"),
+    ("Each morning send me an overview of tasks and appointments", {"tasks", "calendar"}, "report"),
+    ("Show me a summary of new mail at 5pm", {"email"}, "report"),
+    ("每天晚上汇报我的待办事项", {"tasks"}, "report"),
+    ("持续跟踪需要回复的邮件", {"email"}, "tracker"),
+    ("Tell me about attendance every Monday", {"mcp:list_attendance"}, "report"),
+    ("Watch my overdue tasks and keep a record of them", {"tasks"}, "tracker"),
+]
+# Written after that change. Nothing was adjusted to these.
+UNSEEN = [
+    ("Before I leave work at 6, list anything I haven't finished", {"tasks"}, "report"),
+    ("Any new messages in my inbox? Tell me every hour", {"email"}, "report"),
+    ("Keep a register of who turns up for work", {"mcp:list_attendance"}, "tracker"),
+    ("On Sundays, preview the coming week's schedule", {"calendar"}, "report"),
+    ("Build up a history of which emails needed replies", {"email"}, "tracker"),
+    ("下班前提醒我今天还有什么没做完", {"tasks"}, "report"),
+    ("每周五整理项目进度", {"mcp:list_projects"}, "report"),
+    ("Combine my meetings and deadlines into one morning note", {"calendar", "tasks"}, "report"),
+]
 passed = []
 
 
@@ -61,8 +85,9 @@ def main():
 
         print("Model: %s\nPlain-language creation:" % config.MODEL)
         tools = [t for t in hub.usable_tools() if t["mode"] == "read"]
-        for index, (text, wanted, output) in enumerate(DRAFTS + HELD_OUT):
-            if index == len(DRAFTS):
+        cases = {"--fresh": FRESH, "--unseen": UNSEEN}.get(sys.argv[-1], DRAFTS + HELD_OUT)
+        for index, (text, wanted, output) in enumerate(cases):
+            if index == len(DRAFTS) and len(sys.argv) == 1:
                 print("Held-out descriptions:")
             try:
                 result, _ = workflows.draft(engine, text, tools, box.connector.accounts())
@@ -74,6 +99,9 @@ def main():
                   "" if got == wanted and result["output"]["type"] == output
                   else "read %s, made a %s" % (sorted(got), result["output"]["type"]))
 
+        if len(sys.argv) > 1:
+            print("%d/%d passed" % (sum(passed), len(passed)))
+            return
         print("Templates:")
         for name in workflows.TEMPLATES:
             workflow_id = made.from_template(name)

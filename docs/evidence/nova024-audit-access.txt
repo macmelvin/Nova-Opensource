@@ -1,0 +1,4 @@
+Without signing in: 160 requests on 43 addresses, 0 let in []
+another website's name: refused
+a request from another web page: refused
+Eight wrong passcodes: [401, 401, 401, 401, 401, 429, 429, 429]

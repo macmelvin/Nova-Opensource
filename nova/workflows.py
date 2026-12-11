@@ -301,8 +301,8 @@ def trigger_from_text(text):
 
 MENTIONS = {
     "tasks": r"\btasks?\b|to-?do|\boverdue\b|任务|待办",
-    "calendar": r"\bcalendar\b|\bmeetings?\b|\bappointments?\b|日历|日程|会议",
-    "email": r"\be-?mails?\b|\binbox\b|邮件|邮箱",
+    "calendar": r"\bcalendar\b|\bagenda\b|\bdiary\b|\bmeetings?\b|\bappointments?\b|日历|日程|行程|会议",
+    "email": r"\b(?:e-?)?mails?\b|\binbox\b|邮件|邮箱",
     "documents": r"\bdocuments?\b|\bfiles?\b|文档|文件",
 }
 
@@ -317,6 +317,18 @@ def mentioned(text, tools):
         if any(len(w) > 3 and re.search(r"\b%ss?\b" % re.escape(w), text, re.I) for w in words):
             matched.append(index)
     return kinds, matched
+
+
+# Report or tracker: the user's own words decide when they are clear.
+TRACKING = (r"\btrack(?:s|er|ing)?\b|\bmonitor\b|\bmaintain\b|\blog\b|"
+            r"\bkeep (?:a |an )?(?:running )?(?:list|record|log)\b|\brunning list\b|跟踪|追踪|记录")
+REPORTING = r"summar|\brecap\b|\boverview\b|\breport\b|\bbrief\b|\brundown\b|总结|汇总|汇报|简报"
+
+
+def output_from_text(text):
+    if re.search(TRACKING, text, re.I):
+        return "tracker"
+    return "report" if re.search(REPORTING, text, re.I) else None
 
 
 DRAFT_PROMPT = (
@@ -383,6 +395,8 @@ def draft(engine, text, tools, accounts):
         needed = EVENTS[trigger["event"]]
         sources.append({"tasks": {"type": "tasks"}, "calendar": {"type": "calendar"},
                         "email": {"type": "email", "account": accounts[0]["id"] if accounts else ""}}[needed])
+    if sources and not (kinds or matched):
+        notes.append("NOVA guessed what to read from your wording. Check it, and remove anything extra.")
     if not sources:
         raise WorkflowError("NOVA couldn't tell what it should read. Mention tasks, calendar, email, "
                             "documents or a tool you switched on.", 422)
@@ -391,7 +405,7 @@ def draft(engine, text, tools, accounts):
     config = {"name": str(picked.get("name") or "").strip()[:80] or text[:40],
               "trigger": trigger, "sources": sources[:6],
               "ai": {"action": picked.get("ai", "none")},
-              "output": {"type": picked.get("output", "report")}}
+              "output": {"type": output_from_text(text) or picked.get("output", "report")}}
     if config["ai"]["action"] == "classify":
         config["ai"].update(labels=["needs action", "no action needed"], instruction=text[:400])
         config["output"]["totals_by"] = "label"

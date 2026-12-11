@@ -61,7 +61,21 @@ function suModel(data) {
 
 function suPasscode(data) {
   if (data.passcode) {
-    return bkCard("3. Passcode", bkText("Set. NOVA locks after 8 hours without use, and your private data is encrypted with it.", ""));
+    const code = bkInput("password", "", { autocomplete: "current-password" });
+    const [agree, box] = bkCheck(data.encrypted
+      ? "Store my data unencrypted again"
+      : "Encrypt my chats, tasks and memories. If I forget the passcode, only a backup can bring them back.", false);
+    return bkCard("3. Passcode and encryption",
+      bkText("Set. NOVA locks after 8 hours without use.", ""),
+      bkText(data.encrypted
+        ? "Your chats, tasks, memories and document list are encrypted on this computer."
+        : "Your stored data is not encrypted yet. Make a backup first (step 5), then turn it on.", ""),
+      bkField("Your passcode", code), agree,
+      bkRow(waButton(data.encrypted ? "Turn encryption off" : "Encrypt my data", async () => {
+        await setupCall("encryption", { on: !data.encrypted, passcode: code.value,
+                                        approved: box.checked });
+        await loadSetup();
+      })));
   }
   const one = bkInput("password", "", { autocomplete: "new-password", placeholder: "At least 8 characters" });
   const two = bkInput("password", "", { autocomplete: "new-password" });

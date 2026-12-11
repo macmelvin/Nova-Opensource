@@ -23,7 +23,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import untrusted, workflows
+from . import untrusted, vault, workflows
 from .approvals import Approvals, fingerprint
 from .auth import AuthError, seal, unseal, write_private
 from .calendars import CalendarError
@@ -88,14 +88,16 @@ class Studio:
         if not path.exists():
             return empty
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(vault.read_text(path))
             assert isinstance(data, dict)
             return data
-        except (OSError, ValueError, AssertionError):
+        except (OSError, ValueError, AssertionError, AuthError):
             raise WorkflowError("This file is damaged: %s" % path, 500)
 
     def _write(self, name, data):
-        write_private(self.directory / name, json.dumps(data, ensure_ascii=False, indent=2).encode())
+        # Definitions are encrypted; the run log is not, as it is read before you unlock.
+        save = vault.write if name == "workflows.json" else write_private
+        save(self.directory / name, json.dumps(data, ensure_ascii=False, indent=2).encode())
 
     def _workflows(self):
         return self._read("workflows.json", {"version": workflows.VERSION, "workflows": {}})["workflows"]

@@ -74,7 +74,7 @@ busiest.
 | Port taken | NOVA waits and says so; the other program is left alone |
 | Memory pressure critical | Scheduled AI work is postponed; reminders continue |
 | Model busy | A second question is refused with "still answering" |
-| NOVA restarts | **Locked.** Reminders continue; automations and backups wait for your passcode |
+| NOVA restarts | **Locked.** Automations and backups wait for your passcode. With encryption on, reminders wait too; without it they continue |
 | Power cut, FileVault on | Nothing runs until someone logs in at the Mac |
 | An update will not start | The previous version is started automatically |
 

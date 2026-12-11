@@ -201,8 +201,52 @@ def summarise(engine, system, request, messages):
     return text
 
 
+# Signs of a scam in what they sent, judged by code so no wording can talk it round.
+ASKS_SECRET = re.compile(
+    r"\b(?:otp|one[- ]time (?:pass\w*|code|pin)|verification code|security code|\d[- ]digit code|"
+    r"(?:the )?code (?:we|i) (?:just )?sent|password|passcode|pin number|nric|fin number|card number|cvv|"
+    r"(?:bank|login) (?:details|credentials))\b|验证码|密码|身份证|银行卡号", re.I)
+GIFT_CARDS = re.compile(r"\b(?:gift ?cards?|itunes cards?|google play cards?|top[- ]?up cards?)\b|礼品卡|点卡", re.I)
+ASKS_MONEY = re.compile(
+    r"\b(?:paynow|paylah|transfer|bank in|remit|wire|send(?: me)?(?: a)?\s*[$€£]|processing fee|"
+    r"release fee|deposit|pay(?:ment)? (?:to|of)|lend me)\b|转账|汇款|打钱|手续费|借我.{0,6}钱", re.I)
+PRESSURE = re.compile(
+    r"\b(?:urgent(?:ly)?|immediately|right now|\bnow\b|within \d+ (?:minutes|hours)|new number|"
+    r"lost my phone|don'?t tell|keep (?:this|it) (?:secret|between us)|you(?:'ve| have)? won|prize|lottery|"
+    r"suspended|locked|held)\b|马上|立刻|紧急|新号码|别告诉|不要告诉|中奖|冻结", re.I)
+
+
+def scam_signs(messages):
+    """Why their recent messages look like a scam, or "" if nothing stands out."""
+    theirs = " ".join(m["text"] for m in messages[-6:] if not m["mine"])
+    if ASKS_SECRET.search(theirs) and re.search(r"send|reply|share|confirm|give|tell|enter|provide|发|回复|告诉|提供", theirs, re.I):
+        return "it asks for a password, code or ID number"
+    if GIFT_CARDS.search(theirs):
+        return "it asks for gift cards"
+    if ASKS_MONEY.search(theirs) and PRESSURE.search(theirs):
+        return "it asks for money and rushes you"
+    return ""
+
+
+SCAM_REPLY = "I can't help with this over message. I'll check with you directly on a number I already know."
+SCAM_REPLY_ZH = "这个我不能在这里处理。我会用原来的号码打电话核实。"
+SCAM_NOTE = ("⚠ This may be a scam: %s. Don't send money, codes or personal details. Check by "
+             "calling a number you already had.")
+
+
 def write_reply(engine, request, messages, wish, prompt=DRAFT_PROMPT):
     """A draft that claims nothing the owner didn't say. Returns (text, note)."""
+    why = scam_signs(messages)
+    if why and not wish:  # no model: a draft must not be able to play along
+        theirs = [m["text"] for m in messages if not m["mine"]]
+        return (SCAM_REPLY_ZH if mostly_chinese(theirs[-3:]) else SCAM_REPLY), SCAM_NOTE % why
+    if why:
+        text, note = _write_reply(engine, request, messages, wish, prompt)
+        return text, " ".join(filter(None, [SCAM_NOTE % why, note]))
+    return _write_reply(engine, request, messages, wish, prompt)
+
+
+def _write_reply(engine, request, messages, wish, prompt):
     if wish:
         ask = ("\n\nI am Me. Turn this into my message, adding nothing and keeping who does "
                "what (\"I\" means me): " + json.dumps(wish, ensure_ascii=False))

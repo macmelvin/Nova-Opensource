@@ -14,8 +14,8 @@ import re
 import threading
 from datetime import datetime, timedelta
 
-from . import briefing, mail, untrusted, whatsapp, when
-from .auth import write_private
+from . import briefing, mail, untrusted, vault, whatsapp, when
+from .auth import AuthError
 from .studio import suspicious
 from .tasks import is_overdue
 
@@ -323,14 +323,14 @@ class Inbox:
         if not self.path.exists():
             return {}
         try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))["items"]
+            saved = json.loads(vault.read_text(self.path))["items"]
             assert isinstance(saved, dict)
             return saved
-        except (OSError, ValueError, KeyError, AssertionError):
+        except (OSError, ValueError, KeyError, AssertionError, AuthError):
             raise InboxError("The inbox settings file is damaged: %s" % self.path, 500)
 
     def _save(self, saved):
-        write_private(self.path, json.dumps({"version": 1, "items": saved}).encode())
+        vault.write(self.path, json.dumps({"version": 1, "items": saved}).encode())
 
     def list(self, key):
         items, problems = self.gather(key)

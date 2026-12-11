@@ -21,7 +21,8 @@ from pathlib import Path
 
 from . import connections, mcpclient, platforms, schema, untrusted
 from .approvals import Approvals, fingerprint
-from .auth import write_private
+from . import vault
+from .auth import AuthError, write_private
 from .mcpclient import MCPError
 from .when import now_sg
 
@@ -461,15 +462,15 @@ class Hub:
     # --- history: what ran and how it went, never the details or the output ---
     def history(self):
         try:
-            return json.loads(self.history_path.read_text(encoding="utf-8"))[-30:][::-1]
-        except (OSError, ValueError):
+            return json.loads(vault.read_text(self.history_path))[-30:][::-1]
+        except (OSError, ValueError, AuthError):
             return []
 
     def _record(self, server_id, tool, status, started, proposal=None, error=""):
         with self.lock:
             try:
-                entries = json.loads(self.history_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                entries = json.loads(vault.read_text(self.history_path))
+            except (OSError, ValueError, AuthError):
                 entries = []
             for value in (proposal or {}).get("arguments", {}).values():
                 if isinstance(value, str) and len(value) > 2:
@@ -478,7 +479,7 @@ class Hub:
                 "time": now_sg().strftime("%Y-%m-%d %H:%M"), "server": server_id, "tool": tool,
                 "status": status, "ms": int((time.time() - started) * 1000),
                 "fields": sorted((proposal or {}).get("arguments", {})), "error": error[:300]})
-            write_private(self.history_path, json.dumps(entries[-HISTORY:]).encode())
+            vault.write(self.history_path, json.dumps(entries[-HISTORY:]).encode())
 
 
 # --- Qwen ------------------------------------------------------------------------

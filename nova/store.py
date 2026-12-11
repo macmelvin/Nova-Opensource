@@ -2,10 +2,12 @@
 import json
 import os
 import re
-import tempfile
 import threading
 import time
 import uuid
+
+from . import vault
+from .auth import AuthError
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -35,16 +37,14 @@ class Store:
 
     def _read(self, path):
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            return json.loads(vault.read_text(path))
+        except (OSError, ValueError, AuthError):
             return None
 
     def _write(self, conversation):
         # Write to a temporary file first so a crash cannot leave half a file.
-        fd, tmp = tempfile.mkstemp(dir=str(self.directory), suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(conversation, handle, ensure_ascii=False)
-        os.replace(tmp, str(self._path(conversation["id"])))
+        vault.write(self._path(conversation["id"]),
+                    json.dumps(conversation, ensure_ascii=False).encode())
 
     def create(self):
         now = time.time()

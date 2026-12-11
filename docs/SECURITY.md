@@ -130,3 +130,8 @@ your own text; unchanged here).
 
 Evidence: `evidence/web-injection-*.txt`. Run: `python3 tools/injection_check.py
 [--original | --final]`.
+
+## NOVA-024
+
+Memory provenance and approval, web source warnings, scam-safe drafts and encryption of
+stored data. Results and what remains open: [RELEASE-READINESS.md](RELEASE-READINESS.md).
