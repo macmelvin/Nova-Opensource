@@ -31,7 +31,7 @@ async function loadMail() {
     : "Reading your inbox does not mark anything as read.";
   $("mail-accounts").replaceChildren(...data.accounts.map((account) => {
     const box = node("div", "wa-account");
-    box.append(node("h3", "", `${account.label} · ${account.address}`),
+    box.append(node("h3", "", account.label === account.address ? account.address : `${account.label} · ${account.address}`),
       node("p", "task-meta", `${account.unread} unread · ${account.can_send ? "sending asks you first" : "read-only"}`));
     if (account.error) { box.append(node("p", "warn", account.error)); return box; }
     const out = node("div", "wa-summary");
