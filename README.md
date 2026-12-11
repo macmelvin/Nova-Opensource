@@ -41,6 +41,11 @@ Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TAS
 Restart NOVA (Ctrl+C, then `./run.sh`) and reload the page. Security details:
 [Security](docs/SECURITY.md).
 
+## Passcode and WhatsApp
+
+Run `python3 -m nova.auth` to set a passcode. The WhatsApp tab then works with **made-up
+messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.md).
+
 ## Web search
 
 Say `Search the web for …` or tick **Search the web**. You approve the exact query before it
@@ -81,6 +86,8 @@ Details: [Memory](docs/MEMORY.md).
 | `nova/voice.py` | Speech recognition and spoken replies |
 | `nova/knowledge.py` | AI Brain: document index and search |
 | `nova/websearch.py` | Web search providers and safety limits |
+| `nova/auth.py` | Passcode, sessions and encryption |
+| `nova/whatsapp.py` | WhatsApp reading, drafts and approved sending (demo connector) |
 | `nova/untrusted.py` | Strips planted instructions from memories, documents and web text |
 | `nova/static/` | Interface |
 | `docs/EVALUATION.md` | Measured performance, test evidence, known limitations |
@@ -97,6 +104,7 @@ python3 tools/e2e_voice.py                   # live voice; stop Ollama first
 python3 tools/e2e_brain.py                   # live AI Brain; stop Ollama first
 python3 tools/e2e_web.py                     # live web search; needs internet
 python3 tools/adversarial.py                 # planted-instruction attacks; needs Ollama
+python3 tools/e2e_whatsapp.py                # live WhatsApp demo; needs Ollama
 python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 

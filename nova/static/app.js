@@ -33,12 +33,38 @@ async function api(path, options = {}) {
     if (err.name === "AbortError") throw err;
     throw new Error("Cannot reach NOVA. Is ./run.sh still running?");
   }
+  if (response.status === 401 && path !== "/api/auth/login") showLock();
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || `Request failed (${response.status}).`);
   }
   return response;
 }
+
+function showLock() {
+  const lock = document.getElementById("lock");
+  if (!lock.hidden) return;
+  lock.hidden = false;
+  document.getElementById("lock-passcode").focus();
+}
+document.getElementById("lock-form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await send("POST", "/api/auth/login", { passcode: document.getElementById("lock-passcode").value });
+    location.reload();
+  } catch (err) {
+    document.getElementById("lock-error").textContent = err.message;
+    document.getElementById("lock-passcode").value = "";
+  }
+};
+document.getElementById("lock-now").onclick = async () => {
+  await send("POST", "/api/auth/logout", {}).catch(() => {});
+  location.reload();
+};
+fetch("/api/auth").then((r) => r.json()).then((a) => {
+  document.getElementById("lock-now").hidden = !a.unlocked;
+  if (a.configured && !a.unlocked) showLock();
+}).catch(() => {});
 
 const send = (method, path, body, signal) => api(path, {
   method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

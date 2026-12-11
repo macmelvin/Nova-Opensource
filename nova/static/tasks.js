@@ -163,7 +163,7 @@ $("quick-form").onsubmit = async (event) => {
 };
 
 function showView(name) {
-  for (const view of ["chat", "tasks", "memory", "brain"]) {
+  for (const view of ["chat", "tasks", "memory", "brain", "whatsapp"]) {
     $(`${view}-view`).hidden = view !== name;
     $(`tab-${view}`).setAttribute("aria-current", String(view === name));
   }
@@ -171,6 +171,7 @@ function showView(name) {
   if (name === "tasks") loadTasks().catch((err) => showError(err.message));
   if (name === "memory") loadMemory().catch((err) => showError(err.message));
   if (name === "brain") loadBrain().catch((err) => showError(err.message));
+  if (name === "whatsapp") loadWhatsApp().catch((err) => showError(err.message));
 }
 $("tab-chat").onclick = () => showView("chat");
 $("tab-tasks").onclick = () => showView("tasks");

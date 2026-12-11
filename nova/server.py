@@ -12,6 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 from . import config
 from . import knowledge
 from . import websearch
+from . import whatsapp
+from .auth import Auth, AuthError
 from .extract import draft_task
 from .memory import (MemoryError_, MemoryStore, blocked_reason, context_block, handle_command,
                      parse_command, should_pin)
@@ -29,6 +31,7 @@ FILES = {
     "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
+    "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
@@ -120,7 +123,8 @@ def build_prompt(history, user_text, memories=()):
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None):
+    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None,
+                 auth=None, wa=None):
         super().__init__(address, Handler)
         # The interface is read once, so it always matches the code that is running.
         self.build = source_build()
@@ -133,6 +137,8 @@ class NovaServer(ThreadingHTTPServer):
         self.voice = voice or Voice()
         self.brain = brain or knowledge.Brain(store.directory / "brain", store.directory)
         self.web = web or websearch.Web(store.directory)
+        self.auth = auth or Auth(store.directory)
+        self.wa = wa or whatsapp.WhatsApp(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -155,6 +161,63 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is None or origin in tuple("http://" + a for a in allowed)
 
+    # --- sign-in ---
+    def _token(self):
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == "nova_session_%d" % self.server.server_address[1]:
+                return value
+        return ""
+
+    def _locked(self):
+        """With a passcode set, everything but signing in needs a session."""
+        path = urlsplit(self.path).path
+        if not path.startswith("/api/") or path in ("/api/version", "/api/auth", "/api/auth/login"):
+            return False
+        if not self.server.auth.configured() or self.server.auth.key(self._token()):
+            return False
+        self.close_connection = True
+        self._error(401, "NOVA is locked. Enter your passcode.")
+        return True
+
+    def _cookie(self, value, extra=""):
+        return "nova_session_%d=%s; HttpOnly; SameSite=Strict; Path=/%s" % (
+            self.server.server_address[1], value, extra)
+
+    def _login(self, body):
+        if not self.server.auth.configured():
+            return self._error(400, "No passcode is set.")
+        try:
+            token = self.server.auth.login(body.get("passcode"))
+        except AuthError as err:
+            return self._error(err.code, str(err))
+        self.set_cookie = self._cookie(token)
+        self._json(200, {"ok": True})
+
+    def _logout(self):
+        self.server.auth.logout(self._token())
+        self.set_cookie = self._cookie("", "; Max-Age=0")
+        self._json(200, {"ok": True})
+
+    def _whatsapp(self, operation, body):
+        key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        if key is None:
+            return self._error(403, "WhatsApp needs a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
+        thinks = operation in ("summary", "suggest")
+        if thinks and not self.server.generating.acquire(blocking=False):
+            return self._error(409, "NOVA is still answering. Wait or press Stop.")
+        try:
+            result = whatsapp.handle(self.server.wa, key, self.server.engine, operation, body)
+        except (whatsapp.WhatsAppError, AuthError) as err:
+            return self._error(err.code, str(err))
+        except EngineError as err:
+            return self._error(502, str(err))
+        finally:
+            if thinks:
+                self.server.generating.release()
+        self._json(200, result)
+
     def _may_change(self):
         """Refuse changes from other sites, and from a page left over from another version."""
         if not self._local_request():
@@ -164,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             self._error(409, "NOVA was updated. Reload this page.")
         else:
-            return True
+            return not self._locked()
         return False
 
     def _headers(self, code, ctype, length=None):
@@ -173,6 +236,9 @@ class Handler(BaseHTTPRequestHandler):
         if length is not None:
             self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
+        if getattr(self, "set_cookie", None):
+            self.send_header("Set-Cookie", self.set_cookie)
+            self.set_cookie = None
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; media-src blob:; "
@@ -362,6 +428,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._local_request():
             return self._error(403, "Local requests only.")
+        if self._locked():
+            return
+        if self.path == "/api/auth":
+            configured = self.server.auth.configured()
+            return self._json(200, {"configured": configured, "unlocked": bool(
+                configured and self.server.auth.key(self._token()))})
+        if self.path == "/api/wa":
+            return self._whatsapp("overview", {})
         if self.path in FILES:
             ctype, data = FILES[self.path][1], self.server.assets[self.path]
             self._headers(200, ctype, len(data))
@@ -406,6 +480,12 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
+        if self.path == "/api/auth/login":
+            return self._login(body)
+        if self.path == "/api/auth/logout":
+            return self._logout()
+        if self.path.startswith("/api/wa/"):
+            return self._whatsapp(self.path[len("/api/wa/"):], body)
         if self.path == "/api/web/prepare":
             return self._web_prepare(body)
         if self.path.startswith("/api/brain/"):

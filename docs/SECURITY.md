@@ -80,8 +80,10 @@ test checks it. FileVault was **on** when checked.
 
 Also encrypt Time Machine backups, or they hold a readable copy.
 
+Since NOVA-009 a passcode can be set, and WhatsApp data is encrypted: see [WHATSAPP.md](WHATSAPP.md).
+
 ## Remaining risks
-- NOVA has no password. Any program or logged-in user on this Mac can reach `127.0.0.1:8830`.
+- Until you set a passcode, any program or logged-in user on this Mac can reach `127.0.0.1:8830`.
 - New wording can get past the instruction filter (see above).
 - Filters do not catch false information: a wrong web page or document is still repeated.
 - The filter may occasionally cut an innocent sentence, or refuse an innocent memory.

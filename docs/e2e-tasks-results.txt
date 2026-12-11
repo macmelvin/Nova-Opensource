@@ -19,7 +19,7 @@ PASS  delete
 PASS  invalid data rejected  
 PASS  reminder sent to macOS while NOVA runs  
       > Give me a two-column markdown table of two fruits and their colours.
-      < | Fruit | Colour | | :--- | :--- | | Apple | Red (commonly) | | Orange | Orange | I’m assuming standard, non-variety colours since you didn’t specify; I can adj  [first 0.6s, total 2.8s]
+      < Here is the table you requested: | Fruit | Colour | | :--- | :--- | | Apple | Red or Green | | Banana | Yellow | As mentioned in your system instructions, I can  [first 0.3s, total 3.3s]
 PASS  chat still works and returns Markdown  
 PASS  tasks survive restart  8 tasks
 22/22 passed

@@ -16,9 +16,11 @@
       <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
       <button id="tab-memory" type="button" aria-current="false">Memory</button>
       <button id="tab-brain" type="button" aria-current="false">Brain</button>
+      <button id="tab-whatsapp" type="button" aria-current="false">WhatsApp</button>
     </nav>
     <button id="new" type="button">+ New chat</button>
     <ul id="list"></ul>
+    <button id="lock-now" type="button" hidden>Lock NOVA</button>
   </aside>
   <main id="chat-view">
     <header>
@@ -81,6 +83,36 @@
       <div id="brain-results"></div>
     </div>
   </main>
+  <main id="whatsapp-view" hidden>
+    <header><span class="heading">WhatsApp</span><span id="wa-note" class="note"></span></header>
+    <div class="brain-body">
+      <p class="hint">Tick a conversation to let NOVA read it. Nothing is sent until you confirm it.</p>
+      <form id="wa-search-form" class="brain-row">
+        <input id="wa-query" maxlength="100" placeholder="Search allowed conversations · 搜索消息" aria-label="Search messages">
+        <button id="wa-search" type="submit">Search</button>
+      </form>
+      <div id="wa-results"></div>
+      <div id="wa-accounts"></div>
+      <div id="wa-chat"></div>
+    </div>
+  </main>
+  <dialog id="wa-confirm">
+    <h2>Send this message?</h2>
+    <p><strong>From:</strong> <span id="wa-from"></span></p>
+    <p><strong>To:</strong> <span id="wa-to"></span></p>
+    <pre id="wa-text"></pre>
+    <p id="wa-warnings" class="warn"></p>
+    <p id="wa-demo" class="note"></p>
+    <div class="row end"><button id="wa-cancel" type="button" autofocus>Cancel</button><button id="wa-send" type="button">Send</button></div>
+  </dialog>
+  <div id="lock" hidden>
+    <form id="lock-form">
+      <h2>NOVA is locked</h2>
+      <input id="lock-passcode" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode" required>
+      <button type="submit">Unlock</button>
+      <p id="lock-error" role="alert"></p>
+    </form>
+  </div>
   <p id="error" role="alert" hidden></p>
   <dialog id="task-dialog">
     <form id="task-form">
@@ -103,6 +135,7 @@
   <script src="/tasks.js"></script>
   <script src="/memory.js"></script>
   <script src="/brain.js"></script>
+  <script src="/whatsapp.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>
 </body>

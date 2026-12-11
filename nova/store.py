@@ -61,7 +61,8 @@ class Store:
 
     def list(self):
         with self._lock:
-            items = [self._read(p) for p in self.directory.glob("*.json")]
+            # Only files named like a chat: other settings live in this folder too.
+            items = [self._read(p) for p in self.directory.glob("*.json") if self._path(p.stem)]
         items = sorted((c for c in items if c), key=lambda c: c["updated"], reverse=True)
         return [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in items]
 

@@ -1,10 +1,10 @@
 PASS  launcher starts Ollama and NOVA, model ready  qwen3.5:4b
       > Hi. My project is called Bluebird and the deadline is Friday. Reply in one sentence.
-      < Congratulations on finishing your project *Bluebird* before Friday; I cannot see any files or check deadlines directly, but if you'd like help drafting an email  [first 0.6s, total 2.2s]
+      < That's a great name for your project; just make sure to double-check the final details before Friday if you need help reviewing them.  [first 0.6s, total 1.8s]
 PASS  basic conversation, streamed to completion  
 PASS  no connections leave this computer during inference  10 local sockets
       > What is my project called, and when is it due?
-      < Your project is named *Bluebird* and the deadline is Friday, based on our previous conversation.  [first 0.7s, total 1.5s]
+      < Your project is called Bluebird and it is due this Friday.  [first 0.7s, total 1.2s]
 PASS  multi-turn context  
       > 请用中文回答：我的项目叫什么名字？
       < 你的项目叫 Bluebird。  [first 0.5s, total 0.7s]
@@ -14,11 +14,11 @@ PASS  Chinese reply with context
 PASS  switches back to English  
 PASS  Stop keeps the partial reply  
       > Say OK.
-      < OK. Here is your short story, written in British English as requested: The lantern room hummed with a low, electric thrum, distinct from the salt-slicked creaks  [first 0.3s, total 23.1s]
+      < OK. Please go ahead and let me know if you'd like NOVA to write the story for you, or if you have anything else in mind. I'm ready when you are.  [first 0.3s, total 1.9s]
 PASS  accepts a new message after Stop  
 PASS  Ctrl+C stops NOVA and leaves the existing Ollama running  
 PASS  history survives restart  8 messages
       > After the restart: remind me of the project name.
-      < Your project is called *Bluebird*.  [first 0.7s, total 1.0s]
+      < Your project is called Bluebird.  [first 0.4s, total 0.7s]
 PASS  context works after restart  
 11/11 passed
