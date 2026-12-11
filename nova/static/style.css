@@ -295,3 +295,11 @@ dialog.confirm .note { text-align:right; }
 dialog .primary { background:var(--solid); border-color:var(--solid); color:#fff; font-weight:600; }
 dialog .primary:hover:not(:disabled) { background:var(--solid); }
 .warn { color:var(--warn); }
+
+/* MCP tools */
+#mcp-servers > section, #mcp-pending > section, #mcp-result > section, #mcp-history > section { margin:12px 0; }
+.brief-card.pending { border-color:var(--violet); }
+.mcp-args { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; margin:8px 0; }
+.mcp-tool { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); margin-top:6px; }
+.mcp-tool .task-body { flex:1 1 220px; }
+.mono { font-family:ui-monospace, Menlo, monospace; overflow-wrap:anywhere; }

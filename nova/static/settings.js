@@ -62,6 +62,8 @@ async function loadSettings() {
         : `${s.email.accounts} account(s) · ${s.email.can_send ? "sending asks you first" : "read-only"}`,
       s.email.demo ? "To connect, in a terminal in the NOVA folder: python3 -m nova.connect" : "",
       s.email.demo ? "demo" : "ok"),
+    settingRow("MCP tools", "Local tool servers. Everything is off until you allow it.",
+      "Add servers in a terminal, in the NOVA folder: python3 -m nova.mcpctl", "ok"),
     settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
     group("Not available yet"),
     settingRow("Smart Inbox", "Planned.", "", "none"),

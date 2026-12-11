@@ -12,7 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, mail
+from . import calendars, connections, mail, mcphub
+from .mcpclient import MCPError
 from . import whatsapp
 from .auth import Auth, AuthError
 from .extract import draft_task
@@ -38,6 +39,7 @@ FILES = {
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
     "/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
+    "/mcp.js": ("mcp.js", "text/javascript; charset=utf-8"),
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
@@ -132,7 +134,7 @@ class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None,
-                 auth=None, wa=None, calendar=None, email=None):
+                 auth=None, wa=None, calendar=None, email=None, hub=None):
         super().__init__(address, Handler)
         # The interface is read once, so it always matches the code that is running.
         self.build = source_build()
@@ -155,6 +157,7 @@ class NovaServer(ThreadingHTTPServer):
             writable=apple.get("allow_changes") is True) if apple else None)
         self.mail = email or mail.Mail(store.directory, mail.ImapMail(
             saved["mail"], connections.read_password) if saved["mail"] else None)
+        self.hub = hub or mcphub.Hub(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -244,18 +247,23 @@ class Handler(BaseHTTPRequestHandler):
     def _connected(self, kind, operation, body):
         """Calendar and email: private, so they need a passcode and an unlocked session."""
         key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        if key is None and kind == "mcp":
+            return self._error(403, "MCP tools need a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
         if key is None:
             return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
                                     "NOVA folder, run: python3 -m nova.auth")
-        thinks = operation in ("summary", "suggest", "task")
+        thinks = operation in ("summary", "suggest", "task", "ask")
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if kind == "cal":
+            if kind == "mcp":
+                result = mcphub.handle(self.server.hub, self.server.engine, operation, body)
+            elif kind == "cal":
                 result = calendars.handle(self.server.calendar, operation, body)
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
-        except (calendars.CalendarError, mail.MailError, AuthError) as err:
+        except (calendars.CalendarError, mail.MailError, MCPError, AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:
             return self._error(502, str(err))
@@ -564,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/wa/"):

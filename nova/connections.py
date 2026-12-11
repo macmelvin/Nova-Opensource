@@ -48,22 +48,33 @@ def _quoted(value):
     return '"%s"' % value
 
 
-def store_password(address, password):
+def store_secret(service, account, value):
     _security("add-generic-password -U -s %s -a %s -w %s"
-              % (SERVICE, _quoted(address), _quoted(password)))
-    if read_password(address) != password:
-        raise ConnectionsError("The Keychain did not save the password.")
+              % (service, _quoted(account), _quoted(value)))
+    if read_secret(service, account) != value:
+        raise ConnectionsError("The Keychain did not save it.")
 
 
-def read_password(address):
-    run = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", SERVICE,
-                          "-a", address, "-w"], capture_output=True, text=True, timeout=60)
+def read_secret(service, account):
+    run = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", service,
+                          "-a", account, "-w"], capture_output=True, text=True, timeout=60)
     if run.returncode != 0:
-        raise ConnectionsError("No password for %s in the Keychain. Run: python3 -m nova.connect email"
-                               % address)
+        raise ConnectionsError("Nothing saved for %s in the Keychain." % account)
     return run.stdout.rstrip("\n")
 
 
-def delete_password(address):
-    subprocess.run(["/usr/bin/security", "delete-generic-password", "-s", SERVICE, "-a", address],
+def delete_secret(service, account):
+    subprocess.run(["/usr/bin/security", "delete-generic-password", "-s", service, "-a", account],
                    capture_output=True, timeout=60)
+
+
+def store_password(address, password):
+    store_secret(SERVICE, address, password)
+
+
+def read_password(address):
+    return read_secret(SERVICE, address)
+
+
+def delete_password(address):
+    delete_secret(SERVICE, address)

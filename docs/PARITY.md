@@ -47,10 +47,12 @@ harmless with made-up data. Before any real connection, decide which rule applie
 |---|---|
 | NOVA-012 | UI V2.0 integration |
 | NOVA-013 | Calendar and email integration (built, tested on demo data; no real account connected yet) |
-| NOVA-014 | Smart Inbox |
+| NOVA-014 | MCP integration layer (built; [details](MCP.md)) |
 | NOVA-015 | AI Brain expansion |
 | NOVA-016 | System Health Dashboard |
 | NOVA-017 | Security and release readiness |
+
+Smart Inbox, previously listed as NOVA-014, is not yet rescheduled.
 
 Live WhatsApp stays deferred until there is a suitable connector and the owner approves it
 (the account rule above must be settled first).
