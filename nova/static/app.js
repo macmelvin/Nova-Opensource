@@ -73,7 +73,9 @@ async function openChat(id) {
   currentId = id;
   showView("chat");
   showEmpty();
-  for (const m of chat.messages) addMessage(m.role, m.content, m.complete === false ? "partial" : "");
+  for (const m of chat.messages) {
+    addMessage(m.role, m.content, m.complete === false ? "partial" : m.truncated ? "truncated" : "");
+  }
   await refreshList();
 }
 
@@ -120,7 +122,19 @@ async function ask(text) {
       for (const line of lines.filter(Boolean)) {
         const event = JSON.parse(line);
         if (event.type === "error") throw new Error(event.message);
-        if (event.type === "done") finished = true;
+        if (event.type === "done") {
+          finished = true;
+          if (event.truncated) answer.classList.add("truncated");
+        }
+        if (event.type === "info") {
+          if (event.dropped) {
+            question.before(node("div", "notice",
+              `This chat is long: the oldest ${event.dropped} messages were not sent to the model.`));
+          }
+          if (event.memories) {
+            answer.before(node("div", "notice", `Using ${event.memories} saved ${event.memories === 1 ? "memory" : "memories"}`));
+          }
+        }
         if (event.type === "delta") {
           received += event.text;
           answer.classList.remove("waiting");
@@ -165,8 +179,33 @@ $("form").onsubmit = (event) => {
   const text = $("input").value.trim();
   if (!text || controller) return;
   if (TASK_TRIGGER.test(text)) addTaskFromChat(text);
-  else ask(text);
+  else handleMessage(text);
 };
+
+// Memory instructions are handled by NOVA itself; everything else goes to the model.
+let checking = false;
+async function handleMessage(text) {
+  if (checking) return;
+  checking = true;
+  let result;
+  try {
+    result = await (await send("POST", "/api/memory/command", { text })).json();
+  } catch (err) {
+    showError(err.message); // e.g. refusing to store a password; the text stays in the box
+    return;
+  } finally {
+    checking = false;
+  }
+  showError("");
+  if (result.action === "task") return addTaskFromChat(result.text);
+  if (result.action) {
+    $("input").value = "";
+    addMessage("user", text);
+    return showMemoryResult(result);
+  }
+  await ask(text);
+  if (result.suggestion) offerToRemember(result.suggestion);
+}
 
 // Task requests open a form to confirm. The confirmation shown afterwards comes from
 // the saved task, not from the model.

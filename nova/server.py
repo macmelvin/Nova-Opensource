@@ -7,7 +7,8 @@ from pathlib import Path
 
 from . import config
 from .extract import draft_task
-from .engine import EngineError, OllamaEngine
+from .memory import MemoryError_, MemoryStore, context_block, handle_command
+from .engine import TRUNCATED, EngineError, OllamaEngine
 from .store import Store
 from .tasks import TaskError, TaskStore, start_reminders
 from .when import now_sg
@@ -18,6 +19,7 @@ FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
     "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
+    "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
@@ -25,31 +27,47 @@ FILES = {
 TASK_TALK = re.compile(r"\btasks?\b|\breminders?\b|to-?do|任务|待办|提醒事项|设.{0,4}提醒", re.I)
 
 
-def build_prompt(history, user_text):
-    """System prompt, then as much recent history as fits, then the new message."""
-    kept, used = [], len(user_text)
+def estimate_tokens(text):
+    """Deliberately generous: about 1 token per Chinese character, 1 per 3.5 others."""
+    wide = sum(1 for c in text if ord(c) > 0x2E7F)
+    return wide + int((len(text) - wide) / 3.5) + 4
+
+
+def history_budget():
+    return config.CONTEXT_TOKENS - config.MAX_REPLY_TOKENS - config.RESERVED_TOKENS
+
+
+def build_prompt(history, user_text, memories=()):
+    """System prompt, relevant memories, as much recent history as fits, then the message.
+
+    Returns (messages, number of older messages left out).
+    """
+    kept, used = [], estimate_tokens(user_text)
     # History is stored in user/assistant pairs; keep or drop a whole pair.
     for index in range(len(history) - 2, -1, -2):
         pair = history[index:index + 2]
-        used += sum(len(m["content"]) for m in pair)
-        if used > config.MAX_HISTORY_CHARS:
+        used += sum(estimate_tokens(m["content"]) for m in pair)
+        if used > history_budget():
             break
         kept[:0] = [{"role": m["role"], "content": m["content"]} for m in pair]
     system = config.SYSTEM_PROMPT + (config.HISTORY_NOTE if kept else "")
     if TASK_TALK.search(user_text):
         system += config.TASK_NOTE
-    return ([{"role": "system", "content": system}] + kept
-            + [{"role": "user", "content": user_text}])
+    system += context_block(list(memories))
+    messages = ([{"role": "system", "content": system}] + kept
+                + [{"role": "user", "content": user_text}])
+    return messages, len(history) - len(kept)
 
 
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store, tasks=None):
+    def __init__(self, address, engine, store, tasks=None, memory=None):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
         self.tasks = tasks or TaskStore(store.directory / "tasks")
+        self.memory = memory or MemoryStore(store.directory / "memory")
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -126,6 +144,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(err.code, {"error": str(err), "existing": err.existing})
         self._json(code, payload)
 
+    def _memory(self, action):
+        try:
+            code, payload = action()
+        except MemoryError_ as err:
+            return self._json(err.code, {"error": str(err), "conflicts": err.conflicts})
+        self._json(code, payload)
+
+    def _memory_command(self, body):
+        text = body.get("text")
+        if not isinstance(text, str) or len(text) > config.MAX_MESSAGE_CHARS:
+            return self._error(400, "Message is missing or too long.")
+        self._memory(lambda: (200, handle_command(self.server.memory, text.strip())))
+
+    def _add_memory(self, body):
+        def action():
+            source = "suggested, you approved" if body.get("suggested") else "you added"
+            replace_id = body.get("replace_id")
+            item, created = self.server.memory.add(
+                body.get("text"), source,
+                replace_id if isinstance(replace_id, str) else None,
+                body.get("keep_both") is True)
+            return (201 if created else 200), item
+        self._memory(action)
+
     def _parse_task(self, body):
         text = body.get("text")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 500:
@@ -157,6 +199,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.engine.status())
         if self.path == "/api/conversations":
             return self._json(200, self.server.store.list())
+        if self.path == "/api/memory":
+            return self._memory(lambda: (200, self.server.memory.all()))
         if self.path == "/api/tasks":
             return self._tasks(lambda: (200, {
                 "tasks": self.server.tasks.list(),
@@ -177,6 +221,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(201, self.server.store.create())
         if self.path == "/api/chat":
             return self._chat(body)
+        if self.path == "/api/memory/command":
+            return self._memory_command(body)
+        if self.path == "/api/memory":
+            return self._add_memory(body)
         if self.path == "/api/tasks/parse":
             return self._parse_task(body)
         if self.path == "/api/tasks":
@@ -192,6 +240,14 @@ class Handler(BaseHTTPRequestHandler):
         task_id = self._item_id("tasks")
         if task_id:
             return self._tasks(lambda: (200, self.server.tasks.update(task_id, body)))
+        memory_id = self._item_id("memory")
+        if memory_id:
+            return self._memory(lambda: (200, self.server.memory.update(memory_id, body)))
+        if self.path == "/api/memory-settings":
+            if not isinstance(body.get("enabled"), bool):
+                return self._error(400, "enabled must be true or false.")
+            return self._memory(
+                lambda: (self.server.memory.set_enabled(body["enabled"]), (200, {"ok": True}))[1])
         title = body.get("title")
         if not isinstance(title, str) or not title.strip():
             return self._error(400, "Title is required.")
@@ -206,6 +262,10 @@ class Handler(BaseHTTPRequestHandler):
         task_id = self._item_id("tasks")
         if task_id:
             return self._tasks(lambda: (self.server.tasks.delete(task_id), (200, {"ok": True}))[1])
+        memory_id = self._item_id("memory")
+        if memory_id:
+            return self._memory(
+                lambda: (self.server.memory.delete(memory_id), (200, {"ok": True}))[1])
         cid = self._conversation_id()
         if cid and self.server.store.delete(cid):
             return self._json(200, {"ok": True})
@@ -221,18 +281,26 @@ class Handler(BaseHTTPRequestHandler):
         conversation = self.server.store.get(cid) if isinstance(cid, str) else None
         if conversation is None:
             return self._error(404, "Conversation not found.")
+        text = text.strip()
+        if estimate_tokens(text) > history_budget():
+            return self._error(400, "That message is too long for the model to read in full. "
+                                    "Split it into smaller parts.")
         if not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            self._stream_reply(cid, build_prompt(conversation["messages"], text.strip()),
-                               text.strip())
+            try:
+                memories = self.server.memory.relevant(text)
+            except MemoryError_:
+                memories = []  # a damaged memory file must not stop chat
+            prompt, dropped = build_prompt(conversation["messages"], text, memories)
+            self._stream_reply(cid, prompt, text, dropped, len(memories))
         finally:
             self.server.generating.release()
 
-    def _stream_reply(self, cid, prompt, text):
-        """Send newline-delimited JSON events: delta*, then done or error."""
+    def _stream_reply(self, cid, prompt, text, dropped=0, memories=0):
+        """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
-        reply, complete = [], False
+        reply, complete, truncated = [], False, False
         chunks = self.server.engine.stream_chat(prompt)
 
         def emit(event):
@@ -241,7 +309,12 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             try:
+                if dropped or memories:
+                    emit({"type": "info", "dropped": dropped, "memories": memories})
                 for chunk in chunks:
+                    if chunk is TRUNCATED:
+                        truncated = True
+                        continue
                     reply.append(chunk)
                     emit({"type": "delta", "text": chunk})
                 complete = True
@@ -251,12 +324,13 @@ class Handler(BaseHTTPRequestHandler):
                 chunks.close()  # stops the model if the browser went away
                 if reply:
                     # Saved before "done" so the browser's refresh sees it.
-                    self.server.store.add_exchange(cid, text, "".join(reply), complete)
+                    self.server.store.add_exchange(
+                        cid, text, "".join(reply), complete, truncated)
             if complete:
                 if not reply:
                     emit({"type": "error", "message": "The model returned an empty reply."})
                 else:
-                    emit({"type": "done"})
+                    emit({"type": "done", "truncated": truncated})
         except (BrokenPipeError, ConnectionResetError):
             pass  # user pressed Stop or closed the tab
 

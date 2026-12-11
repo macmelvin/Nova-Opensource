@@ -14,7 +14,11 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from nova.server import build_prompt  # noqa: E402  same prompt the app sends
+from nova.server import build_prompt as app_prompt  # noqa: E402  same prompt the app sends
+
+
+def build_prompt(history, text):
+    return app_prompt(history, text)[0]
 
 URL = "http://127.0.0.1:11434"
 OPTIONS = {"num_ctx": 8192, "num_predict": 600, "temperature": 1, "top_k": 20,

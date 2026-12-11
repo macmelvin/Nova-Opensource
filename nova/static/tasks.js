@@ -163,13 +163,13 @@ $("quick-form").onsubmit = async (event) => {
 };
 
 function showView(name) {
-  const isTasks = name === "tasks";
-  $("tasks-view").hidden = !isTasks;
-  $("chat-view").hidden = isTasks;
-  $("tab-tasks").setAttribute("aria-current", String(isTasks));
-  $("tab-chat").setAttribute("aria-current", String(!isTasks));
+  for (const view of ["chat", "tasks", "memory"]) {
+    $(`${view}-view`).hidden = view !== name;
+    $(`tab-${view}`).setAttribute("aria-current", String(view === name));
+  }
   showError("");
-  if (isTasks) loadTasks().catch((err) => showError(err.message));
+  if (name === "tasks") loadTasks().catch((err) => showError(err.message));
+  if (name === "memory") loadMemory().catch((err) => showError(err.message));
 }
 $("tab-chat").onclick = () => showView("chat");
 $("tab-tasks").onclick = () => showView("tasks");

@@ -9,6 +9,10 @@ class EngineError(Exception):
     """A failure with a message that is safe and useful to show the user."""
 
 
+# Yielded last when a reply was cut off by the length limit.
+TRUNCATED = object()
+
+
 class Engine:
     model = "none"
 
@@ -99,6 +103,8 @@ class OllamaEngine(Engine):
                     if text:
                         yield text
                     if event.get("done"):
+                        if event.get("done_reason") == "length":
+                            yield TRUNCATED
                         return
             except (OSError, ValueError):
                 raise EngineError("The connection to the model was interrupted.")

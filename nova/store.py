@@ -54,7 +54,7 @@ class Store:
         items = sorted((c for c in items if c), key=lambda c: c["updated"], reverse=True)
         return [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in items]
 
-    def add_exchange(self, cid, user_text, reply, complete):
+    def add_exchange(self, cid, user_text, reply, complete, truncated=False):
         """Save one question and answer. Does nothing if the chat was deleted."""
         path = self._path(cid)
         with self._lock:
@@ -65,8 +65,10 @@ class Store:
                 title = " ".join(user_text.split())
                 conversation["title"] = title[:48] + ("…" if len(title) > 48 else "")
             conversation["messages"].append({"role": "user", "content": user_text})
-            conversation["messages"].append(
-                {"role": "assistant", "content": reply, "complete": complete})
+            answer = {"role": "assistant", "content": reply, "complete": complete}
+            if truncated:
+                answer["truncated"] = True
+            conversation["messages"].append(answer)
             conversation["updated"] = time.time()
             self._write(conversation)
 

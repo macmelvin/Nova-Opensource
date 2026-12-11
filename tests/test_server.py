@@ -8,7 +8,7 @@ from pathlib import Path
 
 from nova import config
 from nova.engine import Engine, EngineError, OllamaEngine
-from nova.server import NovaServer, build_prompt
+from nova.server import NovaServer, build_prompt, history_budget
 from nova.store import Store
 
 
@@ -138,10 +138,11 @@ class ServerTest(unittest.TestCase):
 
 class UnitTest(unittest.TestCase):
     def test_old_history_is_dropped_in_pairs(self):
-        big = "x" * (config.MAX_HISTORY_CHARS // 3)
+        big = "x" * int(history_budget() * 3.5 / 3)
         history = [{"role": r, "content": big} for r in ("user", "assistant")] * 3
-        prompt = build_prompt(history, "now")
+        prompt, dropped = build_prompt(history, "now")
         self.assertEqual([m["role"] for m in prompt], ["system", "user", "assistant", "user"])
+        self.assertEqual(dropped, 4)
 
     def test_engine_refuses_remote_server(self):
         with self.assertRaises(ValueError):

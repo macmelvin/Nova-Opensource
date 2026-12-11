@@ -12,6 +12,7 @@
     <nav>
       <button id="tab-chat" type="button" aria-current="true">Chat</button>
       <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
+      <button id="tab-memory" type="button" aria-current="false">Memory</button>
     </nav>
     <button id="new" type="button">+ New chat</button>
     <ul id="list"></ul>
@@ -40,6 +41,15 @@
     </form>
     <section id="task-list"></section>
   </main>
+  <main id="memory-view" hidden>
+    <header><span class="heading">Memory</span><label class="inline note"><input id="memory-enabled" type="checkbox"> Use memory</label></header>
+    <form id="memory-form">
+      <input id="memory-input" maxlength="300" placeholder="Add something NOVA should remember" aria-label="Add a memory">
+      <button type="submit">Add</button>
+    </form>
+    <p class="hint">Stored only on this computer, unencrypted. Passwords, ID and card numbers are refused. “Always use” includes a memory in every chat; others are used when relevant.</p>
+    <section id="memory-list"></section>
+  </main>
   <p id="error" role="alert" hidden></p>
   <dialog id="task-dialog">
     <form id="task-form">
@@ -60,5 +70,6 @@
   <script src="/markdown.js"></script>
   <script src="/app.js"></script>
   <script src="/tasks.js"></script>
+  <script src="/memory.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # NOVA
 
-A local-first AI assistant powered by Qwen. Chat with formatted, streamed replies, and Smart Tasks with reminders (English and Chinese).
+A local-first AI assistant powered by Qwen. Chat with formatted, streamed replies, Smart Tasks with reminders, and personal memory you control (English and Chinese).
 Inference runs on your own computer through [Ollama](https://ollama.com): no API key, no
 per-token charges.
 
@@ -36,12 +36,17 @@ model loads.
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.
 Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
 
+## Memory
+
+Say `Remember that I prefer short answers` or `记住我住在淡滨尼`, or open the Memory tab.
+Details: [Memory](docs/MEMORY.md).
+
 ## Privacy
 
 - NOVA listens on `127.0.0.1` only and refuses a model server on any other host.
 - `run.sh` starts Ollama with cloud features disabled (`OLLAMA_NO_CLOUD=1`). If Ollama is
   already running, `run.sh` uses it with whatever settings it has.
-- Conversations are stored unencrypted in `data/`, which Git ignores.
+- Conversations, tasks and memories are stored unencrypted in `data/`, which Git ignores.
 
 ## Layout
 
@@ -51,6 +56,7 @@ Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TAS
 | `nova/server.py` | Web server, API, streaming |
 | `nova/store.py` | Conversation files |
 | `nova/tasks.py`, `when.py`, `extract.py` | Tasks, date rules, reading a task from a sentence |
+| `nova/memory.py` | Personal memory |
 | `nova/static/` | Interface |
 | `docs/EVALUATION.md` | Measured performance, test evidence, known limitations |
 
@@ -61,6 +67,7 @@ python3 -m unittest discover -s tests -t .   # no model needed
 node tests/markdown_test.js                  # Markdown formatting and safety
 python3 tools/e2e.py                         # live chat; stop Ollama first
 python3 tools/e2e_tasks.py                   # live tasks; stop Ollama first
+python3 tools/e2e_memory.py                  # live memory; stop Ollama first
 python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 
