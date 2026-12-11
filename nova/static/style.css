@@ -455,3 +455,8 @@ body:has(.msg.waiting) .hero-orb::after { animation-duration:2s; }
 .dash-dot.ok { color: #3ecf8e; } .dash-dot.warn { color: #e5b142; } .dash-dot.bad { color: #ef6b6b; } .dash-dot.off { color: #98a2b3; }
 .dash-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dash-quick button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Every menu item stays reachable: the sidebar itself scrolls instead of hiding items inside the menu. */
+#side { overflow-y: auto; scrollbar-width: thin; }
+nav { flex: none; overflow: visible; }
+#list { flex: 1 0 70px; }
