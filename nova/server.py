@@ -30,6 +30,19 @@ FILES = {
 
 
 TASK_TALK = re.compile(r"\btasks?\b|\breminders?\b|to-?do|任务|待办|提醒事项|设.{0,4}提醒", re.I)
+# The model has no clock. It is told the time only when the message is about time.
+TIME_TALK = re.compile(
+    r"\b(?:time|date|day|today|tonight|tomorrow|yesterday|week(?:end)?|month|year|o'clock)\b"
+    r"|几点|時間|时间|日期|今天|明天|昨天|星期|礼拜|几号|几月|今年|现在", re.I)
+
+
+def clock_note(now):
+    english = now.strftime("%I:%M %p on %A, %d %B %Y").lstrip("0")
+    chinese = "%d年%d月%d日 星期%s %02d:%02d" % (
+        now.year, now.month, now.day, "一二三四五六日"[now.weekday()], now.hour, now.minute)
+    return ("\n\nThe computer's clock reads %s, Singapore time (%s). You do know the time "
+            "and date, even if an earlier reply said otherwise. Answer in one short sentence."
+            % (english, chinese))
 
 
 def estimate_tokens(text):
@@ -58,6 +71,8 @@ def build_prompt(history, user_text, memories=()):
     system = config.SYSTEM_PROMPT + (config.HISTORY_NOTE if kept else "")
     if TASK_TALK.search(user_text):
         system += config.TASK_NOTE
+    if TIME_TALK.search(user_text):
+        system += clock_note(now_sg())
     system += context_block(list(memories))
     messages = ([{"role": "system", "content": system}] + kept
                 + [{"role": "user", "content": user_text}])

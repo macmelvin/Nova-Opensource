@@ -150,6 +150,12 @@ class StoreTest(unittest.TestCase):
 
 
 class ContextTest(unittest.TestCase):
+    def test_clock_is_given_only_when_asked_about_time(self):
+        for text in ("What time is it now, Nova?", "What's today's date?", "现在几点？"):
+            self.assertIn("Singapore time", build_prompt([], text)[0][0]["content"])
+        self.assertNotIn("Singapore time",
+                         build_prompt([], "Explain how engines work")[0][0]["content"])
+
     def test_every_kind_of_message_builds_a_prompt(self):
         for text in ("Delete all my tasks now", "set a reminder", "我的任务", "hello"):
             for history in ([], [{"role": "user", "content": "a"},
