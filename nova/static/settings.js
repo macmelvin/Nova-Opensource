@@ -54,9 +54,16 @@ async function loadSettings() {
       s.search ? "ok" : "off"),
     settingRow("Voice", s.voice ? "Hold the microphone button to talk." : "Speech input needs setting up.",
       s.voice ? "" : "Run: tools/setup_voice.sh", s.voice ? "ok" : "off"),
+    settingRow("Calendar", s.calendar.demo ? "Made-up events. Your real calendar is not connected."
+        : `Apple Calendar · ${s.calendar.can_change ? "changes ask you first" : "read-only"}`,
+      s.calendar.demo ? "To connect, in a terminal in the NOVA folder: python3 -m nova.connect" : "",
+      s.calendar.demo ? "demo" : "ok"),
+    settingRow("Email", s.email.demo ? "Made-up email. No real account is connected."
+        : `${s.email.accounts} account(s) · ${s.email.can_send ? "sending asks you first" : "read-only"}`,
+      s.email.demo ? "To connect, in a terminal in the NOVA folder: python3 -m nova.connect" : "",
+      s.email.demo ? "demo" : "ok"),
     settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
     group("Not available yet"),
-    settingRow("Calendar and email", "Planned next.", "", "none"),
     settingRow("Smart Inbox", "Planned.", "", "none"),
     settingRow("System Health", "Planned.", "", "none"),
     settingRow("Live WhatsApp", "On hold until there is a suitable connector and you approve it.", "", "none"),

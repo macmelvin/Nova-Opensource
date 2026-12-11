@@ -201,7 +201,7 @@ def summarise(engine, system, request, messages):
     return text
 
 
-def write_reply(engine, request, messages, wish):
+def write_reply(engine, request, messages, wish, prompt=DRAFT_PROMPT):
     """A draft that claims nothing the owner didn't say. Returns (text, note)."""
     if wish:
         ask = ("\n\nI am Me. Turn this into my message, adding nothing and keeping who does "
@@ -212,7 +212,7 @@ def write_reply(engine, request, messages, wish):
                "or ask a question.")
     extra = ""
     for _ in range(2):
-        text = ask_model(engine, DRAFT_PROMPT, request + ask + extra).strip().strip('"“”')[:MAX_TEXT]
+        text = ask_model(engine, prompt, request + ask + extra).strip().strip('"“”')[:MAX_TEXT]
         if not text:
             raise WhatsAppError("Qwen returned nothing. Try again.", 502)
         problems = checks.unsupported(text, messages, wish)

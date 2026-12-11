@@ -33,7 +33,7 @@ model loads.
 
 ## Interface
 
-NOVA follows the V2.0 design: a sidebar for Today, Chat, Tasks, Memory, AI Brain, WhatsApp (demo)
+NOVA follows the V2.0 design: a sidebar for Today, Chat, Calendar, Email, Tasks, Memory, AI Brain, WhatsApp (demo)
 and Settings. Choose Match Mac, Light or Dark under Settings. Details: [docs/UI-V2.md](docs/UI-V2.md).
 Roadmap: [docs/PARITY.md](docs/PARITY.md).
 
@@ -62,6 +62,11 @@ messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.
 
 The **Settings** tab shows the model, passcode, FileVault, search and voice state.
 [What works and what's missing](docs/PARITY.md) · [Protecting your data](docs/DATA-PROTECTION.md)
+
+## Calendar and email
+
+Both start with made-up demo data and need a passcode. To connect real accounts (read-only at
+first): `python3 -m nova.connect`. Details: [Calendar and email](docs/CALENDAR-EMAIL.md).
 
 ## Web search
 

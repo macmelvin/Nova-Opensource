@@ -23,7 +23,47 @@ function briefItem(item) {
   return row;
 }
 
+// Appointments and email next to the tasks. Counts and times come from code, not Qwen.
+async function loadAgenda() {
+  const cards = [];
+  try {
+    const cal = await calCall("agenda");
+    calCanChange = false;
+    calClashes = new Set(cal.conflicts.flatMap((c) => c.ids));
+    const demo = cal.synthetic ? " · demo" : "";
+    const todays = eventCard(`Appointments today (${cal.today.length})${demo}`, cal.today,
+      "No appointments today.", { actions: false });
+    const clashes = cal.conflicts.filter((c) => c.when.startsWith(cal.today_date));
+    for (const c of clashes) todays.append(node("p", "warn", `“${c.a}” and “${c.b}” overlap at ${c.when.slice(11)}.`));
+    cards.push(todays, eventCard(`Coming up${demo}`, cal.upcoming.slice(0, 4), "No upcoming meetings.",
+      { actions: false, withDate: true }));
+  } catch (err) {
+    cards.push(node("p", "task-meta", err.message));
+    $("today-agenda").replaceChildren(...cards);
+    return; // email needs the same unlock
+  }
+  try {
+    const mail = await mailCall("overview");
+    mailAccounts = mail.accounts;
+    const important = mail.accounts.flatMap((a) => a.messages.filter((m) => m.important && m.unread)
+      .map((m) => ({ ...m, account: a.id, label: a.label })));
+    const unread = mail.accounts.reduce((sum, a) => sum + a.unread, 0);
+    const card = node("section", "brief-card");
+    card.append(node("h2", "", `Important unread email (${important.length})${mail.synthetic ? " · demo" : ""}`),
+      node("p", "task-meta", `${unread} unread in total`));
+    for (const m of important.slice(0, 4)) {
+      const row = mailRow(m, m.account, m.label);
+      row.onclick = () => { showView("email"); openMail(m.account, m.id).catch((err) => showError(err.message)); };
+      card.append(row);
+    }
+    for (const a of mail.accounts.filter((x) => x.error)) card.append(node("p", "warn", `${a.label}: ${a.error}`));
+    cards.push(card);
+  } catch (err) { cards.push(node("p", "task-meta", err.message)); }
+  $("today-agenda").replaceChildren(...cards);
+}
+
 async function loadToday() {
+  loadAgenda(); // not awaited: a slow mail server must not delay the tasks
   const data = await (await api("/api/briefing")).json();
   $("today-date").textContent = `${data.date_text} · ${data.time} Singapore time`;
   const s = data.sections;

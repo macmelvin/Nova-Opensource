@@ -18,6 +18,8 @@
     <nav aria-label="Sections">
       <button id="tab-today" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg><span>Today</span></button>
       <button id="tab-chat" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Chat</span></button>
+      <button id="tab-calendar" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Calendar</span></button>
+      <button id="tab-email" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg><span>Email</span></button>
       <button id="tab-tasks" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Tasks</span><b id="tasks-badge" class="badge" hidden></b></button>
       <button id="tab-memory" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Memory</span></button>
       <button id="tab-brain" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg><span>AI Brain</span></button>
@@ -68,6 +70,7 @@
         <select id="today-language" aria-label="Summary language"><option value="en">English</option><option value="zh">中文</option></select>
       </div>
       <p id="today-summary" aria-live="polite"></p>
+      <div id="today-agenda"></div>
       <div id="today-cards"><p class="empty">Loading…</p></div>
       <form id="brief-form" class="brain-row">
         <label class="inline"><input id="brief-on" type="checkbox"> Daily briefing notification at</label>
@@ -120,6 +123,34 @@
       <div id="brain-results"></div>
     </div>
   </main>
+  <main id="calendar-view" hidden>
+    <header><h1 class="heading">Calendar</h1><span id="cal-source" class="demo-badge">DEMO ONLY</span><span id="cal-note" class="note"></span></header>
+    <div class="brain-body">
+      <div id="cal-ready">
+        <form id="cal-search-form" class="brain-row">
+          <input id="cal-query" maxlength="100" placeholder="Search events · 搜索日程" aria-label="Search events">
+          <button id="cal-search" type="submit">Search</button>
+          <button id="cal-new" type="button" hidden>New event</button>
+        </form>
+        <div id="cal-results"></div>
+      </div>
+      <div id="cal-list"><p class="empty">Loading…</p></div>
+    </div>
+  </main>
+  <main id="email-view" hidden>
+    <header><h1 class="heading">Email</h1><span id="mail-source" class="demo-badge">DEMO ONLY</span><span id="mail-note" class="note"></span></header>
+    <div class="brain-body">
+      <div id="mail-ready">
+        <form id="mail-search-form" class="brain-row">
+          <input id="mail-query" maxlength="100" placeholder="Search email · 搜索邮件" aria-label="Search email">
+          <button id="mail-search" type="submit">Search</button>
+        </form>
+        <div id="mail-results"></div>
+      </div>
+      <div id="mail-open"></div>
+      <div id="mail-accounts"><p class="empty">Loading…</p></div>
+    </div>
+  </main>
   <main id="whatsapp-view" hidden>
     <header><h1 class="heading">WhatsApp</h1><span class="demo-badge">DEMO ONLY</span><span class="note">Made-up messages. No real number is connected and nothing is sent.</span></header>
     <div class="brain-body">
@@ -147,6 +178,37 @@
     <p id="wa-warnings" class="warn"></p>
     <p id="wa-demo" class="note"></p>
     <div class="row end"><button id="wa-cancel" type="button" autofocus>Cancel</button><button id="wa-send" type="button">Send</button></div>
+  </dialog>
+  <dialog id="cal-dialog">
+    <form id="ev-form">
+      <h2 id="ev-heading">New event</h2>
+      <label>Title<input id="ev-title" required maxlength="200"></label>
+      <div class="row">
+        <label>Starts<input id="ev-start" type="datetime-local" required></label>
+        <label>Ends<input id="ev-end" type="datetime-local" required></label>
+      </div>
+      <label>Location<input id="ev-location" maxlength="200"></label>
+      <label>Notes<textarea id="ev-notes" rows="2" maxlength="2000"></textarea></label>
+      <p id="ev-error" class="warn" role="alert"></p>
+      <div class="row end"><button id="ev-cancel" type="button">Close</button><button type="submit">Review</button></div>
+    </form>
+  </dialog>
+  <dialog id="cal-confirm" class="confirm">
+    <h2 id="cc-heading"></h2>
+    <pre id="cc-text"></pre>
+    <p id="cc-warnings" class="warn"></p>
+    <p id="cc-demo" class="note"></p>
+    <div class="row end"><button id="cc-back" type="button" autofocus>Go back</button><button id="cc-apply" type="button" class="primary"></button></div>
+  </dialog>
+  <dialog id="mail-confirm" class="confirm">
+    <h2>Send this email?</h2>
+    <p><strong>From:</strong> <span id="mc-from"></span></p>
+    <p><strong>To:</strong> <span id="mc-to"></span></p>
+    <p><strong>Subject:</strong> <span id="mc-subject"></span></p>
+    <pre id="mc-body"></pre>
+    <p id="mc-warnings" class="warn"></p>
+    <p id="mc-demo" class="note"></p>
+    <div class="row end"><button id="mc-cancel" type="button" autofocus>Cancel</button><button id="mc-send" type="button" class="primary">Send</button></div>
   </dialog>
   <div id="lock" hidden>
     <form id="lock-form">
@@ -195,6 +257,8 @@
   <script src="/memory.js"></script>
   <script src="/brain.js"></script>
   <script src="/whatsapp.js"></script>
+  <script src="/calendar.js"></script>
+  <script src="/mail.js"></script>
   <script src="/settings.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>

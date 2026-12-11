@@ -22,9 +22,9 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Voice: hold to talk, spoken replies | Partial | Needs `tools/setup_voice.sh`; no interruption mid-reply, no wake word; Chinese–English mixing not accepted |
 | WhatsApp read, search, summarise, draft, send | Demo | No real number. Sending reaches nothing |
 | Smart Inbox / Outstanding Replies | Missing | Unread summary exists in the demo only |
-| Daily briefing | Partial | Tasks only; no calendar, email or messages. Added in NOVA-011 |
-| Calendar | Missing | |
-| Email | Missing | |
+| Daily briefing | Partial | Tasks, calendar and important email (demo until connected); no messages |
+| Calendar | Partial | Built in NOVA-013; demo data until the owner connects Apple Calendar |
+| Email | Partial | Built in NOVA-013; demo data until the owner connects an account |
 | System Health Dashboard | Missing | Planned as NOVA-016, about NOVA and this computer; no BCOS connection |
 | Settings screen | Working | New. Read-only |
 | Passcode lock | Working | Optional; off until you set one |
@@ -46,7 +46,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | Assignment | Scope |
 |---|---|
 | NOVA-012 | UI V2.0 integration |
-| NOVA-013 | Calendar and email integration |
+| NOVA-013 | Calendar and email integration (built, tested on demo data; no real account connected yet) |
 | NOVA-014 | Smart Inbox |
 | NOVA-015 | AI Brain expansion |
 | NOVA-016 | System Health Dashboard |
