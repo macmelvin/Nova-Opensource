@@ -1,0 +1,38 @@
+PASS  install writes the service file and starts nothing 
+PASS  port taken by another program: NOVA waits and says so 
+PASS  port freed: NOVA starts by itself 
+      started in 15.8 s
+PASS  its own model server is up on a separate port 
+PASS  status command reports healthy 
+PASS  a second service for the same data refuses to run 
+PASS  everything listens on this computer only; remote access is off 
+PASS  set a passcode 
+PASS  the model replies 
+      memory with the model loaded: 0.2 GB (all NOVA processes)
+PASS  a second question while busy is turned away politely 
+PASS  tasks keep working while the model is busy 
+PASS  with another program using the model, NOVA still answers 
+      that reply waited 11 s
+PASS  the model leaves memory when idle 
+      memory once idle: 53 MB
+PASS  a second NOVA on the same data runs nothing on a schedule 
+PASS  killed outright: NOVA is started again 
+PASS  after a restart the old sign-in no longer works 
+PASS  and the passcode is needed again 
+PASS  frozen: NOVA is noticed, replaced and answering 
+PASS  model server killed: it is started again 
+PASS  NOVA stayed up and signed in 
+PASS  stop: everything ends, ports are freed 
+PASS  a job cut off mid-run is marked interrupted, not repeated 
+PASS  encrypted backup made 
+PASS  restore applied after a restart 
+PASS  a signed but broken update installs 
+PASS  the service rolls back to the working version by itself 
+PASS  it explains why, and data is intact 
+PASS  final stop leaves no processes 
+PASS  launchd starts the service 
+PASS  launchd restarts a killed service 
+PASS  stop ends it for good 
+PASS  uninstall removes the service and keeps the data 
+
+32/32 passed

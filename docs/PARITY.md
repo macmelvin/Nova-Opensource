@@ -56,6 +56,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-020 | Encrypted backup and recovery, to a local or OneDrive folder (done; tested with made-up data only, not on Windows) |
 | NOVA-021 | One codebase for macOS and Windows (done on macOS; Windows written but not tested on Windows) |
 | NOVA-022 | Mac app and DMG, setup screen, data copy, signed updates (done; not notarised; Windows installer configuration untested) |
+| NOVA-023 | Mac mini hosting readiness: background service, host check, web-injection fix (simulated only; not verified on a Mac mini) |
 
 Security and release readiness is not yet scheduled.
 

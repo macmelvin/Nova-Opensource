@@ -8,11 +8,13 @@ import subprocess
 import threading
 import time
 import webbrowser
+from urllib.parse import urlparse
 from urllib.request import ProxyHandler, build_opener
 
 from . import config, platforms
 
-OLLAMA = "127.0.0.1:11434"
+# NOVA_OLLAMA_URL can give NOVA its own model server, apart from other programs'.
+OLLAMA = urlparse(config.OLLAMA_URL).netloc or "127.0.0.1:11434"
 # Checks of this computer must never be sent through a system proxy.
 urlopen = build_opener(ProxyHandler({})).open
 

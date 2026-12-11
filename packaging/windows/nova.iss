@@ -6,7 +6,7 @@
 ; The user needs Python 3.9+ and Ollama. Data goes to %LOCALAPPDATA%\NOVA\data, apart from
 ; the program, and uninstalling leaves it there.
 
-#define Version "0.22.0"
+#define Version "0.23.0"
 
 [Setup]
 AppId={{7B1E0C52-4B7E-4F0B-9C0E-6E2B7D0A9A21}

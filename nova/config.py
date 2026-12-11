@@ -27,6 +27,9 @@ def _chosen_model():
 
 MODEL = os.environ.get("NOVA_MODEL") or _chosen_model()
 OLLAMA_URL = os.environ.get("NOVA_OLLAMA_URL", "http://127.0.0.1:11434")
+# How long the model stays in memory after a reply. The background service shortens it so
+# other programs on the same computer get the memory back sooner.
+KEEP_ALIVE = os.environ.get("NOVA_KEEP_ALIVE", "10m")
 CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
 MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))
 DATA_DIR = Path(os.environ.get("NOVA_DATA_DIR", str(HOME / "data")))

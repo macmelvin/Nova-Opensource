@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import briefing, config, platforms
-from . import knowledge, migrate, updates, wizard
+from . import knowledge, migrate, sysmon, updates, wizard
 from . import websearch
 from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
@@ -185,6 +185,7 @@ class NovaServer(ThreadingHTTPServer):
         self.installation = Device(store.directory)
         self.studio.may_run = self.installation.may_schedule
         self.studio.owner_since = self.installation.owner_since
+        self.studio.constrained = lambda: sysmon.current().memory()["pressure"] == "critical"
         self.remote = Remote(store.directory, self.auth, self.installation)
         self.backups = backup.Backups(store.directory, self.auth, self.installation, notify=notify)
         self.health = health.Health(self)
@@ -913,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
         chunks = (c for c in [fixed]) if fixed else self.server.engine.stream_chat(prompt)
+        if origin == "web" and not fixed:
+            chunks = websearch.guard(chunks, text)
 
         def emit(event):
             self.wfile.write((json.dumps(event) + "\n").encode())

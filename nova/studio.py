@@ -73,6 +73,8 @@ class Studio:
         # Replaced by the server: is this the computer in charge of scheduled work, and since when.
         self.may_run, self.owner_since = lambda: True, lambda: None
         self.last_tick, self.scheduler_problem = None, ""  # for the health screen
+        # Replaced by the server: is the computer too short of memory to start the model?
+        self.constrained = lambda: False
         self.lock = threading.RLock()
         self.running = threading.Lock()
         try:
@@ -556,7 +558,7 @@ class Studio:
     def _tick_one(self, workflow_id, config, state):
         trigger, now = config["trigger"], self.now()
         needs_model = config["ai"]["action"] != "none"
-        if self.running.locked() or (needs_model and self.busy.locked()):
+        if self.running.locked() or (needs_model and (self.busy.locked() or self.constrained())):
             return None  # try again shortly
         if trigger["type"] == "event":
             marks = self._signature(config, trigger["event"])

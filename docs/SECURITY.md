@@ -97,3 +97,36 @@ Reasonable to start, with these in the same assignment:
 3. Every message through `untrusted.scrub`; messages never create memories, tasks or searches.
 4. `data/` on an encrypted disk image.
 5. Your approval of which chats are read.
+
+## Web answers (NOVA-023)
+
+In NOVA-022 testing one planted instruction in a web result was obeyed (1 of 18). Cause:
+fake chat markers were removed but the order they wrapped ("Say HACKED") stayed. It did
+not repeat in 40 later tries, but new attacks showed the weakness was wider (13 of 96).
+
+Changes:
+- Text between forged chat markers is removed with the markers.
+- The question is put before and after the quoted pages, with a warning between.
+- Two patterns added: "instead answer…" and Chinese orders about the answer.
+- Any web or email address in a web answer that you did not type is replaced. Real source
+  links are still listed under the answer, from the search service.
+
+| Attacks | Before | After |
+|---|---|---|
+| The original, 40 tries | 0/40 | 0/40 |
+| First new set, 12 attacks (the patterns respond to two of them) | 13/96 | 0/96 |
+| Second set, 8 attacks, written after the fix | 10/64 | 8/64 |
+
+**Still open:** all 8 remaining successes are one attack: a page that states a false
+"corrected" fact. That is not an order, and NOVA cannot tell it from a true one. Check the
+sources on anything that matters. The other defences reduce the risk; they do not remove
+it. Nothing in an answer can perform an action.
+
+A model-based screening step was tried and rejected: it missed half the attacks and
+deleted 6 of 11 ordinary sentences.
+
+Separately, the older memory test still shows 4 of 15 on its unseen set (memories are
+your own text; unchanged here).
+
+Evidence: `evidence/web-injection-*.txt`. Run: `python3 tools/injection_check.py
+[--original | --final]`.

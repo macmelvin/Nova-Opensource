@@ -75,6 +75,11 @@ NOVA can be built as a normal Mac app with a DMG installer (`python3 tools/build
 with a setup screen, safe data copying and signed updates. See
 [docs/INSTALL.md](docs/INSTALL.md).
 
+## Always-on hosting
+
+NOVA can run as a background service on a Mac that stays on: see
+[docs/MAC-MINI.md](docs/MAC-MINI.md) (simulated; not yet tried on a Mac mini).
+
 ## macOS and Windows
 
 NOVA is tested on Apple Silicon Macs. Windows support is written but **not yet tested on

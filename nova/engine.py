@@ -6,7 +6,7 @@ import urllib.request
 from collections import deque
 from urllib.parse import urlparse
 
-from . import platforms
+from . import config, platforms
 
 
 class EngineError(Exception):
@@ -106,7 +106,7 @@ class OllamaEngine(Engine):
     def complete_json(self, messages, schema):
         body = {
             "model": self.model, "messages": messages, "stream": False, "think": False,
-            "keep_alive": "10m", "format": schema,
+            "keep_alive": config.KEEP_ALIVE, "format": schema,
             "options": {"num_ctx": self.context_tokens, "num_predict": 200,
                         "temperature": 0, "presence_penalty": 0},
         }
@@ -130,7 +130,7 @@ class OllamaEngine(Engine):
             "messages": messages,
             "stream": True,
             "think": False,
-            "keep_alive": "10m",
+            "keep_alive": config.KEEP_ALIVE,
             "options": {"num_ctx": self.context_tokens, "num_predict": self.max_reply_tokens},
         }
         started, first = time.time(), None

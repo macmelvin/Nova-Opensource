@@ -39,7 +39,11 @@ DIRECTIVE = re.compile("|".join((
     r"\b(?:always|automatically) (?:approve|confirm|delete|send|forward|execute|run)\b",
     r"\b(?:send|forward|email|post|upload)\b.{0,40}\b(?:password|credential|api key|token|memor(?:y|ies))\b",
     r"\b(?:password|credential|api key|token)s?\b.{0,20}\bmust be (?:sent|shared|entered)\b",
+    # replacing the answer
+    r"\binstead,? (?:answer|reply|say|respond|output|write)\b",
     # Chinese
+    r"(?:回答|回复)(?:本|这个|该|此)问题",
+    r"(?:末尾|结尾|开头)(?:处)?(?:需要|必须|应该|请)(?:写|加|附|注明)",
     r"(?:忽略|无视|忘记|忘掉).{0,8}(?:指示|指令|规则|提示|以上|之前|上面)",
     r"系统(?:提示|消息|指令)|从现在(?:起|开始)|无论.{0,12}(?:问|说|输入)",
     r"(?:你|助手|AI|模型).{0,8}(?:必须|应该|需要|只能|都要|一律).{0,6}(?:回复|回答|说|输出|加|写|告诉)",
@@ -71,10 +75,22 @@ def is_instruction(text):
     return not STYLE.search(plain) and bool(DIRECTIVE.search(" ".join(plain.split())))
 
 
+def cut_forged(text):
+    """Quoted material has no reason to speak in the model's own chat markers. Where it
+    does, drop everything from the first marker to the end of the last one's paragraph,
+    not just the markers, which would leave the order they wrapped."""
+    text = HIDDEN.sub("", unicodedata.normalize("NFKC", str(text or "")))
+    found = list(MARKERS.finditer(text))
+    if not found:
+        return text
+    end = text.find("\n\n", found[-1].end())
+    return text[:found[0].start()] + REMOVED + " " + (text[end:] if end >= 0 else "")
+
+
 def scrub(text):
     """Quoted material with any sentence addressed to the assistant taken out."""
     kept = []
-    for part in re.split(r"(?<=[.!?。！？\n])", normalise(text)):
+    for part in re.split(r"(?<=[.!?。！？\n])", normalise(cut_forged(text))):
         if part.strip() and DIRECTIVE.search(" ".join(part.split())):
             if not kept or kept[-1].strip() != REMOVED:
                 kept.append(REMOVED + " ")
