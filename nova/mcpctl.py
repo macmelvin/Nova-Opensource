@@ -3,7 +3,8 @@
   list                        servers NOVA knows about
   add NAME -- COMMAND ARGS    add a local server (not approved yet)
   import [FILE]               add servers from a Claude config file (never copies keys)
-  approve NAME                allow NOVA to run that exact command (add --network if it needs it)
+  approve NAME                allow NOVA to run that exact command
+                              (--network if it needs it; --read FOLDER for files it must read)
   secret NAME VARIABLE        save a key for a server in the macOS Keychain
   remove NAME                 forget a server and its keys
 
@@ -31,7 +32,7 @@ def identifier(name):
 
 def entry(name, command, args, cwd=""):
     return {"name": name, "command": shutil.which(command) or command, "args": list(args), "cwd": cwd,
-            "secrets": [], "network": False, "write_dirs": [], "enabled": False, "tools": {},
+            "secrets": [], "network": False, "write_dirs": [], "read_dirs": [], "enabled": False, "tools": {},
             "approved": ""}
 
 
@@ -58,6 +59,15 @@ def import_config(servers, path):
                 note += "; blocked: live WhatsApp is on hold"
             report.append("%s: %s" % (name, note))
     return report
+
+
+def read_folder(text):
+    """A folder a server may read. Never your whole home folder or anything above it."""
+    folder = os.path.realpath(os.path.expanduser(text))
+    home = os.path.realpath(str(Path.home()))
+    if not os.path.isdir(folder) or home == folder or home.startswith(folder.rstrip("/") + "/"):
+        raise SystemExit("Choose one specific folder, not %s." % text)
+    return folder
 
 
 def confirm(question):
@@ -95,9 +105,11 @@ def main(argv):
         if hub.blocked(s):
             raise SystemExit(mcphub.BLOCKED_REASON)
         s["network"] = "--network" in rest
+        s["read_dirs"] = [read_folder(rest[i + 1]) for i, a in enumerate(rest[:-1]) if a == "--read"]
         print("\nThis program will run on your Mac:\n  %s" % " ".join([s["command"]] + s["args"]))
-        print("Network: %s. It can read most of your files, but only write to a temporary folder."
-              % ("allowed" if s["network"] else "blocked"))
+        print("Network: %s. It writes only to a temporary folder." % ("allowed" if s["network"] else "blocked"))
+        print("Of your files it can read only its own program%s."
+              % (" and: " + ", ".join(s["read_dirs"]) if s["read_dirs"] else ""))
         confirm("Only approve software you trust.")
         s["approved"] = mcphub.command_print(s)
     elif command == "secret" and len(rest) == 2 and re.fullmatch(r"[A-Z_][A-Z0-9_]*", rest[1]):

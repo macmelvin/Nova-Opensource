@@ -30,7 +30,7 @@ NOVA does not download or install servers.
 
 - Nothing runs by default. Adding and approving a server happens only in a terminal, never from the web page. The built-in demo server is pre-approved but starts switched off.
 - Approval covers the exact command. A tool permission covers the exact tool description. A change switches it off.
-- Every run, including read-only ones, needs a one-time approval of that tool with exactly those arguments. A failed or timed-out run is never retried.
+- Every run from the MCP screen, including read-only ones, needs a one-time approval of that tool with exactly those arguments. An automation you turn on may repeat its read-only tools. A failed or timed-out run is never retried.
 - A tool whose name suggests a change (send, delete, create and so on) cannot be marked read-only, whatever the server claims.
 - Arguments are checked against the tool's schema before approval; results against its output schema when it has one. Schema rules NOVA can't check mean the tool can't run. `pattern` and `format` are not checked.
 - Tool output is displayed only. It is never given to Qwen, so text inside it cannot choose or start anything.
@@ -40,15 +40,17 @@ NOVA does not download or install servers.
 
 ## Sandbox
 
-Servers run under macOS `sandbox-exec`: no network unless approved with `--network`, writing only to a temporary folder, and no reading of NOVA's data, `~/.ssh`, `~/.aws`, `~/.gnupg`, Keychains, Mail or Messages.
+Servers run under macOS `sandbox-exec`:
 
-**It can still read your other files.** With `--network` it could also send them somewhere. Approve only software you trust. `sandbox-exec` is deprecated by Apple, though still present.
+- Of your files, a server can read only its own program and folders you grant: `python3 -m nova.mcpctl approve NAME --read /path/to/folder`. Other files in your home folder, temporary folders and attached drives are closed.
+- It writes only to a temporary folder. No network unless approved with `--network`.
+- NOVA's data, `~/.ssh`, `~/.aws`, `~/.gnupg`, Keychains, Mail and Messages stay closed even inside a granted folder. It can't run `security`, `osascript`, `open` or `launchctl`.
 
-Servers that start through a launcher such as `uv` or `npx` may fail in the sandbox, because the launcher wants to write to its cache.
+It can still read system files outside your home folder. `sandbox-exec` is deprecated by Apple, though still present. A server that needs libraries installed in your home folder (a virtual environment, `uv`, `npx`) needs those folders granted, and may still fail because the launcher wants to write to its cache.
 
 ## Qwen tool selection
 
-`python3 tools/mcp_bench.py`, qwen3.5:4b, the six demo tools, made-up requests in English and Chinese:
+Measured in NOVA-014 with `python3 tools/mcp_bench.py`, qwen3.5:4b, the six demo tools then present, made-up requests in English and Chinese:
 
 | | Tuning set (20) | Held-out set (10) |
 | --- | --- | --- |
@@ -73,6 +75,6 @@ Assessed from source code and configuration only. It was not run, and no message
 
 **NOVA refuses to run any server whose name or command mentions WhatsApp.** This is a guard against accidents, not a security boundary: a renamed program would not be caught, and still needs your approval. Lifting it is your decision, alongside the open points in [WHATSAPP.md](WHATSAPP.md). The WhatsApp demo is unchanged.
 
-## Business automations and the Mac mini
+## Automations
 
-Not built. Trackers, reports, HR and project workflows would each be an MCP server (or several) added as above. Today every run needs you to click, so nothing runs unattended; scheduled or 24/7 automation needs its own design for standing permissions before any Mac mini deployment.
+[Automation Studio](AUTOMATION.md) can use read-only tools, including unattended ones on servers with no network, writable folders or keys.

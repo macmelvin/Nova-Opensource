@@ -303,3 +303,12 @@ dialog .primary:hover:not(:disabled) { background:var(--solid); }
 .mcp-tool { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); margin-top:6px; }
 .mcp-tool .task-body { flex:1 1 220px; }
 .mono { font-family:ui-monospace, Menlo, monospace; overflow-wrap:anywhere; }
+
+/* Automation Studio */
+#auto-list > section, #auto-result > section, #auto-history > section { margin:12px 0; }
+.row.wrap { flex-wrap:wrap; }
+dialog .field { display:flex; flex-direction:column; gap:4px; margin:10px 0; }
+dialog .field textarea { width:100%; resize:vertical; }
+#ae-days label { display:flex; align-items:center; gap:4px; }
+#auto-editor { width:min(560px, 92vw); max-height:90vh; overflow:auto; }
+#ae-preview:empty { display:none; }

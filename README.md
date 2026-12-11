@@ -68,6 +68,10 @@ The **Settings** tab shows the model, passcode, FileVault, search and voice stat
 Both start with made-up demo data and need a passcode. To connect real accounts (read-only at
 first): `python3 -m nova.connect`. Details: [Calendar and email](docs/CALENDAR-EMAIL.md).
 
+## Automations
+
+Reports and trackers that run on a schedule, on an event or when you ask. They read and report; they never send or delete. See [docs/AUTOMATION.md](docs/AUTOMATION.md).
+
 ## MCP tools
 
 NOVA can use local MCP servers. Everything is off until you approve it, and every run asks first. See [docs/MCP.md](docs/MCP.md).

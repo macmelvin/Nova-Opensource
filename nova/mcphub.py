@@ -51,7 +51,8 @@ def looks_like_write(tool):
 
 
 def command_print(server):
-    return fingerprint([server.get(k) for k in ("command", "args", "cwd", "secrets", "network", "write_dirs")])
+    return fingerprint([server.get(k) for k in
+                        ("command", "args", "cwd", "secrets", "network", "write_dirs", "read_dirs")])
 
 
 def tool_print(tool):
@@ -59,22 +60,52 @@ def tool_print(tool):
                         tool.get("outputSchema"), tool.get("annotations")])
 
 
-def sandbox_profile(server, scratch, private):
-    """macOS limits for a server: no network unless allowed, no writing outside its folders."""
-    def quoted(path):
-        return json.dumps(str(path))
+def readable_paths(server):
+    """What a server may read among your files: its own program, and folders you granted."""
+    files, folders = [], [os.path.realpath(os.path.expanduser(d))
+                          for d in server.get("read_dirs") or []]
+    cwd = server.get("cwd") or ""
+    for part in [server.get("command", "")] + list(server.get("args", [])):
+        full = os.path.join(cwd, part)
+        if part and os.path.isfile(full):
+            real = os.path.realpath(full)
+            files += [real, os.path.abspath(full)]
+    # Listing the folder a program sits in is needed to start it; the other files stay closed.
+    listable = [os.path.dirname(f) for f in files] + ([os.path.realpath(cwd)] if cwd else [])
+    return files + listable, folders
 
-    home = Path.home()
-    secret = [home / ".ssh", home / ".aws", home / ".gnupg", home / "Library/Keychains",
-              home / "Library/Messages", home / "Library/Mail", Path(private)]
+
+def sandbox_profile(server, scratch, private):
+    """macOS limits for a server.
+
+    No reading of your files, other apps' temporary files or attached drives beyond what
+    readable_paths() lists; no writing outside its folders; no network unless allowed.
+    """
+    def each(kind, paths):
+        return " ".join("(%s %s)" % (kind, json.dumps(str(p))) for p in paths)
+
+    home = os.path.realpath(str(Path.home()))
+    closed = ["/Users", home, "/Volumes", "/private/tmp", "/private/var/folders"]
+    single, folders = readable_paths(server)
     writable = [scratch] + [os.path.realpath(os.path.expanduser(d)) for d in server.get("write_dirs") or []]
-    lines = ["(version 1)", "(allow default)", "(deny file-write*)",
-             '(allow file-write* (literal "/dev/null") %s)'
-             % " ".join("(subpath %s)" % quoted(p) for p in writable),
-             "(deny file-read* %s)" % " ".join(
-                 "(subpath %s)" % quoted(os.path.realpath(p)) for p in secret)]
+    secret = [os.path.join(home, n) for n in
+              (".ssh", ".aws", ".gnupg", "Library/Keychains", "Library/Messages", "Library/Mail")]
+    lines = [
+        "(version 1)", "(allow default)", "(deny file-write*)",
+        '(allow file-write* (literal "/dev/null") %s)' % each("subpath", writable),
+        "(deny file-read-data %s)" % each("subpath", closed),
+        "(allow file-read-data %s %s)" % (each("literal", single), each("subpath", folders + writable)),
+        # Last, so that nothing above can open these.
+        "(deny file-read-data %s)" % each("subpath", secret + [os.path.realpath(str(private))]),
+        # Programs that could reach the Keychain, or start something outside the sandbox.
+        "(deny process-exec %s)" % each(
+            "literal", ["/usr/bin/security", "/usr/bin/osascript", "/usr/bin/open", "/bin/launchctl"]),
+        "(deny appleevent-send)",
+    ]
     if not server.get("network"):
         lines.append("(deny network*)")
+        lines.append('(deny mach-lookup (global-name "com.apple.SecurityServer") '
+                     '(global-name "com.apple.coreservices.launchservicesd"))')
     return "".join(lines)
 
 
@@ -105,6 +136,8 @@ class Hub:
         saved[DEMO] = {"name": "Demo business tools", "command": sys.executable,
                        "args": ["-m", "nova.mcp_demo"], "cwd": str(ROOT), "secrets": [],
                        "network": False, "write_dirs": [],
+                       "read_dirs": [str(ROOT / "nova")] + [d for d in {sys.prefix, sys.base_prefix}
+                                                           if d.startswith(str(Path.home()))],
                        "enabled": demo.get("enabled", False), "tools": demo.get("tools", {})}
         saved[DEMO]["approved"] = command_print(saved[DEMO])  # ships with NOVA
         return saved
@@ -330,7 +363,7 @@ class Hub:
         finally:
             self.running.release()
 
-    def _execute(self, proposal, server, item):
+    def _execute(self, proposal, server, item, raw=False):
         started = time.time()
         server_id, name = proposal["server"], proposal["tool"]
         sent = []
@@ -357,6 +390,8 @@ class Hub:
             raise MCPError(message, err.code)
         failed = result.get("isError") is True
         self._record(server_id, name, "tool reported an error" if failed else "done", started, proposal)
+        if raw:
+            return result, text
         return {"ok": not failed, "output": text, "tool": name,
                 "warning": "This output contains text aimed at an AI. NOVA does not act on it."
                 if any(untrusted.is_instruction(line) for line in text.splitlines()) else ""}
@@ -379,6 +414,45 @@ class Hub:
         if not parts and "structuredContent" in result:
             parts = [json.dumps(result["structuredContent"], ensure_ascii=False)]
         return "\n".join(parts)[:MAX_OUTPUT]
+
+    # --- automations: read-only tools only -------------------------------------
+    def check_automation(self, server_id, name, arguments, unattended):
+        """May an automation use this tool? Raises with the reason if not."""
+        if server_id not in self.tools_seen:
+            self.reconnect_enabled()
+        item = self._find(server_id, name)
+        server = self.load()[server_id]
+        if item["mode"] != "read" or looks_like_write(item["tool"]):
+            raise MCPError("Automations can only use tools you set to Read-only (%s)." % name, 403)
+        wrong = schema.problems(arguments, item["tool"].get("inputSchema") or {"type": "object"})
+        if wrong:
+            raise MCPError("These details don't fit the tool: %s." % "; ".join(wrong[:3]), 400)
+        if unattended:
+            if not self.sandbox:
+                raise MCPError("This computer has no sandbox, so MCP tools can't run unattended.", 403)
+            if server.get("network") or server.get("write_dirs") or server.get("secrets"):
+                raise MCPError("%s has network access, writable folders or keys, so it can't run "
+                               "unattended." % server["name"], 403)
+        return item, server
+
+    def read_for_automation(self, server_id, name, arguments, unattended):
+        """Run a read-only tool for an automation. Returns a list of items (data only)."""
+        if not self.running.acquire(timeout=self.timeout):
+            raise MCPError("Another tool is running.", 409)
+        try:
+            item, server = self.check_automation(server_id, name, arguments, unattended)
+            proposal = {"server": server_id, "tool": name, "arguments": arguments, "writes": False}
+            result, text = self._execute(proposal, server, item, raw=True)
+            if result.get("isError") is True:
+                raise MCPError("The tool %s reported an error." % name)
+            data = result.get("structuredContent")
+            if isinstance(data, dict):
+                data = data.get("items")
+            if isinstance(data, list):
+                return data[:100]
+            return [line.strip() for line in text.splitlines() if line.strip()][:100]
+        finally:
+            self.running.release()
 
     # --- history: what ran and how it went, never the details or the output ---
     def history(self):

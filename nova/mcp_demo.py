@@ -4,6 +4,7 @@ Standard input/output, one JSON message per line. `--legacy` behaves like an old
 """
 import json
 import sys
+from datetime import date, timedelta
 
 PROJECTS = {
     "office move": {"status": "on track", "owner": "Wei Ling", "due": "2027-03-31"},
@@ -28,6 +29,7 @@ TOOLS = [
          {"name": TEXT}, ["name"]),
     tool("read_enquiries", "Read the latest customer enquiries.",
          {"limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
+    tool("list_attendance", "List staff attendance records for the last few working days.", {}),
     tool("add_project_note", "Add a note to a project.", {"project": TEXT, "note": TEXT},
          ["project", "note"], read_only=False),
     tool("send_report", "Email the project status report to someone.",
@@ -36,7 +38,31 @@ TOOLS = [
 ]
 
 
+def attendance():
+    """Made-up records for the last three days."""
+    rows = []
+    for back, entries in enumerate((
+            [("Alex Tan", "present", 0), ("Wei Ling", "late", 25), ("陈小明", "present", 0)],
+            [("Alex Tan", "late", 10), ("Wei Ling", "present", 0), ("陈小明", "leave", 0)],
+            [("Alex Tan", "present", 0), ("Wei Ling", "late", 5), ("陈小明", "present", 0)])):
+        day = (date.today() - timedelta(days=back + 1)).isoformat()
+        rows += [{"id": "%s %s" % (day, who), "title": "%s, %s" % (who, day), "employee": who,
+                  "date": day, "status": status, "minutes_late": late} for who, status, late in entries]
+    return rows
+
+
+def structured(name):
+    """The same facts as records, for automations."""
+    if name == "list_projects":
+        return [dict(v, id=k, title=k) for k, v in PROJECTS.items()]
+    if name == "list_attendance":
+        return attendance()
+    return None
+
+
 def run(name, arguments):
+    if name == "list_attendance":
+        return "\n".join("%(title)s: %(status)s" % r for r in attendance())
     if name == "list_projects":
         return "\n".join("%s: %s" % (k, v["status"]) for k, v in PROJECTS.items())
     if name == "get_project":
@@ -69,7 +95,11 @@ def answer(message, legacy, ready):
         if params.get("name") not in [t["name"] for t in TOOLS]:
             return {"error": {"code": -32602, "message": "Unknown tool"}}
         text = run(params["name"], params.get("arguments") or {})
-        return {"result": {"content": [{"type": "text", "text": text}]}}
+        result = {"content": [{"type": "text", "text": text}]}
+        records = structured(params["name"])
+        if records is not None:
+            result["structuredContent"] = {"items": records}
+        return {"result": result}
     return {"error": {"code": -32601, "message": "Unknown method"}}
 
 

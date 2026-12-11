@@ -97,7 +97,7 @@ class ProtocolTest(unittest.TestCase):
         for flags, version in (((), "2026-07-28"), (("--legacy",), "2025-11-25")):
             session = self.connect(*flags)
             self.assertEqual(session.version, version)
-            self.assertEqual(len(session.tools()), 6)
+            self.assertEqual(len(session.tools()), 7)
             reply = session.call("get_project", {"project": "office move"}, 5)
             self.assertIn("on track", reply["content"][0]["text"])
 
@@ -283,6 +283,21 @@ class SandboxTest(Base):
         victim = self.dir / "victim.txt"
         self.assertEqual(self.probe(str(victim)), "blocked")
         self.assertFalse(victim.exists())
+
+    def test_cannot_read_your_other_files(self):
+        other = self.dir / "diary.txt"  # beside the server's program, but not part of it
+        other.write_text("private")
+        self.assertEqual(self.probe("read:" + str(other)), "blocked")
+
+    def test_can_read_only_a_granted_folder(self):
+        folder = self.dir / "shared"
+        folder.mkdir()
+        (folder / "a.txt").write_text("hello")
+        servers = self.hub.load()
+        servers["test"]["read_dirs"] = [str(folder)]
+        servers["test"]["approved"] = mcphub.command_print(servers["test"])
+        self.hub.save(servers)
+        self.assertEqual(self.probe("read:" + str(folder / "a.txt")), "hello")
 
     def test_cannot_read_novas_data(self):
         secret = self.dir / "data" / "private.txt"

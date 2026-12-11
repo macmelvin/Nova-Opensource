@@ -23,6 +23,7 @@
       <button id="tab-tasks" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Tasks</span><b id="tasks-badge" class="badge" hidden></b></button>
       <button id="tab-memory" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Memory</span></button>
       <button id="tab-brain" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg><span>AI Brain</span></button>
+      <button id="tab-auto" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 13h6l-1 8 9-11h-6z"/></svg><span>Automations</span></button>
       <button id="tab-mcp" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></svg><span>MCP tools</span></button>
       <button id="tab-whatsapp" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></svg><span>WhatsApp</span><small class="chip demo">Demo</small></button>
       <button id="tab-settings" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
@@ -152,6 +153,22 @@
       <div id="mail-accounts"><p class="empty">Loading…</p></div>
     </div>
   </main>
+  <main id="auto-view" hidden>
+    <header><h1 class="heading">Automation Studio</h1><span class="note">Reads and reports. Never sends or deletes.</span></header>
+    <div class="brain-body">
+      <div id="auto-ready">
+        <form id="auto-form" class="brain-row">
+          <input id="auto-text" maxlength="400" placeholder="e.g. Every weekday at 8am, summarise my tasks and calendar" aria-label="Describe an automation">
+          <button id="auto-create" type="submit">Create</button>
+        </form>
+        <p class="task-meta">Or start from a template (made-up data):</p>
+        <div id="auto-templates" class="row wrap"></div>
+        <div id="auto-result" aria-live="polite"></div>
+      </div>
+      <div id="auto-list"><p class="empty">Loading…</p></div>
+      <div id="auto-history"></div>
+    </div>
+  </main>
   <main id="mcp-view" hidden>
     <header><h1 class="heading">MCP tools</h1><span class="note">Nothing runs until you approve it.</span></header>
     <div class="brain-body">
@@ -226,6 +243,32 @@
     <p id="mc-demo" class="note"></p>
     <div class="row end"><button id="mc-cancel" type="button" autofocus>Cancel</button><button id="mc-send" type="button" class="primary">Send</button></div>
   </dialog>
+  <dialog id="auto-confirm" class="confirm">
+    <h2 id="ac-heading"></h2>
+    <p id="ac-name"></p>
+    <pre id="ac-lines"></pre>
+    <div class="row end"><button id="ac-cancel" type="button" autofocus>Cancel</button><button id="ac-go" type="button" class="primary">OK</button></div>
+  </dialog>
+  <dialog id="auto-editor" class="confirm">
+    <h2 id="ae-heading"></h2>
+    <p id="ae-notes" class="note"></p>
+    <label class="field">Name <input id="ae-name" maxlength="80"></label>
+    <label class="field">When
+      <select id="ae-trigger">
+        <option value="manual">Only when I press Run</option>
+        <option value="daily">At a time of day</option>
+        <option value="interval">Every few minutes</option>
+        <option value="event:new_email">When a new email arrives</option>
+        <option value="event:task_overdue">When a task becomes overdue</option>
+        <option value="event:calendar_changed">When my calendar changes</option>
+      </select></label>
+    <div id="ae-daily"><label class="field">Time <input id="ae-time" type="time"></label><div id="ae-days" class="row wrap"><label><input type="checkbox" value="0"> Mon</label><label><input type="checkbox" value="1"> Tue</label><label><input type="checkbox" value="2"> Wed</label><label><input type="checkbox" value="3"> Thu</label><label><input type="checkbox" value="4"> Fri</label><label><input type="checkbox" value="5"> Sat</label><label><input type="checkbox" value="6"> Sun</label></div></div>
+    <div id="ae-interval"><label class="field">Minutes between runs <input id="ae-minutes" type="number" min="5" max="10080"></label></div>
+    <div id="ae-catch"><label class="field">If a run is missed <select id="ae-catchup"><option value="once">Make it up once</option><option value="skip">Skip it</option></select></label></div>
+    <label class="field">What it reads and does <textarea id="ae-json" rows="10" spellcheck="false" class="mono"></textarea></label>
+    <pre id="ae-preview" aria-live="polite"></pre>
+    <div class="row end"><button id="ae-cancel" type="button">Cancel</button><button id="ae-check" type="button">Check</button><button id="ae-save" type="button" class="primary">Save</button></div>
+  </dialog>
   <dialog id="mcp-confirm" class="confirm">
     <h2 id="tc-heading"></h2>
     <p id="tc-tool"></p>
@@ -283,6 +326,7 @@
   <script src="/calendar.js"></script>
   <script src="/mail.js"></script>
   <script src="/mcp.js"></script>
+  <script src="/studio.js"></script>
   <script src="/settings.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>

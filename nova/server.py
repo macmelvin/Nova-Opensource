@@ -12,7 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, mail, mcphub
+from . import calendars, connections, mail, mcphub, studio
+from .workflows import WorkflowError
 from .mcpclient import MCPError
 from . import whatsapp
 from .auth import Auth, AuthError
@@ -40,6 +41,7 @@ FILES = {
     "/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
     "/mcp.js": ("mcp.js", "text/javascript; charset=utf-8"),
+    "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
@@ -134,7 +136,7 @@ class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None,
-                 auth=None, wa=None, calendar=None, email=None, hub=None):
+                 auth=None, wa=None, calendar=None, email=None, hub=None, notify=None):
         super().__init__(address, Handler)
         # The interface is read once, so it always matches the code that is running.
         self.build = source_build()
@@ -160,6 +162,8 @@ class NovaServer(ThreadingHTTPServer):
         self.hub = hub or mcphub.Hub(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
+        self.studio = studio.Studio(store.directory, self.tasks, self.calendar, self.mail, self.brain,
+                                    self.hub, engine, self.generating, notify=notify)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -218,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
         except AuthError as err:
             return self._error(err.code, str(err))
         self.set_cookie = self._cookie(token)
+        # Automations can run from now until NOVA stops.
+        self.server.studio.unlock(self.server.auth.key(token))
         self._json(200, {"ok": True})
 
     def _logout(self):
@@ -250,20 +256,26 @@ class Handler(BaseHTTPRequestHandler):
         if key is None and kind == "mcp":
             return self._error(403, "MCP tools need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
+        if key is None and kind == "auto":
+            return self._error(403, "Automations need a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
         if key is None:
             return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
                                     "NOVA folder, run: python3 -m nova.auth")
-        thinks = operation in ("summary", "suggest", "task", "ask")
+        # An automation run takes the model lock itself, only while it needs it.
+        thinks = operation in ("summary", "suggest", "task", "ask", "draft")
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if kind == "mcp":
+            if kind == "auto":
+                result = studio.handle(self.server.studio, key, operation, body)
+            elif kind == "mcp":
                 result = mcphub.handle(self.server.hub, self.server.engine, operation, body)
             elif kind == "cal":
                 result = calendars.handle(self.server.calendar, operation, body)
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
-        except (calendars.CalendarError, mail.MailError, MCPError, AuthError) as err:
+        except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:
             return self._error(502, str(err))
@@ -572,7 +584,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail|mcp)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp|auto)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/wa/"):
@@ -775,12 +787,15 @@ def main():
     engine = OllamaEngine(config.OLLAMA_URL, config.MODEL,
                           config.CONTEXT_TOKENS, config.MAX_REPLY_TOKENS)
     try:
-        server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR))
+        server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR),
+                            notify=show_notification)
     except OSError:
         raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
     start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
         server.tasks, show_notification))
-    print("Task reminders work only while this window stays open.", flush=True)
+    server.studio.start()
+    print("Task reminders and automations work only while this window stays open.", flush=True)
+    print("Scheduled automations start after you first unlock NOVA.", flush=True)
     print("NOVA is at http://%s:%d/  (model: %s). Ctrl+C to stop."
           % (config.HOST, config.PORT, config.MODEL), flush=True)
     try:
