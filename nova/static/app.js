@@ -207,7 +207,10 @@ async function ask(text, webQuery) {
               `This chat is long: the oldest ${event.dropped} messages were not sent to the model.`));
           }
           if (event.memories) {
-            answer.before(node("div", "notice", `Using ${event.memories} saved ${event.memories === 1 ? "memory" : "memories"}`));
+            const used = node("details", "notice");
+            used.append(node("summary", "", `Using ${event.memories} saved ${event.memories === 1 ? "memory" : "memories"}`),
+              ...(event.used || []).map((m) => node("div", "", `“${m.text}” · ${m.source}, ${m.date}`)));
+            answer.before(used);
           }
         }
         if (event.type === "delta") {

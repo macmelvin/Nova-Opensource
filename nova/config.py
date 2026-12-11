@@ -14,7 +14,8 @@ LOG_DIR = HOME / "logs"
 
 # The customer edition: passcode and encryption are required; WhatsApp and remote access
 # are not part of it. The installed app sets this from inside its own bundle.
-CUSTOMER = os.environ.get("NOVA_EDITION") == "customer"
+# On Windows the installer puts a "customer" file beside the program instead.
+CUSTOMER = os.environ.get("NOVA_EDITION") == "customer" or (ROOT / "customer").is_file()
 
 HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
 PORT = int(os.environ.get("NOVA_PORT", "8830"))

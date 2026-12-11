@@ -1,4 +1,4 @@
-# NOVA customer edition (0.27.0; covers NOVA-025 to 027)
+# NOVA customer edition (0.30.0)
 
 Not yet for real customers: see the blockers in [RELEASE-READINESS.md](RELEASE-READINESS.md).
 
@@ -39,6 +39,9 @@ The customer puts it in a folder, and in Setup › Updates chooses that folder. 
 accepts files signed with your key, refuses older versions, makes a backup first (or asks),
 and goes back by itself if the new version fails to start. There is no update server and no
 GitHub sign-in on the customer's computer.
+
+See also [PRIVACY.md](PRIVACY.md) and [SUPPORT.md](SUPPORT.md). `python3 tools/e2e_distribution.py`
+installs from a disk image and checks updates, rollback and isolation (16 of 16 on this Mac).
 
 ## Not done
 

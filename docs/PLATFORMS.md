@@ -98,6 +98,18 @@ their licence texts.
 
 - Mac: an app and DMG, with data kept apart in Application Support. See
   [INSTALL.md](INSTALL.md).
-- Windows: `packaging/windows/nova.iss` is a starting configuration, not built or tested.
+- Windows: `packaging/windows/nova.iss` builds a standard or customer edition and warns if
+  Python is missing. Not built or tested.
+
+## Windows release blockers (NOVA-029)
+
+No Windows computer was available, so none of these are verified:
+
+1. Build the installer and run it on a clean Windows 10 and 11 account.
+2. Run the test suite there and fix what fails.
+3. Check the data folder's permissions, Credential Manager, and encryption through OpenSSL.
+4. In-app updates do not work on Windows: nothing there loads an installed update.
+5. No code signing, so SmartScreen will warn.
+6. No sandbox for added tool servers, no PDF reading, no remote access.
 - Python is not bundled and Ollama is only detected, with a link to get it. Signing is
   free ad-hoc signing; paid certificates were not bought.

@@ -300,10 +300,18 @@ def trigger_from_text(text):
 
 
 MENTIONS = {
-    "tasks": r"\btasks?\b|to-?do|\boverdue\b|任务|待办",
-    "calendar": r"\bcalendar\b|\bagenda\b|\bdiary\b|\bmeetings?\b|\bappointments?\b|日历|日程|行程|会议",
-    "email": r"\b(?:e-?)?mails?\b|\binbox\b|邮件|邮箱",
+    "tasks": r"\btasks?\b|to-?dos?\b|\boverdue\b|\bpast due\b|\bdeadlines?\b|\bunfinished\b|"
+             r"\boutstanding\b|任务|待办|没完成|未完成|没做完|截止",
+    "calendar": r"\bcalendar\b|\bagenda\b|\bdiary\b|\bschedule\b|\bmeetings?\b|\bappointments?\b|"
+                r"\bengagements?\b|\bbooked\b|\bbookings?\b|日历|日程|行程|会议|安排",
+    "email": r"\b(?:e-?)?mails?\b|\bmailbox\b|\binbox\b|\bcorrespondence\b|\bwrites? to me\b|邮件|邮箱|来信",
     "documents": r"\bdocuments?\b|\bfiles?\b|文档|文件",
+}
+# Other ways people name what a tool holds, used when its name contains the first word.
+ALSO_CALLED = {
+    "project": r"项目",
+    "attendance": r"\bpunctual\w*|\b(?:who(?:'s| is| was)? )late\b|\bturn(?:s|ed)? up\b|考勤|出勤|迟到",
+    "enquir": r"\binquir\w+|询问|查询单",
 }
 
 
@@ -312,9 +320,11 @@ def mentioned(text, tools):
     kinds = {kind for kind, pattern in MENTIONS.items() if re.search(pattern, text, re.I)}
     matched = []
     for index, item in enumerate(tools):
-        words = [w.rstrip("s") for w in re.split(r"[_\-.]", item["name"].lower())
+        name = item["name"].lower()
+        words = [w.rstrip("s") for w in re.split(r"[_\-.]", name)
                  if w not in ("list", "get", "read", "search", "find", "show", "all")]
-        if any(len(w) > 3 and re.search(r"\b%ss?\b" % re.escape(w), text, re.I) for w in words):
+        if (any(len(w) > 3 and re.search(r"\b%ss?\b" % re.escape(w), text, re.I) for w in words)
+                or any(k in name and re.search(p, text, re.I) for k, p in ALSO_CALLED.items())):
             matched.append(index)
     return kinds, matched
 
@@ -367,11 +377,11 @@ def draft(engine, text, tools, accounts):
     except (AttributeError, ValueError, AssertionError):
         raise WorkflowError("Qwen couldn't make sense of that. Try saying what to read and when.", 422)
 
-    # Words in the description beat the model's guess: a small model tends to add extra sources.
+    # What to read comes from your words only. A small model, left to guess, usually adds
+    # things you never asked for, so when the words don't say, NOVA asks.
     kinds, matched = mentioned(text, tools)
-    if kinds or matched:
-        picked.update({kind: kind in kinds for kind in MENTIONS})
-        picked["tool"] = choices[matched[0]] if matched else "none"
+    picked.update({kind: kind in kinds for kind in MENTIONS})
+    picked["tool"] = choices[matched[0]] if matched else "none"
 
     notes, sources = [], []
     if picked.get("tasks") is True:
@@ -395,8 +405,6 @@ def draft(engine, text, tools, accounts):
         needed = EVENTS[trigger["event"]]
         sources.append({"tasks": {"type": "tasks"}, "calendar": {"type": "calendar"},
                         "email": {"type": "email", "account": accounts[0]["id"] if accounts else ""}}[needed])
-    if sources and not (kinds or matched):
-        notes.append("NOVA guessed what to read from your wording. Check it, and remove anything extra.")
     if not sources:
         raise WorkflowError("NOVA couldn't tell what it should read. Mention tasks, calendar, email, "
                             "documents or a tool you switched on.", 422)

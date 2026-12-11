@@ -938,7 +938,7 @@ class Handler(BaseHTTPRequestHandler):
             except MemoryError_:
                 memories = []  # a damaged memory file must not stop chat
             prompt, dropped = build_prompt(conversation["messages"], text, memories)
-            self._stream_reply(cid, prompt, text, dropped, len(memories))
+            self._stream_reply(cid, prompt, text, dropped, len(memories), used=memories)
         finally:
             self.server.generating.release()
 
@@ -971,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
                            workspace=workspace)
 
     def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None,
-                      origin=None, workspace=None, checked_against=None):
+                      origin=None, workspace=None, checked_against=None, used=()):
         """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
@@ -986,7 +986,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             try:
                 if dropped or memories or sources is not None:
-                    info = {"type": "info", "dropped": dropped, "memories": memories}
+                    info = {"type": "info", "dropped": dropped, "memories": memories,
+                            "used": [{"text": m["text"], "source": m["source"],
+                                      "date": m["updated"][:10]} for m in used]}
                     if sources is not None:
                         info["sources"], info["origin"] = sources, origin
                     emit(info)

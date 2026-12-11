@@ -113,3 +113,28 @@ have no sandbox there; Mac-only features need testing or replacing.
 No licence file; not signed or notarised; no update signing key; no independent security
 review; the weaknesses above; internal documents (BCOS references, reference material) and
 the author details in git history need your review first.
+
+## NOVA-028 to 030 (0.30.0)
+
+**Verdict unchanged: not ready for production or public release.**
+
+Unseen-wording scores, from sets written after the changes (`tools/reliability_check.py final`):
+
+| | 0.27.0 | 0.30.0 |
+|---|---|---|
+| Automation drafts: right / asked you / wrong (12) | 7 / 0 / 5 | 7 / 5 / 0 |
+| Scams caught (8) | 4 | 4 |
+| Ordinary messages wrongly flagged (8) | 0 | 1 |
+
+- Automations now read only what your words name; otherwise NOVA asks.
+- Scam rules now catch all 12 messages they were designed around (0 before) but **did not
+  improve on unseen ones**, and wrongly flagged a recipe link. Treat the warning as a bonus,
+  never as protection. WhatsApp stays out of the customer edition.
+- Web answers now say when more websites contradict a figure. NOVA still cannot tell which
+  is true.
+- Replies show which saved memories were used and where each came from.
+- Licence: [recommendation](LICENCE-RECOMMENDATION.md), awaiting the owner.
+- Windows: configuration only; blockers in [PLATFORMS.md](PLATFORMS.md).
+- Regression: 548 unit tests; installed app 39/39; service 29/29; distribution 16/16;
+  automation drafting 18/18; end-to-end suites all pass except one WhatsApp check
+  (13/14): a draft fell back to the generic safe reply. Not rerun.

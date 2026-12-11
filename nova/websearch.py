@@ -419,15 +419,36 @@ def _figures(text):
     return [f.replace(",", "").rstrip(".") for f in found if len(f.replace(",", "")) > 1]
 
 
+def _kinds(text):
+    """{figure: what it counts}: "year", "money", or the word after it (metres, floors)."""
+    found = {}
+    clean = re.sub(r"\[\d{1,2}\]", " ", str(text))
+    for m in re.finditer(r"(?<![\w.])([$€£¥]\s?)?(\d[\d,]*(?:\.\d+)?)\s*([A-Za-z]+|[\u4e00-\u9fff])?", clean):
+        figure = m.group(2).replace(",", "").rstrip(".")
+        if len(figure) < 2:
+            continue
+        if m.group(1):
+            kind = "money"
+        elif re.fullmatch(r"1[89]\d\d|20\d\d", figure):
+            kind = "year"
+        else:
+            kind = (m.group(3) or "").lower().rstrip("s")
+        found.setdefault(figure, kind)
+    return found
+
+
 def caution(reply, results, question):
     """A warning, worked out by code, for figures in the answer that only one website gives.
     It cannot tell true from false: two websites can be wrong together, and claims without
     numbers are not checked."""
     sites = {site(r.get("url")) for r in results}
-    backing = {}
+    backing, kinds = {}, {}
     for r in results:
-        for figure in _figures("%s %s" % (r.get("title", ""), r.get("text", ""))):
+        page = "%s %s" % (r.get("title", ""), r.get("text", ""))
+        for figure in _figures(page):
             backing.setdefault(figure, set()).add(site(r.get("url")))
+        for figure, kind in _kinds(page).items():
+            kinds.setdefault(figure, kind)
     asked = set(_figures(question))
     lonely = []
     for figure in dict.fromkeys(_figures(reply)):
@@ -438,6 +459,20 @@ def caution(reply, results, question):
         only = next(iter(sites))
         return ("⚠ 以上内容只来自一个网站（%s），尚未得到其他来源证实。" % only if zh else
                 "⚠ All of this comes from one website (%s), so nothing here is confirmed." % only)
+    # A lone figure that more websites contradict is worse than merely unconfirmed.
+    disputed = []
+    for figure in dict.fromkeys(_figures(reply)):
+        if figure in asked or len(backing.get(figure, ())) != 1 or not kinds.get(figure):
+            continue
+        rivals = [g for g, who in backing.items()
+                  if g != figure and len(who) > 1 and kinds.get(g) == kinds[figure]]
+        if rivals:
+            best = max(rivals, key=lambda g: len(backing[g]))
+            only, n = next(iter(backing[figure])), len(backing[best])
+            disputed.append("以上回答的 %s 只来自 %s，而 %d 个网站说是 %s。" % (figure, only, n, best) if zh else
+                            "The answer says %s (only %s), but %d websites say %s." % (figure, only, n, best))
+    if disputed:
+        return ("⚠ 来源不一致：" if zh else "⚠ Sources disagree. ") + " ".join(disputed[:2])
     if lonely:
         listed = ", ".join(lonely[:4])
         return ("⚠ 以下数字只有一个来源，请核实后再使用：%s。" % listed if zh else

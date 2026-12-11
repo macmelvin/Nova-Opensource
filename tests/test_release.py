@@ -8,7 +8,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from nova import auth as a
-from nova import backup, knowledge, memory, vault, websearch, whatsapp, workspaces
+from nova import backup, knowledge, memory, vault, websearch, whatsapp, workflows, workspaces
 from nova.server import NovaServer
 from nova.store import Store
 from nova.tasks import TaskStore
@@ -260,3 +260,31 @@ class ServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DraftWordsTest(unittest.TestCase):
+    """NOVA-028: what an automation reads comes from your words, never the model's guess."""
+
+    class Guesser:
+        def complete_json(self, messages, schema):
+            return json.dumps({"name": "x", "tasks": True, "calendar": True, "email": True,
+                               "documents": True, "output": "report", "ai": "none"})
+
+    def test_the_models_extra_sources_are_ignored(self):
+        config, _ = workflows.draft(self.Guesser(), "Every day list my overdue items", [], [])
+        self.assertEqual([s["type"] for s in config["sources"]], ["tasks"])
+
+    def test_unrecognised_wording_asks_instead_of_guessing(self):
+        with self.assertRaises(workflows.WorkflowError):
+            workflows.draft(self.Guesser(), "Every night tell me what chores remain", [], [])
+
+
+class DisagreementTest(unittest.TestCase):
+    def test_says_which_figure_more_websites_give(self):
+        pages = [{"url": "https://%s/p" % s, "title": "t", "text": t} for s, t in (
+            ("a.org", "It is 87 metres tall."), ("b.com", "Height: 87 metres."),
+            ("c.net", "Corrected: 120 metres."))]
+        note = websearch.caution("It is 120 metres tall [3].", pages, "How tall?")
+        self.assertIn("Sources disagree", note)
+        self.assertIn("2 websites say 87", note)
+        self.assertEqual(websearch.caution("It is 87 metres tall.", pages, "How tall?"), "")

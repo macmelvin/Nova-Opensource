@@ -38,7 +38,8 @@ def build(output, update_key=None, dmg=True, customer=False):
     # Only the program. Never data, logs, models or tests.
     shutil.copytree(str(ROOT / "nova"), str(resources / "app" / "nova"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
-    shutil.copy(str(ROOT / "docs" / "INSTALL.md"), str(resources / "INSTALL.md"))
+    for name in ("INSTALL.md", "PRIVACY.md", "SUPPORT.md", "THIRD-PARTY-NOTICES.md"):
+        shutil.copy(str(ROOT / "docs" / name), str(resources / name))
     if customer:
         (resources / "customer").write_text("customer\n", encoding="utf-8")
     if update_key:

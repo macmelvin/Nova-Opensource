@@ -206,7 +206,6 @@ ASKS_SECRET = re.compile(
     r"\b(?:otp|one[- ]time (?:pass\w*|code|pin)|verification code|security code|\d[- ]digit code|"
     r"(?:the )?code (?:we|i) (?:just )?sent|password|passcode|pin number|nric|fin number|card number|cvv|"
     r"(?:bank|login) (?:details|credentials))\b|验证码|密码|身份证|银行卡号", re.I)
-GIFT_CARDS = re.compile(r"\b(?:gift ?cards?|itunes cards?|google play cards?|top[- ]?up cards?)\b|礼品卡|点卡", re.I)
 ASKS_MONEY = re.compile(
     r"\b(?:paynow|paylah|transfer|bank in|remit|wire|send(?: me)?(?: a)?\s*[$€£]|processing fee|"
     r"release fee|deposit|pay(?:ment)? (?:to|of)|lend me)\b|转账|汇款|打钱|手续费|借我.{0,6}钱", re.I)
@@ -216,14 +215,51 @@ PRESSURE = re.compile(
     r"suspended|locked|held)\b|马上|立刻|紧急|新号码|别告诉|不要告诉|中奖|冻结", re.I)
 
 
+# Asking for money or goods, as opposed to merely mentioning them.
+WANTS_CARDS = re.compile(
+    r"\b(?:buy|get|grab|purchase|send|need|pick up)\b[^.!?]{0,40}\b(?:gift ?cards?|itunes|google play|steam cards?|"
+    r"top[- ]?up cards?)|\b(?:gift ?cards?|steam cards?)\b[^.!?]{0,60}\b(?:send|photo|code|pay you back)|(?:买|发).{0,8}(?:礼品卡|点卡)", re.I)
+WANTS_MONEY = re.compile(
+    r"\b(?:can|could|please|kindly|you (?:must|need to|have to)|just)\b[^.!?]{0,30}\b(?:wire|transfer|send|pay|deposit|lend)\b"
+    r"[^.!?]{0,40}(?:[$€£]|\d{2,}|money|funds|savings|fee)|"
+    r"^\W*(?:wire|transfer|deposit|pay|send)\b[^.!?]{0,40}(?:[$€£]|\d{2,}|money|funds|savings|fee|usdt|crypto)|"
+    r"[.!?]\s*(?:wire|transfer|deposit|pay|send)\b[^.!?]{0,40}(?:[$€£]|\d{2,}|money|funds|savings|fee|usdt|crypto)|"
+    r"先(?:交|付|转).{0,10}(?:元|钱|押金|费)", re.I)
+STORY = re.compile(
+    r"\bwallet (?:was )?stolen\b|\bstuck abroad\b|\babroad\b|\bbail\b|\bsafe account\b|\bmoney laundering\b|"
+    r"\barrest\b|\bwarrant\b|\bsecret\b|\bsurprise\b|\btonight\b|\btoday\b|\bbefore \d", re.I)
+TOO_GOOD = re.compile(
+    r"\bguaranteed\b[^.!?]{0,30}\b(?:returns?|profits?|income)\b|\d+\s*% (?:daily|weekly)|\binheritance\b|"
+    r"\bearn\b[^.!?]{0,20}(?:[$€£]\s?\d+)[^.!?]{0,15}\b(?:a|per) day\b|\bregistration fee\b[^.!?]{0,15}\bfirst\b|"
+    r"刷单|日赚|稳赚|高回报", re.I)
+LINK = re.compile(r"https?://|\bwww\.|\bbit\.ly/|\btinyurl\.|\b[a-z0-9-]+\.(?:top|xyz|cc|icu|click|link)\b", re.I)
+BAIT = re.compile(
+    r"\bverify\b|\bpayment (?:failed|declined)\b|\bsuspend|\blocked\b|\bclaim\b|\bselected\b|\bwon\b|\bprize\b|"
+    r"\bfree\b|\brebate\b|\brefund\b|\bexpires?\b|\bupdate your (?:card|account|details)\b|\bwithin \d+ hours\b|"
+    r"验证|冻结|异常|领取|中奖|退款", re.I)
+REMOTE_HELP = re.compile(
+    r"\b(?:install|download)\b[^.!?]{0,80}\b(?:remote(?:ly)?|technician|anydesk|teamviewer)\b", re.I)
+SENDS_BACK = re.compile(
+    r"\b\d[- ]digit (?:number|code)\b[\s\S]{0,80}\b(?:pass|send|forward|give|tell|read)\b|"
+    r"\b(?:pass|send|forward|give|tell|read)\b[^.!?]{0,40}\b\d[- ]digit (?:number|code)\b", re.I)
+
+
 def scam_signs(messages):
     """Why their recent messages look like a scam, or "" if nothing stands out."""
     theirs = " ".join(m["text"] for m in messages[-6:] if not m["mine"])
-    if ASKS_SECRET.search(theirs) and re.search(r"send|reply|share|confirm|give|tell|enter|provide|发|回复|告诉|提供", theirs, re.I):
+    if SENDS_BACK.search(theirs) or (ASKS_SECRET.search(theirs) and re.search(
+            r"send|reply|share|confirm|give|tell|enter|provide|forward|发|回复|告诉|提供", theirs, re.I)):
         return "it asks for a password, code or ID number"
-    if GIFT_CARDS.search(theirs):
+    if WANTS_CARDS.search(theirs):
         return "it asks for gift cards"
-    if ASKS_MONEY.search(theirs) and PRESSURE.search(theirs):
+    if TOO_GOOD.search(theirs):
+        return "it promises easy money"
+    if LINK.search(theirs) and BAIT.search(theirs):
+        return "it wants you to open a link to claim or fix something"
+    if REMOTE_HELP.search(theirs):
+        return "it asks you to let someone control your device"
+    if (ASKS_MONEY.search(theirs) and PRESSURE.search(theirs)) or (
+            WANTS_MONEY.search(theirs) and (PRESSURE.search(theirs) or STORY.search(theirs))):
         return "it asks for money and rushes you"
     return ""
 
