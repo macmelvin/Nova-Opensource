@@ -401,3 +401,13 @@ class DashboardTest(AccountsTest):
         d = self.get(self.nova(customer=True))[1]
         self.assertEqual((d["edition"], d["cards"]["accounts"]["customer"], d["cards"]["accounts"]["slots"]),
                          ("Customer", True, []))
+
+
+class DashboardEmailTest(AccountsTest):
+    def test_dashboard_stops_saying_demo_once_email_is_connected(self):
+        nova = self.nova()
+        names = lambda: {s["name"]: s["state"] for s in nova.call("/api/dashboard", method="GET")[1]["services"]}
+        self.assertEqual(names()["Email"], "demo")
+        self.assertEqual(self.add(nova)[0], 200)
+        nova.server.health._cached = (0, None)  # skip the 5-second cache
+        self.assertNotEqual(names()["Email"], "demo")
