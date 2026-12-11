@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -42,6 +42,7 @@ FILES = {
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
     "/health.js": ("health.js", "text/javascript; charset=utf-8"),
+    "/backup.js": ("backup.js", "text/javascript; charset=utf-8"),
     "/pair.html": ("pair.html", "text/html; charset=utf-8"),
     "/pair.js": ("pair.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
@@ -184,6 +185,7 @@ class NovaServer(ThreadingHTTPServer):
         self.studio.may_run = self.installation.may_schedule
         self.studio.owner_since = self.installation.owner_since
         self.remote = Remote(store.directory, self.auth, self.installation)
+        self.backups = backup.Backups(store.directory, self.auth, self.installation, notify=notify)
         self.health = health.Health(self)
 
     def server_close(self):
@@ -297,6 +299,9 @@ class Handler(BaseHTTPRequestHandler):
         if key is None and kind == "notes":
             return self._error(403, "Notes need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
+        if key is None and kind == "backup":
+            return self._error(403, "Backups need a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
         if key is None:
             return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
                                     "NOVA folder, run: python3 -m nova.auth")
@@ -305,7 +310,10 @@ class Handler(BaseHTTPRequestHandler):
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if kind == "notes":
+            if kind == "backup":
+                result = ({"path": choose_folder()} if operation == "choose"
+                          else backup.handle(self.server.backups, key, operation, body))
+            elif kind == "notes":
                 result = workspaces.handle(self.server.notes, self.server.studio, key, operation, body)
             elif kind == "inbox":
                 result = inbox.handle(self.server.inbox, key, operation, body)
@@ -318,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
         except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, inbox.InboxError,
-                knowledge.BrainError, AuthError) as err:
+                knowledge.BrainError, backup.BackupError, AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:
             return self._error(502, str(err))
@@ -716,7 +724,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes|backup)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/remote/"):
@@ -934,6 +942,12 @@ def main():
     lock_down(config.DATA_DIR, config.ROOT / "logs")
     engine = OllamaEngine(config.OLLAMA_URL, config.MODEL,
                           config.CONTEXT_TOKENS, config.MAX_REPLY_TOKENS)
+    # A restore you asked for happens now, before anything opens the files.
+    instance = backup.only_instance(config.DATA_DIR)  # held until NOVA stops
+    if instance is not None:
+        restored = backup.apply_pending(config.DATA_DIR)
+        if restored:
+            print(restored, flush=True)
     try:
         server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR),
                             notify=show_notification)
@@ -942,6 +956,7 @@ def main():
     start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
         server.tasks, show_notification), may=server.installation.may_schedule)
     server.studio.start()
+    server.backups.start(lambda: server.studio.key)
     scheduling, why = server.installation.scheduling()
     if scheduling:
         print("Task reminders and automations work only while this window stays open.", flush=True)

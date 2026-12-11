@@ -356,3 +356,9 @@ body.pair { display:block; overflow:auto; }
 /* On a paired device: voice and web search only work on the NOVA computer */
 body.remote #mic, body.remote #speak, body.remote #use-web,
 body.remote label:has(> #speak), body.remote label:has(> #use-web), body.remote #voice-lang { display:none; }
+
+/* Backup */
+#backup-cards > section { margin:12px 0; }
+#backup-cards label.field { display:grid; gap:6px; margin:10px 0; }
+#backup-cards input:not([type=checkbox]), #backup-cards select { font:inherit; min-width:0; max-width:100%; }
+.recovery-key { font-family:ui-monospace, monospace; font-size:1.05rem; overflow-wrap:anywhere; user-select:all; }

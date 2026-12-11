@@ -279,6 +279,18 @@ class Health:
         return _service("remote", "Remote access", OK, "Encrypted. %s paired."
                         % _plural(len(status["devices"]), "device"))
 
+    def _backup(self):
+        found = self.server.backups.overview()
+        if not found["confirmed"] or not found["settings"]["folder"]:
+            return _service("backup", "Backup", UNSET, "Not set up. Your data exists only here.",
+                            "Open Backup.")
+        if found["last"] and found["last"]["status"] != "ok":
+            return _service("backup", "Backup", DEGRADED, "The last backup failed.",
+                            "Open Backup to read why.")
+        if not found["last_ok"]:
+            return _service("backup", "Backup", DEGRADED, "No backup made yet.", "Open Backup.")
+        return _service("backup", "Backup", OK, "Last verified backup %s." % found["last_ok"]["time"])
+
     def _web(self):
         if not self.server.web.provider():
             return _service("web", "Web search", UNSET, "No search service is set up.")
@@ -317,6 +329,7 @@ class Health:
             ("voice", "Voice", self._voice),
             ("security", "Passcode lock", self._security),
             ("remote", "Remote access", self._remote),
+            ("backup", "Backup", self._backup),
         ]
         found = []
         for identifier, name, check in checks:

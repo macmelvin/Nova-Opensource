@@ -69,6 +69,12 @@ NOVA is local-only. You can optionally let your own phone or another computer re
 over an encrypted connection; this is off until you turn it on. See
 [docs/REMOTE.md](docs/REMOTE.md).
 
+## Backup
+
+The **Backup** screen makes encrypted, verified backups to a folder you choose (a OneDrive
+folder works), on demand or on a schedule, and restores them. See
+[docs/BACKUP.md](docs/BACKUP.md).
+
 ## System Health
 
 The **System Health** screen shows the computer, the model and every integration, with

@@ -4,12 +4,11 @@ A random 256-bit master key encrypts private data. It is stored only in locked f
 takes your passcode to open it. The open key lives in memory while you are signed in and
 is never written anywhere. Forget the passcode and the encrypted data cannot be recovered.
 
-Encryption is macOS's own AES-256 (CommonCrypto) with an HMAC-SHA256 tamper check.
+Encryption is AES-256 from the computer's own library (see aes.py) with an HMAC-SHA256
+tamper check.
 
 Set or change the passcode in a terminal:  python3 -m nova.auth
 """
-import ctypes
-import ctypes.util
 import getpass
 import hashlib
 import hmac
@@ -22,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config
+from . import aes, config
 
 ITERATIONS = 600_000
 MIN_LENGTH = 8
@@ -40,20 +39,10 @@ class AuthError(Exception):
 
 # --- encryption ----------------------------------------------------------------
 def _aes(decrypt, key, iv, data):
-    """AES-256-CBC through the system library."""
-    lib = ctypes.CDLL("/usr/lib/libSystem.dylib")
-    crypt = lib.CCCrypt
-    crypt.restype = ctypes.c_int32
-    crypt.argtypes = [ctypes.c_uint32] * 3 + [
-        ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t,
-        ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
-    out = ctypes.create_string_buffer(len(data) + 16)
-    moved = ctypes.c_size_t(0)
-    status = crypt(1 if decrypt else 0, 0, 1, key, len(key), iv, data, len(data),
-                   out, len(out), ctypes.byref(moved))
-    if status:
-        raise AuthError("Encryption failed (%d)." % status, 500)
-    return out.raw[:moved.value]
+    try:
+        return aes.cbc(decrypt, key, iv, data)
+    except aes.AESError as err:
+        raise AuthError(str(err), 500)
 
 
 def subkey(key, purpose):

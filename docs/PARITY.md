@@ -53,6 +53,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-017 | AI Brain expansion (done) |
 | NOVA-018 | System Health Dashboard (done) |
 | NOVA-019 | Multiple devices and secure remote access (done; remote access off until the owner enables it) |
+| NOVA-020 | Encrypted backup and recovery, to a local or OneDrive folder (done; tested with made-up data only, not on Windows) |
 
 Security and release readiness is not yet scheduled.
 
