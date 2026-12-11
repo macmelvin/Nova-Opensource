@@ -31,6 +31,12 @@ model loads.
 | `NOVA_MAX_REPLY_TOKENS` | `1024` |
 | `NOVA_DATA_DIR` | `./data` |
 
+## Interface
+
+NOVA follows the V2.0 design: a sidebar for Today, Chat, Tasks, Memory, AI Brain, WhatsApp (demo)
+and Settings. Choose Match Mac, Light or Dark under Settings. Details: [docs/UI-V2.md](docs/UI-V2.md).
+Roadmap: [docs/PARITY.md](docs/PARITY.md).
+
 ## Tasks
 
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.

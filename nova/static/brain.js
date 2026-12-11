@@ -70,7 +70,8 @@ async function loadBrain() {
     row.append(body, remove);
     list.append(row);
   }
-  $("brain-folders").replaceChildren(list);
+  $("brain-folders").replaceChildren(status.folders.length ? list
+    : node("p", "empty", "No folders yet. Add one above and NOVA can answer questions from your documents."));
   $("brain-skipped").hidden = !status.skipped.length;
   $("brain-skipped").replaceChildren(node("summary", "", `${status.skipped.length} files not indexed`),
     ...status.skipped.map((f) => node("div", "task-meta", `${f.path} — ${f.note}`)));

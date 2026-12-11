@@ -156,7 +156,9 @@ function renderTasks() {
   }
   $("task-list").replaceChildren(...sections);
   const due = tasks.filter((t) => ["Overdue", "Today"].includes(groupOf(t))).length;
-  $("tab-tasks").textContent = due ? `Tasks (${due})` : "Tasks";
+  $("tasks-badge").textContent = due;
+  $("tasks-badge").hidden = !due;
+  $("tasks-badge").title = `${due} overdue or due today`;
 }
 for (const id of ["f-status", "f-priority", "f-sort"]) $(id).onchange = renderTasks;
 $("f-text").oninput = renderTasks;
@@ -241,12 +243,13 @@ function showView(name) {
     $(`tab-${view}`).setAttribute("aria-current", String(view === name));
   }
   showError("");
-  if (name === "today") loadToday().catch((err) => showError(err.message));
-  if (name === "tasks") loadTasks().catch((err) => showError(err.message));
-  if (name === "memory") loadMemory().catch((err) => showError(err.message));
-  if (name === "brain") loadBrain().catch((err) => showError(err.message));
-  if (name === "whatsapp") loadWhatsApp().catch((err) => showError(err.message));
-  if (name === "settings") loadSettings().catch((err) => showError(err.message));
+  closeSidebar();
+  const load = { today: () => loadToday(), tasks: () => loadTasks(), memory: () => loadMemory(),
+    brain: () => loadBrain(), whatsapp: () => loadWhatsApp(), settings: () => loadSettings() }[name];
+  if (!load) return;
+  const view = $(`${name}-view`);
+  view.setAttribute("aria-busy", "true"); // shows the loading bar
+  load().catch((err) => showError(err.message)).finally(() => view.removeAttribute("aria-busy"));
 }
 $("tab-chat").onclick = () => showView("chat");
 $("tab-tasks").onclick = () => showView("tasks");

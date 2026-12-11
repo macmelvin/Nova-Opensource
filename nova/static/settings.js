@@ -1,29 +1,66 @@
-/* Settings: shows how NOVA is set up. Changes are made in the terminal, so a web page can't
-   weaken them. */
-function settingRow(name, value, help) {
+/* Settings: shows how NOVA is set up. Security settings are changed in the terminal, so a web
+   page can't weaken them. Only the appearance is chosen here. */
+const STATUS_LABELS = { ok: "Working", demo: "Demo only", off: "Not set up", none: "Not available" };
+
+function settingRow(name, value, help, status) {
   const row = node("div", "setting");
-  row.append(node("div", "setting-name", name), node("div", "", value));
+  row.append(node("div", "setting-name", name));
+  if (status) row.append(node("span", `chip ${status === "none" ? "off" : status}`, STATUS_LABELS[status]));
+  row.append(node("div", "setting-value", value));
   if (help) row.append(node("div", "note", help));
+  return row;
+}
+
+function appearanceRow() {
+  const row = settingRow("Appearance", "");
+  const group = node("div", "segmented");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Appearance");
+  for (const [value, label] of [["auto", "Match Mac"], ["light", "Light"], ["dark", "Dark"]]) {
+    const choice = node("button", "", label);
+    choice.type = "button";
+    choice.setAttribute("aria-pressed", String(savedTheme() === value));
+    choice.onclick = () => {
+      localStorage.setItem("nova.theme", value);
+      applyTheme(value);
+      for (const other of group.children) other.setAttribute("aria-pressed", String(other === choice));
+    };
+    group.append(choice);
+  }
+  row.querySelector(".setting-value").append(group);
   return row;
 }
 
 async function loadSettings() {
   const s = await (await api("/api/settings")).json();
-  const rows = [
+  const wiki = s.search && s.search.startsWith("Wikipedia");
+  const group = (title) => node("h2", "settings-group", title);
+  $("settings-list").replaceChildren(
+    group("Look"),
+    appearanceRow(),
+    group("This computer"),
     settingRow("AI model", `${s.model} · runs on this computer`,
-      "For the larger model, restart with: NOVA_MODEL=qwen3.5:9b ./run.sh"),
-    settingRow("Passcode", s.passcode ? "On" : "Off — anyone using this Mac can open NOVA",
-      `${s.passcode ? "Change" : "Set"} it in a terminal, in the NOVA folder: python3 -m nova.auth`),
+      "For the larger model, restart with: NOVA_MODEL=qwen3.5:9b ./run.sh", "ok"),
+    settingRow("Passcode", s.passcode ? "On. NOVA locks after 8 idle hours." : "Off — anyone using this Mac can open NOVA",
+      `${s.passcode ? "Change" : "Set"} it in a terminal, in the NOVA folder: python3 -m nova.auth`, s.passcode ? "ok" : "off"),
     settingRow("Disk encryption (FileVault)", s.filevault,
       "Chats, tasks, memory and the document index are protected by this, not by NOVA."),
-    settingRow("Web search", s.search || "Off",
-      s.search && s.search.startsWith("Wikipedia") ? "For wider search, add a free Tavily key: tools/setup_search.sh" : ""),
-    settingRow("Voice", s.voice ? "Ready" : "Speech input is not set up",
-      s.voice ? "Hold the microphone button to talk." : "Run: tools/setup_voice.sh"),
-    settingRow("WhatsApp", "Demo only — made-up messages", "No real number is connected and nothing is sent."),
     settingRow("Your data", s.data),
-    settingRow("Version", s.build),
-  ];
-  $("settings-list").replaceChildren(...rows);
+    group("Features"),
+    settingRow("Daily briefing, tasks and memory", "Stored on this computer.", "", "ok"),
+    settingRow("AI Brain", "Reads only the folders you add.", "", "ok"),
+    settingRow("Web search", s.search || "Off",
+      wiki ? "Encyclopaedia only. For wider search, add a free Tavily key: tools/setup_search.sh" : "You approve each search before it is sent.",
+      s.search ? "ok" : "off"),
+    settingRow("Voice", s.voice ? "Hold the microphone button to talk." : "Speech input needs setting up.",
+      s.voice ? "" : "Run: tools/setup_voice.sh", s.voice ? "ok" : "off"),
+    settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
+    group("Not available yet"),
+    settingRow("Calendar and email", "Planned next.", "", "none"),
+    settingRow("Smart Inbox", "Planned.", "", "none"),
+    settingRow("System Health", "Planned.", "", "none"),
+    settingRow("Live WhatsApp", "On hold until there is a suitable connector and you approve it.", "", "none"),
+    node("p", "task-meta", `Version ${s.build}`),
+  );
 }
 $("tab-settings").onclick = () => showView("settings");

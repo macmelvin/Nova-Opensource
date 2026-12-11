@@ -64,6 +64,7 @@ $("today-summarise").onclick = async () => {
   button.disabled = true;
   $("today-summary").textContent = "Writing…";
   try {
+    button.textContent = "Writing…";
     const language = $("today-language").value;
     const { summary } = await (await send("POST", "/api/briefing/summary", { language })).json();
     $("today-summary").textContent = summary
@@ -73,6 +74,7 @@ $("today-summarise").onclick = async () => {
     $("today-summary").textContent = "";
     showError(err.message);
   }
+  button.textContent = "Summarise with Qwen";
   button.disabled = false;
 };
 

@@ -165,8 +165,9 @@ $("wa-search-form").onsubmit = (event) => {
     if (!query) return $("wa-results").replaceChildren();
     const { results } = await waCall("search", { query });
     $("wa-results").replaceChildren(...(results.length ? results.map((m) => {
-      const el = node("div", "wa-msg");
-      el.append(node("div", "note", `${m.account_label} · ${m.chat_name} · ${m.sender} · ${m.time}`), node("div", "", m.text));
+      const el = node("button", "wa-msg result");
+      el.type = "button";
+      el.append(node("span", "task-meta", `${m.account_label} · ${m.chat_name} · ${m.sender} · ${m.time}`), node("span", "", m.text));
       el.onclick = () => openWaChat(m.account, m.chat).catch((err) => showError(err.message));
       return el;
     }) : [node("p", "empty", "Nothing found in the conversations you've allowed.")]));

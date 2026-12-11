@@ -5,38 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="nova-build" content="__BUILD__">
   <title>NOVA</title>
+  <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="/style.css">
+  <script src="/theme.js"></script>
 </head>
 <body>
   <p id="update" role="alert" hidden></p>
-  <aside>
-    <div class="brand"><span class="orb"></span>NOVA</div>
-    <nav>
-      <button id="tab-today" type="button" aria-current="false">Today</button>
-      <button id="tab-chat" type="button" aria-current="true">Chat</button>
-      <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
-      <button id="tab-memory" type="button" aria-current="false">Memory</button>
-      <button id="tab-brain" type="button" aria-current="false">Brain</button>
-      <button id="tab-whatsapp" type="button" aria-current="false">WhatsApp <small>demo</small></button>
-      <button id="tab-settings" type="button" aria-current="false">Settings</button>
+  <a id="skip" href="#content">Skip to content</a>
+  <aside id="side" aria-label="Navigation">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><div>NOVA<small>LOCAL ASSISTANT</small></div></div>
+    <button id="new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>
+    <nav aria-label="Sections">
+      <button id="tab-today" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg><span>Today</span></button>
+      <button id="tab-chat" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Chat</span></button>
+      <button id="tab-tasks" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Tasks</span><b id="tasks-badge" class="badge" hidden></b></button>
+      <button id="tab-memory" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Memory</span></button>
+      <button id="tab-brain" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg><span>AI Brain</span></button>
+      <button id="tab-whatsapp" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></svg><span>WhatsApp</span><small class="chip demo">Demo</small></button>
+      <button id="tab-settings" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
     </nav>
-    <button id="new" type="button">+ New chat</button>
-    <ul id="list"></ul>
-    <button id="lock-now" type="button" hidden>Lock NOVA</button>
+    <div class="side-label" id="recent-label">Recent chats</div>
+    <ul id="list" aria-labelledby="recent-label"></ul>
+    <div class="side-foot">
+      <div class="engine"><span id="status" role="status">Checking…</span></div>
+      <button id="lock-now" type="button" hidden>Lock NOVA</button>
+    </div>
   </aside>
+  <div id="scrim" aria-hidden="true"></div>
   <main id="chat-view">
     <header>
-      <span id="title">New chat</span>
+      <span class="mini-orb" aria-hidden="true"></span>
+      <h1 id="title">New chat</h1>
       <span id="actions">
         <button id="rename" type="button" hidden>Rename</button>
         <button id="delete" type="button" hidden>Delete</button>
       </span>
-      <span id="status">Checking…</span>
     </header>
     <section id="messages" aria-live="polite"></section>
     <form id="form">
-      <button id="mic" type="button" disabled title="Hold to talk" aria-label="Hold to talk">🎤</button>
-      <textarea id="input" rows="2" maxlength="8000" placeholder="Message NOVA" aria-label="Message NOVA"></textarea>
+      <button id="mic" type="button" disabled title="Hold to talk" aria-label="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+      <textarea id="input" rows="1" maxlength="8000" placeholder="Message NOVA · 给 NOVA 发消息" aria-label="Message NOVA"></textarea>
       <button id="send" type="submit">Send</button>
       <button id="stop" type="button" hidden>Stop</button>
     </form>
@@ -48,9 +56,10 @@
       <button id="hush" type="button" hidden>Stop speaking</button>
       <span id="voice-status" aria-live="polite"></span>
     </div>
+    <p class="foot">Runs on this Mac · web searches ask first · WhatsApp is demo only</p>
   </main>
   <main id="today-view" hidden>
-    <header><span class="heading">Today</span><span id="today-date" class="note"></span></header>
+    <header><h1 class="heading">Today</h1><span id="today-date" class="note"></span></header>
     <div class="brain-body">
       <p id="today-counts" class="today-counts"></p>
       <p id="today-done" class="task-meta"></p>
@@ -59,7 +68,7 @@
         <select id="today-language" aria-label="Summary language"><option value="en">English</option><option value="zh">中文</option></select>
       </div>
       <p id="today-summary" aria-live="polite"></p>
-      <div id="today-cards"></div>
+      <div id="today-cards"><p class="empty">Loading…</p></div>
       <form id="brief-form" class="brain-row">
         <label class="inline"><input id="brief-on" type="checkbox"> Daily briefing notification at</label>
         <input id="brief-time" type="time" value="08:00" required aria-label="Briefing time">
@@ -70,7 +79,7 @@
     </div>
   </main>
   <main id="tasks-view" hidden>
-    <header><span class="heading">Tasks</span><span class="note">Singapore time · reminders only while NOVA is running</span></header>
+    <header><h1 class="heading">Tasks</h1><span class="note">Singapore time · reminders only while NOVA is running</span></header>
     <form id="quick-form">
       <input id="quick-input" maxlength="500" placeholder="Remind me to call Ali tomorrow at 3pm · 提醒我明天下午三点开会" aria-label="Describe a task">
       <button id="quick-add" type="submit">Add</button>
@@ -81,19 +90,19 @@
       <select id="f-sort" aria-label="Sort by"><option value="deadline">Sort: deadline</option><option value="priority">Sort: priority</option><option value="newest">Sort: newest</option><option value="title">Sort: title</option></select>
       <input id="f-text" type="search" placeholder="Filter" aria-label="Filter by words">
     </div>
-    <section id="task-list"></section>
+    <section id="task-list"><p class="empty">Loading…</p></section>
   </main>
   <main id="memory-view" hidden>
-    <header><span class="heading">Memory</span><label class="inline note"><input id="memory-enabled" type="checkbox"> Use memory</label></header>
+    <header><h1 class="heading">Memory</h1><label class="inline note"><input id="memory-enabled" type="checkbox"> Use memory</label></header>
     <form id="memory-form">
       <input id="memory-input" maxlength="300" placeholder="Add something NOVA should remember" aria-label="Add a memory">
       <button type="submit">Add</button>
     </form>
     <p class="hint">Stored only on this computer, unencrypted. Passwords, ID and card numbers are refused. “Always use” includes a memory in every chat; others are used when relevant.</p>
-    <section id="memory-list"></section>
+    <section id="memory-list"><p class="empty">Loading…</p></section>
   </main>
   <main id="brain-view" hidden>
-    <header><span class="heading">AI Brain</span><span id="brain-summary" class="note"></span><button id="brain-refresh" type="button">Refresh index</button></header>
+    <header><h1 class="heading">AI Brain</h1><span id="brain-summary" class="note"></span><button id="brain-refresh" type="button">Refresh index</button></header>
     <div class="brain-body">
       <form id="brain-add-form" class="brain-row">
         <input id="brain-path" placeholder="Folder to read, e.g. ~/Documents/Notes" aria-label="Folder path">
@@ -112,7 +121,7 @@
     </div>
   </main>
   <main id="whatsapp-view" hidden>
-    <header><span class="heading">WhatsApp</span><span class="demo-badge">DEMO ONLY</span><span class="note">Made-up messages. No real number is connected and nothing is sent.</span></header>
+    <header><h1 class="heading">WhatsApp</h1><span class="demo-badge">DEMO ONLY</span><span class="note">Made-up messages. No real number is connected and nothing is sent.</span></header>
     <div class="brain-body">
       <div id="wa-ready">
       <p class="hint">Tick a conversation to let NOVA read it. Nothing is sent until you confirm it.</p>
@@ -127,8 +136,8 @@
     </div>
   </main>
   <main id="settings-view" hidden>
-    <header><span class="heading">Settings</span></header>
-    <div class="brain-body" id="settings-list"></div>
+    <header><h1 class="heading">Settings</h1></header>
+    <div class="brain-body" id="settings-list"><p class="empty">Loading…</p></div>
   </main>
   <dialog id="wa-confirm">
     <h2>Send this message?</h2>
@@ -141,13 +150,14 @@
   </dialog>
   <div id="lock" hidden>
     <form id="lock-form">
+      <span class="logo big" aria-hidden="true"></span>
       <h2>NOVA is locked</h2>
       <input id="lock-passcode" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode" required>
       <button type="submit">Unlock</button>
       <p id="lock-error" role="alert"></p>
     </form>
   </div>
-  <p id="error" role="alert" hidden></p>
+  <div id="error" role="alert" hidden><span id="error-text"></span><button id="error-close" type="button" aria-label="Dismiss">×</button></div>
   <dialog id="task-dialog">
     <form id="task-form">
       <h2 id="t-heading">New task</h2>
@@ -165,6 +175,19 @@
       <div class="row end"><button id="t-cancel" type="button">Cancel</button><button id="t-save" type="submit">Save task</button></div>
     </form>
   </dialog>
+  <template id="welcome-template">
+    <div class="empty welcome">
+      <div class="hero-orb" aria-hidden="true"><span>NOVA</span></div>
+      <h2 class="greeting">Hello.</h2>
+      <p>How can NOVA help? Everything stays on this computer.</p>
+      <div class="tiles">
+        <button type="button" class="tile" data-do="briefing"><span class="ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></span><b>Daily briefing</b><span>What's due, overdue and in progress</span></button>
+        <button type="button" class="tile" data-do="tasks"><span class="ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><b>My tasks</b><span>Add, start, snooze or finish</span></button>
+        <button type="button" class="tile" data-do="documents"><span class="ic violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg></span><b>My documents</b><span>Search folders you've approved</span></button>
+        <button type="button" class="tile" data-do="web"><span class="ic amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></span><b>Search the web</b><span>You approve the search first</span></button>
+      </div>
+    </div>
+  </template>
   <script src="/markdown.js"></script>
   <script src="/app.js"></script>
   <script src="/tasks.js"></script>
@@ -175,5 +198,6 @@
   <script src="/settings.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>
+  <script src="/shell.js"></script>
 </body>
 </html>

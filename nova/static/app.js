@@ -71,7 +71,8 @@ const send = (method, path, body, signal) => api(path, {
 });
 
 function showError(message) {
-  $("error").textContent = message || "";
+  if (!$("lock").hidden) message = ""; // the lock screen already says why
+  $("error-text").textContent = message || "";
   $("error").hidden = !message;
 }
 
@@ -94,9 +95,9 @@ function addMessage(role, text, extra) {
 }
 
 function showEmpty() {
-  const el = document.createElement("div");
-  el.className = "empty";
-  el.textContent = "Ask NOVA anything. Everything stays on this computer.";
+  const el = $("welcome-template").content.firstElementChild.cloneNode(true);
+  const hour = new Date().getHours();
+  el.querySelector(".greeting").textContent = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}.`;
   $("messages").replaceChildren(el);
 }
 

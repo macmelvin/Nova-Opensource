@@ -25,13 +25,13 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Daily briefing | Partial | Tasks only; no calendar, email or messages. Added in NOVA-011 |
 | Calendar | Missing | |
 | Email | Missing | |
-| PriceWatch status, BCOS health, System Health screen | Missing | Would need a connection to BCOS, which is excluded |
+| System Health Dashboard | Missing | Planned as NOVA-016, about NOVA and this computer; no BCOS connection |
 | Settings screen | Working | New. Read-only |
 | Passcode lock | Working | Optional; off until you set one |
 | Encryption at rest | Partial | WhatsApp vaults by NOVA; everything else relies on FileVault |
 | Approve-before-acting | Working | WhatsApp send and web search; enforced in code |
 | Client separation | Missing | |
-| NOVA UI V2.0 design (orb, side panel) | Missing | NOVA has a simpler layout |
+| NOVA UI V2.0 design | Working | Integrated in NOVA-012; [differences](UI-V2.md) |
 | What BCOS does in production today | Unverified | Not accessed |
 
 ## One conflict to settle before real WhatsApp
@@ -41,16 +41,20 @@ NOVA**, groups are excluded, and WhatsApp goes only through BCOS and BridgeGuard
 NOVA-009 demo offers reading and replying on *both* demo accounts, including a group. That is
 harmless with made-up data. Before any real connection, decide which rule applies.
 
-## Roadmap, by value against effort
+## Roadmap (revised 2026-12-11)
 
-| # | Next step | Value | Effort |
-|---|---|---|---|
-| 1 | Set the passcode, then use NOVA daily for a week and note what annoys you | High | Minutes |
-| 2 | Index one real, low-sensitivity folder in the AI Brain (needs your approval) | High | Small |
-| 3 | ~~Daily briefing from tasks~~ done in NOVA-011 | – | – |
-| 4 | Add the free web search key | Medium | Minutes |
-| 5 | Start NOVA at login, so reminders aren't missed | Medium | Small |
-| 6 | Read-only calendar from a local export, in the briefing | High | Medium |
-| 7 | Search by meaning in the AI Brain (needs a small extra model) | Medium | Medium |
-| 8 | Move data to the encrypted image ([plan](DATA-PROTECTION.md)) | Medium | Small |
-| 9 | Real WhatsApp, read-only, after the account rule is settled | High | Large, with account risk |
+| Assignment | Scope |
+|---|---|
+| NOVA-012 | UI V2.0 integration |
+| NOVA-013 | Calendar and email integration |
+| NOVA-014 | Smart Inbox |
+| NOVA-015 | AI Brain expansion |
+| NOVA-016 | System Health Dashboard |
+| NOVA-017 | Security and release readiness |
+
+Live WhatsApp stays deferred until there is a suitable connector and the owner approves it
+(the account rule above must be settled first).
+
+**Permanent scope decision:** PriceWatch is excluded from NOVA-OPENSOURCE. It is not part of
+the roadmap, the parity requirements or the release criteria. BCOS and its own PriceWatch
+features are unaffected.
