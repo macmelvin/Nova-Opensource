@@ -7,7 +7,7 @@
 | "NOVA can't be opened" on first launch | The app is not notarised. In Finder, right-click NOVA, choose Open, then Open again. If there is no such button: System Settings › Privacy & Security › Open Anyway |
 | No reply from the assistant | Open Setup. Check Ollama says Running and a model is In use |
 | Slow replies | Close other large apps. Use Qwen 4B |
-| Forgot your passcode | There is no reset. Restore a backup with your recovery key on a fresh installation |
+| Forgot your passcode | There is no reset. Restore a backup with your recovery key: see RECOVERY.md |
 | Reminders stopped after a restart | Open NOVA and sign in |
 | An automation asks what to read | Name it: tasks, calendar, email, documents, or a tool you switched on |
 | A saved memory is not used | Open Memory and press Approve |

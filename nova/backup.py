@@ -660,6 +660,8 @@ class Backups:
                 with zipfile.ZipFile(str(temporary)) as archive:
                     manifest = check_archive(archive)
                     summary = self._unpack(archive, manifest, master, staging)
+                if vault.is_on(self.data):
+                    vault.seal_staged(staging / "data", master)
             except zipfile.BadZipFile:
                 raise BackupError("This backup is damaged or incomplete. Try an earlier one.")
             finally:

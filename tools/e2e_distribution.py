@@ -149,6 +149,17 @@ def main():
             first.call("/api/setup/goback", {})
             check("rolls back with data intact", first.restart() and first.version() == __version__
                   and "first-customer-secret" in first.titles())
+
+            saved = root / "backups"
+            saved.mkdir()
+            recovery = first.call("/api/backup/newkey", {})[1].get("key", "")
+            first.call("/api/backup/confirmkey", {"ending": recovery.split("-")[-1]})
+            first.call("/api/backup/settings", {"folder": str(saved), "schedule": "off", "time": "20:00",
+                                                "keep": 5, "documents": False, "messages": False})
+            check("backup made", first.call("/api/backup/run", {})[0] == 200)
+            files = [p for p in saved.rglob("*") if p.is_file()]
+            check("backup file is encrypted", len(files) == 1
+                  and b"first-customer-secret" not in files[0].read_bytes())
         finally:
             first.stop()
 
@@ -157,6 +168,16 @@ def main():
             check("second clean install starts empty", second.start()
                   and second.call("/api/setup/passcode", {"passcode": PASS})[0] == 200
                   and second.titles() == [])
+            wrong = second.call("/api/backup/newkey", {})[1].get("key", "")
+            check("backup refuses the wrong recovery key",
+                  second.call("/api/backup/check", {"path": str(files[0]), "key": wrong})[0] != 200)
+            check("backup accepted with its recovery key",
+                  second.call("/api/backup/check", {"path": str(files[0]), "key": recovery})[0] == 200)
+            check("restore never sits unencrypted", b"first-customer-secret" not in second.disk())
+            second.call("/api/backup/apply", {})
+            check("restored on a new installation after restart", second.restart()
+                  and "first-customer-secret" in second.titles())
+            check("restored data is encrypted", b"first-customer-secret" not in second.disk())
         finally:
             second.stop()
         # The same passcode, different keys: one customer's file is useless to another.

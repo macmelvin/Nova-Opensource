@@ -76,25 +76,7 @@ python3 tools/build_mac.py
 
 Output: `build/NOVA.app` and `build/NOVA-<version>-arm64.dmg`.
 
-For signed updates, once:
-
-```
-python3 tools/make_update.py new-key ~/nova-signing-key
-python3 tools/build_mac.py --update-key ~/nova-signing-key/nova-update-public.json
-```
-
-Then for each release (raise `__version__` in `nova/__init__.py`):
-
-```
-python3 tools/make_update.py build ~/nova-signing-key/nova-update-private.pem 0.23.0 build
-```
-
-Keep the private key and its passphrase safe and out of Git. Whoever has them can make
-updates your NOVA will accept; if you lose them, install the next version by replacing
-the app.
-
-An update replaces the NOVA program only. A change to the app shell (`NOVA.swift`) or the
-start-up code (`nova/boot.py`) needs a new DMG.
+To release a customer version with signed updates, see [RELEASING.md](RELEASING.md).
 
 ## Limits
 

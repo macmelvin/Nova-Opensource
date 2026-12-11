@@ -41,7 +41,7 @@ and goes back by itself if the new version fails to start. There is no update se
 GitHub sign-in on the customer's computer.
 
 See also [PRIVACY.md](PRIVACY.md) and [SUPPORT.md](SUPPORT.md). `python3 tools/e2e_distribution.py`
-installs from a disk image and checks updates, rollback and isolation (16 of 16 on this Mac).
+installs from a disk image and checks updates, rollback and isolation (23 of 23 on this Mac).
 
 ## Not done
 

@@ -104,6 +104,28 @@ class UpdateBackupTest(unittest.TestCase):
         self.assertEqual(len([p for p in nova.backups.rglob("*") if p.is_file()]), 1)
 
 
+class RestoreTest(unittest.TestCase):
+    def test_a_restore_is_never_unencrypted_on_disk(self):
+        old, new = Install(self), Install(self)
+        old.set_up()
+        old.call("/api/tasks", {"title": "viridian-task"})
+        old.call("/api/memory", {"text": "My cat is called Viridian"})
+        recovery = old.back_up()
+        old.server.backups.create(old.server.studio.key)
+        saved = next(p for p in old.backups.rglob("*") if p.is_file())
+        new.set_up()
+        new.server.backups.stage(new.server.studio.key, str(saved), recovery)
+        on_disk = lambda: b"".join(p.read_bytes() for p in new.data.rglob("*") if p.is_file())
+        self.assertNotIn(b"viridian", on_disk().lower())  # prepared, not yet applied
+        new.server.backups.request("apply")
+        vault.forget(new.data)
+        self.assertTrue(backup.apply_pending(new.data))
+        self.assertNotIn(b"viridian", on_disk().lower())  # applied, nobody signed in yet
+        self.assertEqual(new.call("/api/auth/login", {"passcode": PASS})[0], 200)
+        self.assertEqual([t["title"] for t in new.call("/api/tasks", method="GET")[1]["tasks"]],
+                         ["viridian-task"])
+
+
 class IndependentBackupTest(unittest.TestCase):
     def test_one_customers_key_cannot_open_anothers_backup(self):
         first, second = Install(self), Install(self)

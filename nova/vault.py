@@ -121,6 +121,18 @@ def unlock(data, key):
             _encrypt_all(Path(data))
 
 
+def seal_staged(staged, key):
+    """Encrypt a restore while it is being prepared, so it never waits on disk unencrypted.
+    Each file is tied to its place inside the folder, so it still opens once moved."""
+    flag = Path(staged) / FLAG
+    write_private(flag, b'{"version": 1}')
+    try:
+        unlock(staged, key)
+    finally:
+        forget(staged)
+        flag.unlink()
+
+
 def forget(data):
     _keys.pop(os.path.realpath(str(data)), None)
 
