@@ -21,11 +21,11 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Web search with citations | Partial | Wikipedia unless a free Tavily key is added |
 | Voice: hold to talk, spoken replies | Partial | Needs `tools/setup_voice.sh`; no interruption mid-reply, no wake word; Chinese–English mixing not accepted |
 | WhatsApp read, search, summarise, draft, send | Demo | No real number. Sending reaches nothing |
-| Smart Inbox / Outstanding Replies | Missing | Unread summary exists in the demo only |
+| Smart Inbox / Outstanding Replies | Partial | [Smart Inbox](INBOX.md) built; WhatsApp in it is demo only |
 | Daily briefing | Partial | Tasks, calendar and important email (demo until connected); no messages |
 | Calendar | Partial | Built in NOVA-013; demo data until the owner connects Apple Calendar |
 | Email | Partial | Built in NOVA-013; demo data until the owner connects an account |
-| System Health Dashboard | Missing | Planned as NOVA-016, about NOVA and this computer; no BCOS connection |
+| System Health Dashboard | Missing | Planned, not yet numbered; about NOVA and this computer; no BCOS connection |
 | Settings screen | Working | New. Read-only |
 | Passcode lock | Working | Optional; off until you set one |
 | Encryption at rest | Partial | WhatsApp vaults by NOVA; everything else relies on FileVault |
@@ -49,10 +49,9 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-013 | Calendar and email integration (built, tested on demo data; no real account connected yet) |
 | NOVA-014 | MCP integration layer (built; [details](MCP.md)) |
 | NOVA-015 | Automation Studio (built; [details](AUTOMATION.md)) |
-| NOVA-016 | System Health Dashboard |
-| NOVA-017 | Security and release readiness |
+| NOVA-016 | Smart Inbox (done) |
 
-Smart Inbox and AI Brain expansion, previously NOVA-014 and 015, are not yet rescheduled.
+System Health Dashboard, security and release readiness, and AI Brain expansion are not yet scheduled.
 
 Live WhatsApp stays deferred until there is a suitable connector and the owner approves it
 (the account rule above must be settled first).

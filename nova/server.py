@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, mail, mcphub, studio
+from . import calendars, connections, inbox, mail, mcphub, studio
 from .workflows import WorkflowError
 from .mcpclient import MCPError
 from . import whatsapp
@@ -42,6 +42,7 @@ FILES = {
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
     "/mcp.js": ("mcp.js", "text/javascript; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
+    "/inbox.js": ("inbox.js", "text/javascript; charset=utf-8"),
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
@@ -164,6 +165,8 @@ class NovaServer(ThreadingHTTPServer):
         self.generating = threading.Lock()
         self.studio = studio.Studio(store.directory, self.tasks, self.calendar, self.mail, self.brain,
                                     self.hub, engine, self.generating, notify=notify)
+        self.inbox = inbox.Inbox(store.directory, self.mail, self.calendar, self.tasks, self.studio,
+                                 self.hub, self.wa, engine)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -259,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
         if key is None and kind == "auto":
             return self._error(403, "Automations need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
+        if key is None and kind == "inbox":
+            return self._error(403, "Smart Inbox needs a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
         if key is None:
             return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
                                     "NOVA folder, run: python3 -m nova.auth")
@@ -267,7 +273,9 @@ class Handler(BaseHTTPRequestHandler):
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if kind == "auto":
+            if kind == "inbox":
+                result = inbox.handle(self.server.inbox, key, operation, body)
+            elif kind == "auto":
                 result = studio.handle(self.server.studio, key, operation, body)
             elif kind == "mcp":
                 result = mcphub.handle(self.server.hub, self.server.engine, operation, body)
@@ -275,7 +283,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = calendars.handle(self.server.calendar, operation, body)
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
-        except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, AuthError) as err:
+        except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, inbox.InboxError,
+                AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:
             return self._error(502, str(err))
@@ -283,6 +292,16 @@ class Handler(BaseHTTPRequestHandler):
             if thinks:
                 self.server.generating.release()
         self._json(200, result)
+
+    def _inbox_line(self, chinese):
+        """Counts from Smart Inbox for the briefing, only in an unlocked session."""
+        key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        if key is None:
+            return ""
+        try:
+            return "\n\n" + self.server.inbox.headline(key, chinese)
+        except (inbox.InboxError, AuthError):
+            return ""
 
     def _settings(self):
         """What is switched on. Read-only, and holds no secrets."""
@@ -584,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail|mcp|auto)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/wa/"):
@@ -682,11 +701,13 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(body.get("web_query"), str):
                 return self._web_answer(cid, text, body["web_query"].strip())
             if briefing.wants(text):  # answered from your tasks, without the model
+                chinese = bool(re.search(r"[\u4e00-\u9fff]", text))
                 try:
-                    reply = briefing.as_text(briefing.build(self.server.tasks.list()),
-                                             bool(re.search(r"[\u4e00-\u9fff]", text)))
+                    reply = briefing.as_text(briefing.build(self.server.tasks.list()), chinese)
                 except TaskError as err:
                     reply = str(err)
+                else:
+                    reply += self._inbox_line(chinese)
                 return self._stream_reply(cid, None, text, sources=[], fixed=reply,
                                           origin="briefing")
             if body.get("brain") is True:

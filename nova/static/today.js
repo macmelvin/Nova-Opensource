@@ -62,8 +62,41 @@ async function loadAgenda() {
   $("today-agenda").replaceChildren(...cards);
 }
 
+// What Smart Inbox is holding, as part of the briefing.
+async function loadInboxBrief() {
+  let data;
+  try { data = await inboxCall("list"); }
+  catch { return $("today-inbox").replaceChildren(); } // the cards below explain a locked screen
+  const card = node("section", "brief-card");
+  const found = data.categories.filter((c) => data.counts[c.id].total && c.id !== "info" && c.id !== "upcoming")
+    .map((c) => {
+      const n = data.counts[c.id].total;
+      const words = { security: n === 1 ? "security warning" : "security warnings", action: "needing action",
+        followup: n === 1 ? "follow-up" : "follow-ups" };
+      return `${n} ${words[c.id] || c.name.toLowerCase()}`;
+    });
+  card.append(node("h2", "", "Smart Inbox"),
+    node("p", "task-meta", found.length ? found.join(" · ") : "Nothing needs attention."));
+  const first = data.items.filter((i) => i.place === "inbox" && ["security", "urgent"].includes(i.category));
+  for (const item of first.slice(0, 3)) {
+    card.append(node("p", item.category === "security" ? "warn" : "",
+      `${item.category === "security" ? "Security warning" : "Urgent"}: ${item.title}`));
+  }
+  const open = button("Open Smart Inbox", () => showView("inbox"));
+  card.append(open);
+  $("today-inbox").replaceChildren(card);
+}
+
+// Calendar, email and inbox requests keep you signed in, so an untouched screen stops asking
+// for them and NOVA can still lock itself.
+let lastTouched = Date.now();
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { lastTouched = Date.now(); });
+
 async function loadToday() {
-  loadAgenda(); // not awaited: a slow mail server must not delay the tasks
+  if (Date.now() - lastTouched < 5 * 60000) {
+    loadInboxBrief();
+    loadAgenda(); // not awaited: a slow mail server must not delay the tasks
+  }
   const data = await (await api("/api/briefing")).json();
   $("today-date").textContent = `${data.date_text} · ${data.time} Singapore time`;
   const s = data.sections;

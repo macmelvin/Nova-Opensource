@@ -63,6 +63,12 @@ messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.
 The **Settings** tab shows the model, passcode, FileVault, search and voice state.
 [What works and what's missing](docs/PARITY.md) · [Protecting your data](docs/DATA-PROTECTION.md)
 
+## Smart Inbox
+
+One list of what needs attention from email, calendar, tasks, automations and MCP tools, with
+security warnings, snooze and archive. Anything it suggests waits for your approval. WhatsApp in
+it is demo only. See [docs/INBOX.md](docs/INBOX.md).
+
 ## Calendar and email
 
 Both start with made-up demo data and need a passcode. To connect real accounts (read-only at

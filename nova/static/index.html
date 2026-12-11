@@ -17,6 +17,7 @@
     <button id="new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>
     <nav aria-label="Sections">
       <button id="tab-today" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg><span>Today</span></button>
+      <button id="tab-inbox" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg><span>Smart Inbox</span></button>
       <button id="tab-chat" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Chat</span></button>
       <button id="tab-calendar" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Calendar</span></button>
       <button id="tab-email" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg><span>Email</span></button>
@@ -72,6 +73,7 @@
         <select id="today-language" aria-label="Summary language"><option value="en">English</option><option value="zh">中文</option></select>
       </div>
       <p id="today-summary" aria-live="polite"></p>
+      <div id="today-inbox"></div>
       <div id="today-agenda"></div>
       <div id="today-cards"><p class="empty">Loading…</p></div>
       <form id="brief-form" class="brain-row">
@@ -81,6 +83,29 @@
         <span id="brief-saved" class="task-meta" aria-live="polite"></span>
       </form>
       <p class="hint">Notifications arrive only while NOVA is running and this Mac is awake. If NOVA is closed at that time, you get it when you next open NOVA that day.</p>
+    </div>
+  </main>
+  <main id="inbox-view" hidden>
+    <header><h1 class="heading">Smart Inbox</h1><span class="note">WhatsApp here is demo only.</span></header>
+    <div class="brain-body">
+      <div id="inbox-ready">
+        <div class="brain-row">
+          <input id="inbox-query" type="search" maxlength="100" placeholder="Search · 搜索" aria-label="Search the inbox">
+          <button id="inbox-refresh" type="button">Refresh</button>
+        </div>
+        <div class="row wrap">
+          <select id="inbox-place" aria-label="Show"><option value="inbox">Inbox</option><option value="snoozed">Snoozed</option><option value="archived">Archived</option><option value="dismissed">Dismissed</option></select>
+          <select id="inbox-source" aria-label="Source"><option value="">All sources</option><option value="email">Email</option><option value="calendar">Calendar</option><option value="task">Tasks</option><option value="automation">Automations</option><option value="mcp">MCP</option><option value="whatsapp">WhatsApp demo</option></select>
+          <button id="inbox-summarise" type="button">Summarise with Qwen</button>
+          <select id="inbox-language" aria-label="Summary language"><option value="auto">Auto language</option><option value="en">English</option><option value="zh">中文</option></select>
+        </div>
+        <div id="inbox-categories" class="row wrap" role="group" aria-label="Category"></div>
+        <p id="inbox-summary" aria-live="polite"></p>
+        <div class="row"><span id="inbox-counts" class="task-meta" aria-live="polite"></span><button id="inbox-read-all" type="button">Mark shown as read</button></div>
+        <p class="task-meta">Warnings catch common tricks, not all of them. Reading or archiving here changes nothing in the original.</p>
+        <div id="inbox-problems"></div>
+      </div>
+      <div id="inbox-list"><p class="empty">Loading…</p></div>
     </div>
   </main>
   <main id="tasks-view" hidden>
@@ -327,6 +352,7 @@
   <script src="/mail.js"></script>
   <script src="/mcp.js"></script>
   <script src="/studio.js"></script>
+  <script src="/inbox.js"></script>
   <script src="/settings.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>

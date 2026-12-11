@@ -81,13 +81,15 @@ const toInput = (value) => value.replace(" ", "T");
 const fromInput = (value) => value.replace("T", " ").slice(0, 16);
 let editingEvent = null;
 
-function openEventDialog(event) {
+// `suggested` fills in a new event; it is still reviewed and confirmed like any other.
+function openEventDialog(event, suggested = null) {
   editingEvent = event;
   $("ev-heading").textContent = event ? "Edit event" : "New event";
+  const from = event || suggested;
   const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
-  $("ev-title").value = event?.title || "";
-  $("ev-start").value = event ? toInput(event.start) : `${tomorrow}T09:00`;
-  $("ev-end").value = event ? toInput(event.end) : `${tomorrow}T10:00`;
+  $("ev-title").value = from?.title || "";
+  $("ev-start").value = from ? toInput(from.start) : `${tomorrow}T09:00`;
+  $("ev-end").value = from ? toInput(from.end) : `${tomorrow}T10:00`;
   $("ev-location").value = event?.location || "";
   $("ev-notes").value = event?.notes || "";
   $("ev-error").textContent = "";

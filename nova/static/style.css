@@ -312,3 +312,12 @@ dialog .field textarea { width:100%; resize:vertical; }
 #ae-days label { display:flex; align-items:center; gap:4px; }
 #auto-editor { width:min(560px, 92vw); max-height:90vh; overflow:auto; }
 #ae-preview:empty { display:none; }
+
+/* Smart Inbox */
+#inbox-list > article { margin:12px 0; }
+#inbox-ready .row { margin:8px 0; align-items:center; }
+.inbox-item h3 { margin:6px 0; overflow-wrap:anywhere; }
+.inbox-item p { overflow-wrap:anywhere; }
+.inbox-item.unread h3::before { content:"● "; color:var(--violet); }
+.inbox-item.security { border-color:var(--amber, #d97706); }
+.filter[aria-pressed="true"] { border-color:var(--violet); box-shadow:inset 0 0 0 1px var(--violet); font-weight:600; }

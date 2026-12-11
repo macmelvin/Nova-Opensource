@@ -68,7 +68,6 @@ async function loadSettings() {
       "Add servers in a terminal, in the NOVA folder: python3 -m nova.mcpctl", "ok"),
     settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
     group("Not available yet"),
-    settingRow("Smart Inbox", "Planned.", "", "none"),
     settingRow("System Health", "Planned.", "", "none"),
     settingRow("Live WhatsApp", "On hold until there is a suitable connector and you approve it.", "", "none"),
     node("p", "task-meta", `Version ${s.build}`),
