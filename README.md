@@ -34,7 +34,13 @@ model loads.
 ## Tasks
 
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.
-Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
+Say `every Monday` or `每天` to repeat a task. Tasks can be started, snoozed, filtered and
+sorted. Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
+
+## Daily briefing
+
+Open **Today**, or ask `Give me today's briefing` / `今天的简报`. You can also set a daily
+notification there. Details: [Daily briefing](docs/BRIEFING.md).
 
 ## After an update
 

@@ -126,3 +126,14 @@ nav { flex-wrap:wrap; }
 nav button small { color:#ffe9a8; font-size:10px; }
 .setting { border-bottom:1px solid #262b3a; padding:12px 0; }
 .setting-name { font-weight:600; margin-bottom:2px; }
+#task-filters { display:flex; flex-wrap:wrap; gap:8px; padding:8px 20px 0; }
+.snooze { font-size:12px; padding:2px 4px; }
+.today-counts { font-size:18px; font-weight:600; margin:16px 0 4px; }
+#today-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; align-items:start; }
+.brief-card { border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+.brief-card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:2px 0 6px; }
+.brief-card.overdue h2 { color:var(--bad); }
+.brief-item { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 0; border-top:1px solid var(--line); }
+.brief-item .task-body { flex:1 1 100%; }
+.brief-item button { font-size:12px; padding:2px 8px; }
+#brief-form { align-items:center; flex-wrap:wrap; margin-top:16px; }

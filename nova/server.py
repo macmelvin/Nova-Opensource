@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import config
+from . import briefing, config
 from . import knowledge
 from . import websearch
 from . import whatsapp
@@ -19,7 +19,7 @@ from .memory import (MemoryError_, MemoryStore, blocked_reason, context_block, h
                      parse_command, should_pin)
 from .engine import TRUNCATED, EngineError, OllamaEngine
 from .store import Store, lock_down
-from .tasks import TaskError, TaskStore, start_reminders
+from .tasks import TaskError, TaskStore, show_notification, start_reminders
 from .voice import MAX_AUDIO_BYTES, Voice, VoiceError
 from .when import now_sg
 
@@ -29,6 +29,7 @@ FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
     "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
+    "/today.js": ("today.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
@@ -134,6 +135,7 @@ class NovaServer(ThreadingHTTPServer):
         self.engine = engine
         self.store = store
         self.tasks = tasks or TaskStore(store.directory / "tasks")
+        self.schedule = briefing.Schedule(self.tasks.directory)
         self.memory = memory or MemoryStore(store.directory / "memory")
         self.voice = voice or Voice()
         self.brain = brain or knowledge.Brain(store.directory / "brain", store.directory)
@@ -175,8 +177,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not path.startswith("/api/") or path in ("/api/version", "/api/auth", "/api/auth/login"):
             return False
-        # These two are requested on a timer, so they don't count as you using NOVA.
-        active = not (self.command == "GET" and path in ("/api/status", "/api/tasks"))
+        # These are requested on a timer, so they don't count as you using NOVA.
+        active = not (self.command == "GET"
+                      and path in ("/api/status", "/api/tasks", "/api/briefing"))
         try:
             if not self.server.auth.configured() or self.server.auth.key(self._token(), active):
                 return False
@@ -330,6 +333,20 @@ class Handler(BaseHTTPRequestHandler):
             return (201 if created else 200), item
         self._memory(action)
 
+    def _briefing_summary(self, body):
+        if not self.server.generating.acquire(blocking=False):
+            return self._error(409, "NOVA is still answering. Wait or press Stop.")
+        try:
+            def action():
+                data = briefing.build(self.server.tasks.list())
+                return 200, {"summary": briefing.summarise(
+                    self.server.engine, data, body.get("language") == "zh")}
+            self._tasks(action)
+        except EngineError as err:
+            self._error(502, str(err))
+        finally:
+            self.server.generating.release()
+
     def _parse_task(self, body):
         text = body.get("text")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 500:
@@ -481,6 +498,9 @@ class Handler(BaseHTTPRequestHandler):
                                  for m in data["items"]]
                 return 200, data
             return self._memory(listing)
+        if self.path == "/api/briefing":
+            return self._tasks(lambda: (200, dict(
+                briefing.build(self.server.tasks.list()), schedule=self.server.schedule.get())))
         if self.path == "/api/tasks":
             return self._tasks(lambda: (200, {
                 "tasks": self.server.tasks.list(),
@@ -519,6 +539,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._memory_command(body)
         if self.path == "/api/memory":
             return self._add_memory(body)
+        if self.path == "/api/briefing/summary":
+            return self._briefing_summary(body)
+        if self.path == "/api/briefing/schedule":
+            return self._tasks(lambda: (200, self.server.schedule.set(
+                body.get("enabled"), body.get("time"))))
+        snooze = re.fullmatch(r"/api/tasks/([0-9a-f]{32})/snooze", self.path)
+        if snooze:
+            return self._tasks(lambda: (200, self.server.tasks.snooze(
+                snooze.group(1), body.get("for"))))
         if self.path == "/api/tasks/parse":
             return self._parse_task(body)
         if self.path == "/api/tasks":
@@ -588,6 +617,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if isinstance(body.get("web_query"), str):
                 return self._web_answer(cid, text, body["web_query"].strip())
+            if briefing.wants(text):  # answered from your tasks, without the model
+                try:
+                    reply = briefing.as_text(briefing.build(self.server.tasks.list()),
+                                             bool(re.search(r"[\u4e00-\u9fff]", text)))
+                except TaskError as err:
+                    reply = str(err)
+                return self._stream_reply(cid, None, text, sources=[], fixed=reply,
+                                          origin="briefing")
             if body.get("brain") is True:
                 return self._brain_answer(cid, text)
             try:
@@ -689,7 +726,8 @@ def main():
         server = NovaServer((config.HOST, config.PORT), engine, Store(config.DATA_DIR))
     except OSError:
         raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
-    start_reminders(server.tasks)
+    start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
+        server.tasks, show_notification))
     print("Task reminders work only while this window stays open.", flush=True)
     print("NOVA is at http://%s:%d/  (model: %s). Ctrl+C to stop."
           % (config.HOST, config.PORT, config.MODEL), flush=True)

@@ -29,6 +29,7 @@ function showSources(answer, sources) {
 }
 
 const ORIGINS = {
+  briefing: "From your tasks, no AI used",
   web: "From the web", wikipedia: "From Wikipedia (encyclopaedia)", documents: "From your documents",
   memory: "Qwen's own knowledge + your saved memory", model: "Qwen's own knowledge, not checked online",
 };

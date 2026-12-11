@@ -1,6 +1,7 @@
 """Turn a sentence into a task draft. Nothing is saved here: the user confirms first."""
 import json
 import re
+from datetime import timedelta
 
 from . import when
 from .engine import EngineError
@@ -69,9 +70,16 @@ def plain_title(text, spans):
 
 
 def draft_task(engine, text, now=None):
-    parsed = when.parse(text, now)
     zh = when.is_chinese(text)
+    repeat, text = when.repeat_of(text)
+    now = now or when.now_sg()
+    parsed = when.parse(text, now)
     questions = parsed["questions"]
+    if repeat and not parsed["due_date"] and not any(q["field"] == "due_date" for q in questions):
+        today = now.date()
+        questions.append({"field": "due_date", "text": "从哪天开始？" if zh else "Starting when?",
+                          "options": [{"label": when.label(d, zh), "value": d.isoformat()}
+                                      for d in (today, today + timedelta(1))]})
     notice = ""
     try:
         reply = model_reply(engine, text)
@@ -91,5 +99,5 @@ def draft_task(engine, text, now=None):
                              "text": "要做什么？" if zh else "What is the task?"})
     return {"draft": {"title": title, "due_date": parsed["due_date"],
                       "due_time": parsed["due_time"], "priority": when.priority_of(text),
-                      "notes": ""},
+                      "notes": "", "repeat": repeat},
             "questions": questions, "notice": notice}

@@ -12,6 +12,7 @@
   <aside>
     <div class="brand"><span class="orb"></span>NOVA</div>
     <nav>
+      <button id="tab-today" type="button" aria-current="false">Today</button>
       <button id="tab-chat" type="button" aria-current="true">Chat</button>
       <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
       <button id="tab-memory" type="button" aria-current="false">Memory</button>
@@ -48,12 +49,38 @@
       <span id="voice-status" aria-live="polite"></span>
     </div>
   </main>
+  <main id="today-view" hidden>
+    <header><span class="heading">Today</span><span id="today-date" class="note"></span></header>
+    <div class="brain-body">
+      <p id="today-counts" class="today-counts"></p>
+      <p id="today-done" class="task-meta"></p>
+      <div class="brain-row">
+        <button id="today-summarise" type="button">Summarise with Qwen</button>
+        <select id="today-language" aria-label="Summary language"><option value="en">English</option><option value="zh">中文</option></select>
+      </div>
+      <p id="today-summary" aria-live="polite"></p>
+      <div id="today-cards"></div>
+      <form id="brief-form" class="brain-row">
+        <label class="inline"><input id="brief-on" type="checkbox"> Daily briefing notification at</label>
+        <input id="brief-time" type="time" value="08:00" required aria-label="Briefing time">
+        <button type="submit">Save</button>
+        <span id="brief-saved" class="task-meta" aria-live="polite"></span>
+      </form>
+      <p class="hint">Notifications arrive only while NOVA is running and this Mac is awake. If NOVA is closed at that time, you get it when you next open NOVA that day.</p>
+    </div>
+  </main>
   <main id="tasks-view" hidden>
     <header><span class="heading">Tasks</span><span class="note">Singapore time · reminders only while NOVA is running</span></header>
     <form id="quick-form">
       <input id="quick-input" maxlength="500" placeholder="Remind me to call Ali tomorrow at 3pm · 提醒我明天下午三点开会" aria-label="Describe a task">
       <button id="quick-add" type="submit">Add</button>
     </form>
+    <div id="task-filters">
+      <select id="f-status" aria-label="Show"><option value="all">All tasks</option><option value="open">Not completed</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="done">Completed</option></select>
+      <select id="f-priority" aria-label="Priority filter"><option value="any">Any priority</option><option value="important">High and urgent</option><option value="urgent">Urgent only</option></select>
+      <select id="f-sort" aria-label="Sort by"><option value="deadline">Sort: deadline</option><option value="priority">Sort: priority</option><option value="newest">Sort: newest</option><option value="title">Sort: title</option></select>
+      <input id="f-text" type="search" placeholder="Filter" aria-label="Filter by words">
+    </div>
     <section id="task-list"></section>
   </main>
   <main id="memory-view" hidden>
@@ -132,6 +159,7 @@
         <label>Time<input id="t-time" type="time"></label>
         <label>Priority<select id="t-priority"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
       </div>
+      <label>Repeat<select id="t-repeat"><option value="">Does not repeat</option><option value="daily">Every day</option><option value="weekdays">Every weekday</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></label>
       <label>Notes<textarea id="t-notes" rows="2" maxlength="2000"></textarea></label>
       <p id="t-error" role="alert"></p>
       <div class="row end"><button id="t-cancel" type="button">Cancel</button><button id="t-save" type="submit">Save task</button></div>
@@ -140,6 +168,7 @@
   <script src="/markdown.js"></script>
   <script src="/app.js"></script>
   <script src="/tasks.js"></script>
+  <script src="/today.js"></script>
   <script src="/memory.js"></script>
   <script src="/brain.js"></script>
   <script src="/whatsapp.js"></script>

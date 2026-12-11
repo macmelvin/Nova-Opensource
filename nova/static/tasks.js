@@ -30,6 +30,47 @@ function groupOf(task) {
   return overdue ? "Overdue" : task.due_date === today ? "Today" : "Upcoming";
 }
 
+// Refresh whatever is showing tasks after a change.
+async function reloadTasks() {
+  await loadTasks();
+  if (!$("today-view").hidden) await loadToday();
+}
+
+async function changeTask(method, path, body) {
+  try {
+    await send(method, path, body);
+    showError("");
+  } catch (err) { showError(err.message); }
+  await reloadTasks();
+}
+
+function smallButton(label, action) {
+  const button = node("button", "", label);
+  button.type = "button";
+  button.onclick = action;
+  return button;
+}
+
+// Start/pause, done and snooze, used by both Tasks and Today.
+function taskActions(task) {
+  const path = `/api/tasks/${task.id}`;
+  const started = task.status === "in_progress";
+  const buttons = [
+    smallButton(started ? "Pause" : "Start", () => changeTask("PATCH", path, { status: started ? "open" : "in_progress" })),
+    smallButton("Done", () => changeTask("PATCH", path, { status: "done" })),
+  ];
+  if (task.due_date || task.snoozed_until) {
+    const snooze = node("select", "snooze");
+    snooze.setAttribute("aria-label", `Snooze the reminder: ${task.title}`);
+    const choices = [["", "Snooze…"], ["10m", "10 minutes"], ["1h", "1 hour"], ["3h", "3 hours"], ["tomorrow", "Tomorrow 9am"]];
+    if (task.snoozed_until) choices.push(["off", "Cancel snooze"]);
+    for (const [value, label] of choices) snooze.add(new Option(label, value));
+    snooze.onchange = () => snooze.value && changeTask("POST", `${path}/snooze`, { for: snooze.value });
+    buttons.push(snooze);
+  }
+  return buttons;
+}
+
 async function loadTasks() {
   const data = await (await api("/api/tasks")).json();
   tasks = data.tasks;
@@ -43,16 +84,14 @@ function taskRow(task) {
   box.type = "checkbox";
   box.checked = task.status === "done";
   box.setAttribute("aria-label", `${box.checked ? "Reopen" : "Complete"}: ${task.title}`);
-  box.onchange = async () => {
-    try {
-      await send("PATCH", `/api/tasks/${task.id}`, { status: box.checked ? "done" : "open" });
-      showError("");
-    } catch (err) { showError(err.message); }
-    await loadTasks();
-  };
+  box.onchange = () => changeTask("PATCH", `/api/tasks/${task.id}`, { status: box.checked ? "done" : "open" });
   const body = node("div", "task-body");
-  body.append(node("div", "task-title", task.title),
-    node("div", "task-meta", dueText(task) + (task.notes ? ` · ${task.notes}` : "")));
+  const meta = [dueText(task)];
+  if (task.status === "in_progress") meta.push("in progress");
+  if (task.repeat) meta.push(`repeats ${task.repeat}`);
+  if (task.snoozed_until) meta.push(`snoozed to ${task.snoozed_until.slice(0, 16).replace("T", " ")}`);
+  if (task.notes) meta.push(task.notes);
+  body.append(node("div", "task-title", task.title), node("div", "task-meta", meta.join(" · ")));
   const edit = node("button", "", "Edit");
   edit.type = "button";
   edit.onclick = () => openTaskDialog(task, { id: task.id });
@@ -61,34 +100,68 @@ function taskRow(task) {
   remove.onclick = async () => {
     if (!confirm(`Delete the task "${task.title}"? This cannot be undone.`)) return;
     try { await api(`/api/tasks/${task.id}`, { method: "DELETE" }); } catch (err) { showError(err.message); }
-    await loadTasks();
+    await reloadTasks();
   };
   row.append(box, body);
   if (task.priority !== "normal") row.append(node("span", `pri ${task.priority}`, task.priority));
+  if (task.status !== "done") row.append(...taskActions(task).filter((el) => el.textContent !== "Done"));
   row.append(edit, remove);
   return row;
 }
 
+const SORTS = {
+  deadline: (a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999")
+    || a.due_time.localeCompare(b.due_time) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority],
+  priority: (a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || SORTS.deadline(a, b),
+  newest: (a, b) => b.created.localeCompare(a.created),
+  title: (a, b) => a.title.localeCompare(b.title),
+};
+const SHOW = {
+  all: () => true,
+  open: (t) => t.status !== "done",
+  pending: (t) => t.status === "open",
+  in_progress: (t) => t.status === "in_progress",
+  done: (t) => t.status === "done",
+};
+const PRIORITY_FILTER = {
+  any: () => true,
+  important: (t) => PRIORITY_ORDER[t.priority] <= 1,
+  urgent: (t) => t.priority === "urgent",
+};
+
 function renderTasks() {
-  const sorted = [...tasks].sort((a, b) =>
-    (a.due_date || "9999").localeCompare(b.due_date || "9999")
-    || a.due_time.localeCompare(b.due_time)
-    || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+  const words = $("f-text").value.trim().toLowerCase();
+  const shown = tasks.filter((t) => SHOW[$("f-status").value](t) && PRIORITY_FILTER[$("f-priority").value](t)
+    && (!words || `${t.title} ${t.notes}`.toLowerCase().includes(words)));
+  const order = $("f-sort").value;
+  shown.sort(SORTS[order]);
   const sections = [];
-  for (const name of ["Overdue", "Today", "Upcoming", "No date", "Completed"]) {
-    const members = sorted.filter((t) => groupOf(t) === name);
-    if (!members.length) continue;
+  const section = (name, members) => {
+    if (!members.length) return;
     const list = node("ul");
     list.append(...members.map(taskRow));
     sections.push(node("h2", name === "Overdue" ? "overdue" : "", `${name} (${members.length})`), list);
+  };
+  if (order === "deadline") {
+    for (const name of ["Overdue", "Today", "Upcoming", "No date", "Completed"]) {
+      section(name, shown.filter((t) => groupOf(t) === name));
+    }
+  } else { // completed tasks always come last
+    section("Open", shown.filter(SHOW.open));
+    section("Completed", shown.filter(SHOW.done));
   }
-  if (!sections.length) sections.push(node("div", "empty", "No tasks yet. Try: Remind me to call Ali tomorrow at 3pm"));
+  if (!sections.length) {
+    sections.push(node("div", "empty", tasks.length ? "No tasks match these filters."
+      : "No tasks yet. Try: Remind me to call Ali tomorrow at 3pm"));
+  }
   $("task-list").replaceChildren(...sections);
   const due = tasks.filter((t) => ["Overdue", "Today"].includes(groupOf(t))).length;
   $("tab-tasks").textContent = due ? `Tasks (${due})` : "Tasks";
 }
+for (const id of ["f-status", "f-priority", "f-sort"]) $(id).onchange = renderTasks;
+$("f-text").oninput = renderTasks;
 
-const FIELDS = { title: "t-title", due_date: "t-date", due_time: "t-time", priority: "t-priority", notes: "t-notes" };
+const FIELDS = { title: "t-title", due_date: "t-date", due_time: "t-time", priority: "t-priority", repeat: "t-repeat", notes: "t-notes" };
 
 function updateSave() {
   $("t-save").disabled = pending.size > 0;
@@ -143,7 +216,7 @@ $("task-form").onsubmit = async (event) => {
     const path = editingId ? `/api/tasks/${editingId}` : "/api/tasks";
     const saved = await (await send(editingId ? "PATCH" : "POST", path, body)).json();
     $("task-dialog").close();
-    await loadTasks();
+    await reloadTasks();
     onSaved?.(saved);
   } catch (err) { $("t-error").textContent = err.message; }
 };
@@ -163,11 +236,12 @@ $("quick-form").onsubmit = async (event) => {
 };
 
 function showView(name) {
-  for (const view of ["chat", "tasks", "memory", "brain", "whatsapp", "settings"]) {
+  for (const view of ["today", "chat", "tasks", "memory", "brain", "whatsapp", "settings"]) {
     $(`${view}-view`).hidden = view !== name;
     $(`tab-${view}`).setAttribute("aria-current", String(view === name));
   }
   showError("");
+  if (name === "today") loadToday().catch((err) => showError(err.message));
   if (name === "tasks") loadTasks().catch((err) => showError(err.message));
   if (name === "memory") loadMemory().catch((err) => showError(err.message));
   if (name === "brain") loadBrain().catch((err) => showError(err.message));

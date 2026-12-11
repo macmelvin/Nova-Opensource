@@ -109,7 +109,7 @@ class DraftTest(unittest.TestCase):
     def test_good_model_reply(self):
         got = self.draft(json.dumps({"title": "Call Ali", "task_count": 1}))
         self.assertEqual(got["draft"], {"title": "Call Ali", "due_date": "2026-12-12",
-                                        "due_time": "15:00", "priority": "urgent", "notes": ""})
+                                        "due_time": "15:00", "priority": "urgent", "notes": "", "repeat": ""})
         self.assertEqual(got["notice"], "")
 
     def test_model_cannot_set_dates_or_other_fields(self):

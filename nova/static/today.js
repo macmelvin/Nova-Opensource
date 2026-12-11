@@ -1,0 +1,89 @@
+/* Today: the daily briefing. Everything shown comes from /api/briefing, which a later
+   interface can use as it is. */
+const BRIEF_SECTIONS = [
+  ["overdue", "Overdue", "Nothing overdue."],
+  ["today", "Due today", "Nothing else due today."],
+  ["in_progress", "In progress", "Nothing started."],
+  ["high", "High priority", "No high-priority tasks."],
+  ["upcoming", "Next 7 days", "No upcoming deadlines."],
+  ["reminders", "Outstanding reminders", "No reminders waiting."],
+];
+
+function briefItem(item) {
+  const row = node("li", "brief-item");
+  const body = node("div", "task-body");
+  const meta = [item.due_date ? dueText(item) : "No date"];
+  if (item.priority !== "normal") meta.push(item.priority);
+  if (item.status === "in_progress") meta.push("in progress");
+  if (item.repeat) meta.push(`repeats ${item.repeat}`);
+  if (item.snoozed_until) meta.push(`snoozed to ${item.snoozed_until.replace("T", " ")}`);
+  body.append(node("div", "task-title", item.title), node("div", "task-meta", meta.join(" · ")));
+  row.append(body);
+  if (item.status !== "done") row.append(...taskActions(item));
+  return row;
+}
+
+async function loadToday() {
+  const data = await (await api("/api/briefing")).json();
+  $("today-date").textContent = `${data.date_text} · ${data.time} Singapore time`;
+  const s = data.sections;
+  $("today-counts").textContent =
+    `${s.overdue.length} overdue · ${s.today.length} more due today · ${s.in_progress.length} in progress`;
+  const total = data.done_today + data.left_today;
+  $("today-done").textContent = data.done_today
+    ? `${data.done_today} completed today${data.left_today ? `, ${data.left_today} of ${total} still to do` : ". Nothing left for today."}`
+    : data.left_today ? `Nothing completed yet today. ${data.left_today} to do.` : "Nothing due today.";
+  const cards = BRIEF_SECTIONS.map(([key, title, none]) => {
+    const card = node("section", `brief-card ${key}`);
+    card.append(node("h2", "", `${title} (${s[key].length})`));
+    if (!s[key].length) card.append(node("p", "task-meta", none));
+    else {
+      const list = node("ul");
+      list.append(...s[key].map(briefItem));
+      card.append(list);
+    }
+    return card;
+  });
+  if (s.completed.length) {
+    const card = node("section", "brief-card completed");
+    const list = node("ul");
+    list.append(...s.completed.map(briefItem));
+    card.append(node("h2", "", `Completed today (${s.completed.length})`), list);
+    cards.push(card);
+  }
+  $("today-cards").replaceChildren(...cards);
+  // Don't overwrite the time while it is being changed.
+  if (!$("brief-form").contains(document.activeElement)) {
+    $("brief-on").checked = data.schedule.enabled;
+    $("brief-time").value = data.schedule.time;
+  }
+}
+
+$("today-summarise").onclick = async () => {
+  const button = $("today-summarise");
+  button.disabled = true;
+  $("today-summary").textContent = "Writing…";
+  try {
+    const language = $("today-language").value;
+    const { summary } = await (await send("POST", "/api/briefing/summary", { language })).json();
+    $("today-summary").textContent = summary
+      ? `Qwen's summary (the lists below are the exact record): ${summary}`
+      : "No summary: there was nothing to summarise, or Qwen added details that aren't in your tasks.";
+  } catch (err) {
+    $("today-summary").textContent = "";
+    showError(err.message);
+  }
+  button.disabled = false;
+};
+
+async function saveBriefingTime() {
+  try {
+    await send("POST", "/api/briefing/schedule", { enabled: $("brief-on").checked, time: $("brief-time").value });
+    $("brief-saved").textContent = $("brief-on").checked
+      ? `Saved. A notification at ${$("brief-time").value}, while NOVA is running.` : "Saved. No daily notification.";
+  } catch (err) { showError(err.message); }
+}
+$("brief-form").onsubmit = (event) => { event.preventDefault(); saveBriefingTime(); };
+$("brief-on").onchange = saveBriefingTime;
+$("tab-today").onclick = () => showView("today");
+setInterval(() => { if (!$("today-view").hidden) loadToday().catch(() => {}); }, 30000);

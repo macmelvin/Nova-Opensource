@@ -12,8 +12,8 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 |---|---|---|
 | Local chat, English and Chinese | Working | Qwen 4B; 9B selectable. The 4B model sometimes rambles |
 | Personality and answer style | Partial | Condensed into the system prompt; the acceptance suite was not run |
-| Tasks and reminders | Working | Four priorities. Reminders only while NOVA is open |
-| Task status "In Progress" | Missing | NOVA has open and done only; Smart Tasks V1 has three |
+| Tasks and reminders | Working | Four priorities, repeats, snooze, filters. Reminders only while NOVA is open |
+| Task statuses Pending / In Progress / Completed | Working | Added in NOVA-011 |
 | Task suggestions from messages | Missing | In the Smart Tasks V1 prototype |
 | Memory you control | Working | Saved only when you say so |
 | Memory writes into your Obsidian vault | Missing | Specified with per-write approval |
@@ -22,7 +22,7 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Voice: hold to talk, spoken replies | Partial | Needs `tools/setup_voice.sh`; no interruption mid-reply, no wake word; Chinese–English mixing not accepted |
 | WhatsApp read, search, summarise, draft, send | Demo | No real number. Sending reaches nothing |
 | Smart Inbox / Outstanding Replies | Missing | Unread summary exists in the demo only |
-| Daily briefing | Missing | |
+| Daily briefing | Partial | Tasks only; no calendar, email or messages. Added in NOVA-011 |
 | Calendar | Missing | |
 | Email | Missing | |
 | PriceWatch status, BCOS health, System Health screen | Missing | Would need a connection to BCOS, which is excluded |
@@ -47,7 +47,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 |---|---|---|---|
 | 1 | Set the passcode, then use NOVA daily for a week and note what annoys you | High | Minutes |
 | 2 | Index one real, low-sensitivity folder in the AI Brain (needs your approval) | High | Small |
-| 3 | Daily briefing: today's tasks, overdue items and relevant memories | High | Small |
+| 3 | ~~Daily briefing from tasks~~ done in NOVA-011 | – | – |
 | 4 | Add the free web search key | Medium | Minutes |
 | 5 | Start NOVA at login, so reminders aren't missed | Medium | Small |
 | 6 | Read-only calendar from a local export, in the briefing | High | Medium |

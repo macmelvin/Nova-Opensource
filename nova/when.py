@@ -56,6 +56,25 @@ def priority_of(text):
     return "normal"
 
 
+REPEAT_PATTERNS = (
+    ("weekdays", r"\b(?:every|each) (?:week ?day|working day)\b|\bon weekdays\b|每个?工作日"),
+    ("daily", r"\b(?:every|each) ?day\b|\bdaily\b|每天|每日"),
+    ("daily", r"\b(?:every|each) (?=morning|afternoon|evening|night)|每(?=天?早上|晚|天晚)"),
+    ("weekly", r"\b(?:every|each) week\b|\bweekly\b|每个?(?:周|星期|礼拜)(?![一二三四五六日天])"),
+    ("weekly", r"\b(?:every|each) (?=(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*day\b)|每(?=个?(?:周|星期|礼拜)[一二三四五六日天])"),
+    ("monthly", r"\b(?:every|each) month\b|\bmonthly\b|每个?月"),
+)
+
+
+def repeat_of(text):
+    """Return (repeat, text without the repeating words)."""
+    for repeat, pattern in REPEAT_PATTERNS:
+        if re.search(pattern, text, re.I):
+            rest = re.sub(pattern, " ", text, flags=re.I)
+            return repeat, rest.replace("个周", "周").replace("个星期", "星期")
+    return "", text
+
+
 def parse(text, now=None):
     """Return {"due_date", "due_time", "questions", "spans"}."""
     now = now or now_sg()
