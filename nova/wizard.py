@@ -104,6 +104,7 @@ class Setup:
             "models": [{"name": m, "installed": m in names, "selected": m == self.engine.model,
                         "gigabytes": DOWNLOAD_GB[m], "memory": NEEDS_GB[m]} for m in config.MODELS],
             "download": dict(self.download),
+            "customer": config.CUSTOMER,
             "passcode": self.auth.configured(),
             "encrypted": vault.is_on(self.data),
             "folder": str(self.home),
@@ -112,9 +113,17 @@ class Setup:
                           "last": migrate.last(self.home)},
             "startup": {"available": platforms.is_mac() and bool(self.app_path),
                         "on": (self.agents / (LOGIN_LABEL + ".plist")).exists()},
-            "updates": {"possible": updates.public_key() is not None and config.INSTALLED,
-                        "state": updates.state(self.home), "folder": self._settings().get("update_folder", "")},
+            "updates": self._updates(),
         }
+
+    def _updates(self):
+        key, folder = updates.public_key(), self._settings().get("update_folder", "")
+        possible = key is not None and config.INSTALLED
+        newer = ""
+        if possible and folder and os.path.isdir(folder):
+            # Only a file signed with the key built into this app is ever mentioned.
+            newer = next((u["version"] for u in updates.available(folder, key) if u["newer"]), "")
+        return {"possible": possible, "state": updates.state(self.home), "folder": folder, "newer": newer}
 
     # --- Ollama and the model ---
     def start_ollama(self):

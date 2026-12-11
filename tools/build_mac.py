@@ -4,8 +4,11 @@ Command Line Tools. Nothing is downloaded or uploaded.
 
   python3 tools/build_mac.py                          without update support
   python3 tools/build_mac.py --update-key KEY.json    updates signed with that key are accepted
+  python3 tools/build_mac.py --customer --update-key KEY.json     the customer edition
+  python3 tools/build_mac.py --customer --no-updates              customer edition, no updates
 """
 import argparse
+import hashlib
 import plistlib
 import shutil
 import subprocess
@@ -22,7 +25,7 @@ def run(*command):
     subprocess.run([str(c) for c in command], check=True)
 
 
-def build(output, update_key=None, dmg=True):
+def build(output, update_key=None, dmg=True, customer=False):
     output = Path(output)
     app = output / "NOVA.app"
     shutil.rmtree(str(app), ignore_errors=True)
@@ -36,6 +39,8 @@ def build(output, update_key=None, dmg=True):
     shutil.copytree(str(ROOT / "nova"), str(resources / "app" / "nova"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
     shutil.copy(str(ROOT / "docs" / "INSTALL.md"), str(resources / "INSTALL.md"))
+    if customer:
+        (resources / "customer").write_text("customer\n", encoding="utf-8")
     if update_key:
         if updates.load_key(update_key) is None:
             raise SystemExit("That is not a NOVA public update key.")
@@ -56,13 +61,15 @@ def build(output, update_key=None, dmg=True):
     if not dmg:
         return app, None
 
-    image = output / ("NOVA-%s-arm64.dmg" % __version__)
+    image = output / ("NOVA-%s%s-arm64.dmg" % ("customer-" if customer else "", __version__))
     with tempfile.TemporaryDirectory() as folder:
         shutil.copytree(str(app), str(Path(folder) / "NOVA.app"), symlinks=True)
         (Path(folder) / "Applications").symlink_to("/Applications")
         run("hdiutil", "create", "-quiet", "-volname", "NOVA", "-srcfolder", folder, "-ov",
             "-format", "UDZO", image)
     run("hdiutil", "verify", "-quiet", image)
+    digest = hashlib.sha256(image.read_bytes()).hexdigest()
+    Path(str(image) + ".sha256").write_text("%s  %s\n" % (digest, image.name), encoding="utf-8")
     return app, image
 
 
@@ -70,9 +77,13 @@ def main():
     parser = argparse.ArgumentParser(description="Build NOVA.app and its DMG.")
     parser.add_argument("--update-key", help="public key file from tools/make_update.py new-key")
     parser.add_argument("--output", default=str(ROOT / "build"))
+    parser.add_argument("--customer", action="store_true", help="build the customer edition")
+    parser.add_argument("--no-updates", action="store_true", help="customer build without an update key")
     options = parser.parse_args()
+    if options.customer and not (options.update_key or options.no_updates):
+        raise SystemExit("A customer build needs --update-key, or --no-updates to say it will never update.")
     Path(options.output).mkdir(parents=True, exist_ok=True)
-    app, image = build(options.output, options.update_key)
+    app, image = build(options.output, options.update_key, customer=options.customer)
     print("Built %s" % app)
     print("Built %s (%.1f MB)" % (image, image.stat().st_size / 1e6))
     if not options.update_key:

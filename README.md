@@ -4,7 +4,7 @@ A local-first AI assistant powered by Qwen. Chat with formatted, streamed replie
 Inference runs on your own computer through [Ollama](https://ollama.com): no API key, no
 per-token charges.
 
-**Status:** 0.24.0, not production ready. See [release readiness](docs/RELEASE-READINESS.md).
+**Status:** 0.27.0, not production ready. See [release readiness](docs/RELEASE-READINESS.md) and the [customer edition](docs/CUSTOMER.md).
 
 ## Requirements
 

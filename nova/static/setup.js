@@ -65,6 +65,10 @@ function suPasscode(data) {
     const [agree, box] = bkCheck(data.encrypted
       ? "Store my data unencrypted again"
       : "Encrypt my chats, tasks and memories. If I forget the passcode, only a backup can bring them back.", false);
+    if (data.customer && data.encrypted) {
+      return bkCard("3. Passcode and encryption",
+        bkText("Set. Your data is encrypted on this computer, and NOVA locks after 8 hours without use.", ""));
+    }
     return bkCard("3. Passcode and encryption",
       bkText("Set. NOVA locks after 8 hours without use.", ""),
       bkText(data.encrypted
@@ -125,9 +129,9 @@ function suData(data) {
   return card;
 }
 
-function suBackup() {
-  return bkCard("5. Backup (optional)",
-    bkText("Encrypted backups to a folder you choose, such as one inside OneDrive. To bring back a backup from another computer, use Restore on the same screen.", ""),
+function suBackup(data) {
+  return bkCard(data.customer ? "5. Backup (recommended)" : "5. Backup (optional)",
+    bkText("Encrypted backups to a folder you choose, such as one inside OneDrive. Only your own recovery key opens them: write it down, because nobody else has a copy. To bring back a backup from another computer, use Restore on the same screen.", ""),
     bkRow(waButton("Set up backup or restore", async () => showView("backup"))));
 }
 
@@ -147,6 +151,8 @@ function suUpdates(data) {
     return card;
   }
   if (u.state.status === "new") card.append(suRestart(`Version ${u.state.current} is ready.`));
+  if (u.newer && u.state.status !== "new") card.append(bkText(`Version ${u.newer} is available. Press Check for updates.`, "warn"));
+  const [skipLabel, skip] = bkCheck("Update even if I have no backup set up", false);
   const folder = bkInput("text", u.folder, { placeholder: "Folder with the .novaupdate file", size: 40 });
   const list = node("div");
   card.append(bkField("Update folder", folder), bkRow(
@@ -155,10 +161,13 @@ function suUpdates(data) {
       const { updates } = await setupCall("findupdates", { folder: folder.value });
       list.replaceChildren(...updates.map((x) => x.problem ? bkText(`${x.file}: ${x.problem}`, "warn")
         : x.newer ? bkRow(bkText(`Version ${x.version}, signature checked.`, ""),
-          waButton("Install", async () => { await setupCall("update", { path: x.path }); await loadSetup(); }))
+          waButton("Back up and install", async () => {
+            await setupCall("update", { path: x.path, without_backup: skip.checked });
+            await loadSetup();
+          }))
           : bkText(`${x.file}: version ${x.version}, not newer than yours.`)));
       if (!updates.length) list.append(bkText("No update files there."));
-    })), list);
+    })), bkRow(skipLabel), list);
   if (u.state.current) {
     card.append(bkRow(waButton("Go back to the previous version", async () => { await setupCall("goback"); await loadSetup(); }),
       waButton("Restart NOVA", async () => { await setupCall("restart"); setTimeout(() => location.reload(), 6000); })));
@@ -177,16 +186,20 @@ function suFinish(data) {
 
 async function loadSetup() {
   const data = await setupCall("status");
-  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(), suStartup(data), suUpdates(data), suFinish(data)];
+  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
   if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden) loadSetup().catch(() => {}); }, 2000);
 }
 $("tab-setup").onclick = () => showView("setup");
 
-// First launch of the installed app opens here.
-fetch("/api/auth").then((r) => r.json()).then(async (a) => {
+// First launch of the installed app opens here. A customer copy has no WhatsApp, and
+// stays on Setup until there is a passcode.
+fetch("/api/version").then((r) => r.json()).then(async (v) => {
+  if (v.customer) $("tab-whatsapp").hidden = true;
+  const a = await (await fetch("/api/auth")).json();
   if (a.configured && !a.unlocked) return;
   const data = await setupCall("status");
-  if (data.installed_app && !data.done) showView("setup");
+  if (data.installed_app && (!data.done || (data.customer && !data.passcode))) showView("setup");
+  else if (data.updates.newer) showError(`NOVA ${data.updates.newer} is available, in Setup & updates.`);
 }).catch(() => {});

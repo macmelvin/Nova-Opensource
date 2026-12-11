@@ -279,7 +279,7 @@ try:
     shutil.copytree(str(REPO / "nova"), str(broken / "nova"), ignore=shutil.ignore_patterns("__pycache__"))
     (broken / "nova" / "server.py").write_text("this is not python (\n")
     updates.build(broken, root / "bad.novaupdate", "9.5.0", make_update.signer(private))
-    check("a signed but broken update installs", call("/api/setup/update", {"path": str(root / "bad.novaupdate")})[0] == 200)
+    check("a signed but broken update installs", call("/api/setup/update", {"path": str(root / "bad.novaupdate"), "without_backup": True})[0] == 200)
     call("/api/setup/restart")
     time.sleep(2)
     check("the service rolls back to the working version by itself", until(up, 90))

@@ -12,6 +12,10 @@ INSTALLED = bool(os.environ.get("NOVA_HOME"))
 HOME = Path(os.environ["NOVA_HOME"]) if INSTALLED else platforms.home_for(ROOT)
 LOG_DIR = HOME / "logs"
 
+# The customer edition: passcode and encryption are required; WhatsApp and remote access
+# are not part of it. The installed app sets this from inside its own bundle.
+CUSTOMER = os.environ.get("NOVA_EDITION") == "customer"
+
 HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
 PORT = int(os.environ.get("NOVA_PORT", "8830"))
 MODELS = ("qwen3.5:4b", "qwen3.5:9b")

@@ -139,6 +139,13 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(updates.choose(self.home, ROOT, key()), ROOT)
         self.assertIn("did not start", updates.state(self.home)["note"])
 
+    def test_installing_twice_before_restarting_keeps_the_way_back(self):
+        updates.install(package(self), self.home, key())
+        updates.install(package(self), self.home, key())
+        self.assertIsNone(updates.state(self.home)["previous"])  # the app's own version
+        updates.go_back(self.home)
+        self.assertIsNone(updates.state(self.home)["current"])
+
     def test_an_installed_update_that_was_tampered_with_is_not_run(self):
         for damage in (lambda f: (f / "nova" / "server.py").write_text("print('x')"),
                        lambda f: (f / "nova" / "planted.py").write_text("x"),

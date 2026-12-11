@@ -194,7 +194,11 @@ def install(path, home, key, running=__version__):
     finally:
         shutil.rmtree(str(partial), ignore_errors=True)
     before = state(home)
-    save_state(home, {"current": version, "previous": before["current"], "status": "new", "note": ""})
+    # The way back is the last version that actually ran. One installed but never started
+    # does not count, or installing twice would lose it.
+    never_ran = before["status"] == "new" and before["current"] != running
+    fallback = before["previous"] if never_ran else before["current"]
+    save_state(home, {"current": version, "previous": fallback, "status": "new", "note": ""})
     return version
 
 

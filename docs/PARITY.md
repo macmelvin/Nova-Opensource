@@ -58,6 +58,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-022 | Mac app and DMG, setup screen, data copy, signed updates (done; not notarised; Windows installer configuration untested) |
 | NOVA-023 | Mac mini hosting readiness: background service, host check, web-injection fix (simulated only; not verified on a Mac mini) |
 | NOVA-024 | Release readiness: approved-only memory, web cautions, scam-safe drafts, encrypted data; not production ready ([report](RELEASE-READINESS.md)) |
+| NOVA-025–027 | Customer edition, signed in-app updates with backup and rollback, guided setup ([CUSTOMER.md](CUSTOMER.md)) |
 
 Security and release readiness is not yet scheduled.
 

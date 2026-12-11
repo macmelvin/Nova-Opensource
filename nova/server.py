@@ -146,6 +146,11 @@ def build_prompt(history, user_text, memories=()):
     return messages, len(history) - len(kept)
 
 
+# All a customer installation will do before it has a passcode.
+BEFORE_PASSCODE = {"/api/status", "/api/settings", "/api/setup/status", "/api/setup/passcode",
+                   "/api/setup/ollama", "/api/setup/model", "/api/setup/pull"}
+
+
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -158,6 +163,7 @@ class NovaServer(ThreadingHTTPServer):
                        for path, (name, _) in FILES.items()}
         self.engine = engine
         self.store = store
+        self.customer = config.CUSTOMER
         self.tasks = tasks or TaskStore(store.directory / "tasks")
         self.schedule = briefing.Schedule(self.tasks.directory)
         self.memory = memory or MemoryStore(store.directory / "memory")
@@ -196,6 +202,8 @@ class NovaServer(ThreadingHTTPServer):
 
     def unlock_data(self, key):
         """After sign-in: stored data can be read, and scheduled work can run."""
+        if self.customer and not vault.is_on(self.store.directory):
+            vault.enable(self.store.directory, key)
         vault.unlock(self.store.directory, key)
         self.studio.unlock(key)
 
@@ -241,6 +249,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not path.startswith("/api/") or path in ("/api/version", "/api/auth", "/api/auth/login"):
             return False
+        if self.server.customer:
+            refusal = None
+            if re.match(r"/api/(wa|remote)(/|$)", path):
+                refusal = "This is not part of this edition of NOVA."
+            elif not self.server.auth.configured() and path not in BEFORE_PASSCODE:
+                refusal = "Set your passcode first, in Setup."
+            if refusal:
+                self.close_connection = True
+                self._error(403, refusal)
+                return True
         # Only requests made while you are using NOVA keep you signed in. This is the one place
         # that renews a session; everything else looks up the key without renewing it.
         # The page marks requests made when you haven't touched it, and the timed checks
@@ -283,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
             if operation == "encryption":
                 return self._encryption(body)
             if operation == "passcode":
-                fresh = migrate.is_empty(self.server.store.directory)
+                fresh = self.server.customer or migrate.is_empty(self.server.store.directory)
                 token = self.server.setup.set_passcode(body.get("passcode"))
                 if fresh:  # nothing to convert yet, so protect it from the start
                     vault.enable(self.server.store.directory, self.server.auth.key(token, False))
@@ -292,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True})
             if operation == "choose":
                 return self._json(200, {"path": choose_folder()})
+            if operation == "update":
+                self._backup_before_update(body)
             if operation == "restart":
                 if not config.INSTALLED:
                     return self._error(409, "Quit NOVA and start it again.")
@@ -299,15 +319,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True})
                 return threading.Thread(target=self.server.shutdown, daemon=True).start()
             return self._json(200, wizard.handle(self.server.setup, operation, body))
-        except (wizard.SetupError, migrate.MigrationError, updates.UpdateError, knowledge.BrainError) as err:
+        except (wizard.SetupError, migrate.MigrationError, updates.UpdateError, knowledge.BrainError,
+                backup.BackupError) as err:
             return self._error(err.code, str(err))
         except OSError as err:
             return self._error(500, "That didn't work: %s." % (err.strerror or type(err).__name__))
+
+    def _backup_before_update(self, body):
+        """A fresh backup first, so there is a way back for your data as well as the program."""
+        backups = self.server.backups
+        settings = backups.settings()
+        if settings["folder"] and settings["confirmed"]:
+            backups.create(self.server.studio.key, "before update")
+        elif body.get("without_backup") is not True:
+            raise wizard.SetupError("Set up a backup first, or tick to update without one.", 409)
 
     def _encryption(self, body):
         """Turn encryption of stored data on or off. Needs the passcode again and your say-so."""
         if not self.server.auth.configured():
             return self._error(409, "Set a passcode first.")
+        if self.server.customer and body.get("on") is False:
+            return self._error(403, "This edition always keeps your data encrypted.")
         if body.get("approved") is not True or not isinstance(body.get("on"), bool):
             return self._error(403, "Tick the box to confirm.")
         try:
@@ -736,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
             self._headers(200, ctype, len(data))
             return self.wfile.write(data)
         if self.path == "/api/version":
-            return self._json(200, {"build": self.server.build,
+            return self._json(200, {"build": self.server.build, "customer": self.server.customer,
                                     "restart_required": source_build() != self.server.build})
         if self.path == "/api/web":
             provider = self.server.web.provider()
