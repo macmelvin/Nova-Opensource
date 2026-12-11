@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import accounts, backup, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, backup, dashboard, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -54,6 +54,7 @@ FILES = {
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/inbox.js": ("inbox.js", "text/javascript; charset=utf-8"),
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
+    "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
     "/intel.js": ("intel.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
@@ -785,6 +786,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.health.snapshot())
         if self.path == "/api/wa":
             return self._whatsapp("overview", {})
+        if self.path == "/api/dashboard":
+            return self._json(200, dashboard.overview(self.server))
         if self.path in FILES:
             ctype, data = FILES[self.path][1], self.server.assets[self.path]
             self._headers(200, ctype, len(data))

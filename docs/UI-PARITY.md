@@ -31,3 +31,19 @@ Rendered from the built app at 1440×900 with made-up data: chat, panel, Smart T
 Not checked: Safari, narrow widths, VoiceOver, light theme after these changes.
 
 Setup forms keep what you type when the screen redraws (checked in the installed app); nothing typed is stored or logged. Pure-CSS shapes are used because the page's security policy blocks inline images.
+
+## Final reference (WhatsApp Control Centre = primary, Production Dashboard = secondary)
+- **Dashboard** is the first item in the sidebar (Chat stays the screen NOVA opens on). It reads `/api/dashboard`,
+  which is built from NOVA's real state each time: account/bridge/device counts, whether a local bridge port is
+  actually listening, Qwen readiness, security switches (passcode, encryption, FileVault, recovery key, last backup,
+  remote access, signed updates) and every service from System Health.
+- Layout follows the references: status cards, connected devices, quick actions, WhatsApp accounts, security & control,
+  system health, "AI second brain", what NOVA can do, restrictions. Secondary reference: restrictions list, risk-style
+  status chips and the honest "not production-ready" line.
+- **Shown as not built, never as working:** notifications for new WhatsApp messages and Quick Reply from a notification
+  (the Pause Notifications button is disabled with the reason). Notification Modes (Full/Private/Off), a roadmap panel
+  and the production-host/DR items are BCOS operations, not NOVA features, so they are not drawn.
+- **DORA / JARVIS:** assessed, not built as modes. DORA (business) maps to Smart Inbox, Tasks, Automation Studio and
+  trackers; JARVIS (personal) maps to Chat, Today, Calendar, Email and memory. Both show "partial", no new backend.
+  A real mode switch would only change the system prompt and which screen opens; recommended later, not needed now.
+- Account 2 appears as "View only · no AI". Customer edition shows WhatsApp as off.

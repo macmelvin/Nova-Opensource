@@ -368,3 +368,36 @@ class BridgeTest(AccountsTest):
         self.add_slot(nova)
         nova.call("/api/wa/bridgeremove", {"slot": "account_1"})
         self.assertTrue(nova.server.wa.connector.synthetic)
+
+
+class DashboardTest(AccountsTest):
+    def get(self, nova):
+        return nova.call("/api/dashboard", method="GET")
+
+    def test_reports_real_state_and_never_claims_unbuilt_features(self):
+        nova = self.nova()
+        status, d = self.get(nova)
+        self.assertEqual(status, 200)
+        self.assertEqual(d["edition"], "Personal")
+        self.assertEqual(d["cards"]["accounts"]["added"], 0)
+        self.assertTrue(d["cards"]["accounts"]["demo"])
+        states = {c["text"]: c["state"] for c in d["capabilities"]}
+        self.assertEqual(states["Notifications for new WhatsApp messages"], "not_built")
+        self.assertNotIn("working", [m["state"] for m in d["modes"] if m["name"] in ("DORA", "JARVIS")])
+        self.assertFalse(d["release"]["ready"])
+        slots = {s["id"]: s for s in d["cards"]["accounts"]["slots"]}
+        self.assertTrue(slots["account_2"]["restricted"])
+
+    def test_bridge_state_follows_what_is_added_and_nothing_private_is_shown(self):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        d = self.get(nova)[1]
+        self.assertEqual(d["cards"]["accounts"]["added"], 1)
+        self.assertFalse(d["cards"]["accounts"]["slots"][0]["bridge_running"])  # nothing listens on 18081
+        self.assertNotIn(PASS, json.dumps(d))
+
+    def test_customer_edition_shows_whatsapp_off(self):
+        d = self.get(self.nova(customer=True))[1]
+        self.assertEqual((d["edition"], d["cards"]["accounts"]["customer"], d["cards"]["accounts"]["slots"]),
+                         ("Customer", True, []))
