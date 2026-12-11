@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config
 from . import knowledge
 from . import websearch
-from . import calendars, connections, inbox, mail, mcphub, studio
+from . import calendars, connections, inbox, mail, mcphub, studio, workspaces
 from .workflows import WorkflowError
 from .mcpclient import MCPError
 from . import whatsapp
@@ -37,6 +37,7 @@ FILES = {
     "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
+    "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
     "/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
@@ -114,6 +115,9 @@ def build_prompt(history, user_text, memories=()):
     Returns (messages, number of older messages left out).
     """
     kept, used = [], estimate_tokens(user_text)
+    # What was answered from Business or a client's files stays out of ordinary chat.
+    history = [m for index in range(0, len(history) - 1, 2) for m in history[index:index + 2]
+               if history[index + 1].get("workspace", "personal") == "personal"]
     # History is stored in user/assistant pairs; keep or drop a whole pair.
     for index in range(len(history) - 2, -1, -2):
         pair = history[index:index + 2]
@@ -163,6 +167,8 @@ class NovaServer(ThreadingHTTPServer):
         self.hub = hub or mcphub.Hub(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
+        self.workspaces = workspaces.Workspaces(self.brain)
+        self.notes = workspaces.Notes(self.workspaces)
         self.studio = studio.Studio(store.directory, self.tasks, self.calendar, self.mail, self.brain,
                                     self.hub, engine, self.generating, notify=notify)
         self.inbox = inbox.Inbox(store.directory, self.mail, self.calendar, self.tasks, self.studio,
@@ -200,9 +206,12 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not path.startswith("/api/") or path in ("/api/version", "/api/auth", "/api/auth/login"):
             return False
-        # These are requested on a timer, so they don't count as you using NOVA.
-        active = not (self.command == "GET"
-                      and path in ("/api/status", "/api/tasks", "/api/briefing"))
+        # Only requests made while you are using NOVA keep you signed in. This is the one place
+        # that renews a session; everything else looks up the key without renewing it.
+        # The page marks requests made when you haven't touched it, and the timed checks
+        # don't count even without the mark.
+        active = self.headers.get("X-Nova-Idle") is None and not (
+            self.command == "GET" and path in ("/api/status", "/api/tasks", "/api/briefing"))
         try:
             if not self.server.auth.configured() or self.server.auth.key(self._token(), active):
                 return False
@@ -226,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(err.code, str(err))
         self.set_cookie = self._cookie(token)
         # Automations can run from now until NOVA stops.
-        self.server.studio.unlock(self.server.auth.key(token))
+        self.server.studio.unlock(self.server.auth.key(token, False))
         self._json(200, {"ok": True})
 
     def _logout(self):
@@ -235,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True})
 
     def _whatsapp(self, operation, body):
-        key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None:
             return self._error(403, "WhatsApp needs a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
@@ -255,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _connected(self, kind, operation, body):
         """Calendar and email: private, so they need a passcode and an unlocked session."""
-        key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None and kind == "mcp":
             return self._error(403, "MCP tools need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
@@ -265,6 +274,9 @@ class Handler(BaseHTTPRequestHandler):
         if key is None and kind == "inbox":
             return self._error(403, "Smart Inbox needs a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
+        if key is None and kind == "notes":
+            return self._error(403, "Notes need a passcode. In a terminal, in the NOVA folder, "
+                                    "run: python3 -m nova.auth")
         if key is None:
             return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
                                     "NOVA folder, run: python3 -m nova.auth")
@@ -273,7 +285,9 @@ class Handler(BaseHTTPRequestHandler):
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if kind == "inbox":
+            if kind == "notes":
+                result = workspaces.handle(self.server.notes, self.server.studio, key, operation, body)
+            elif kind == "inbox":
                 result = inbox.handle(self.server.inbox, key, operation, body)
             elif kind == "auto":
                 result = studio.handle(self.server.studio, key, operation, body)
@@ -284,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
         except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, inbox.InboxError,
-                AuthError) as err:
+                knowledge.BrainError, AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:
             return self._error(502, str(err))
@@ -295,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _inbox_line(self, chinese):
         """Counts from Smart Inbox for the briefing, only in an unlocked session."""
-        key = self.server.auth.key(self._token()) if self.server.auth.configured() else None
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None:
             return ""
         try:
@@ -483,19 +497,43 @@ class Handler(BaseHTTPRequestHandler):
         self._json(code, payload)
 
     def _brain_post(self, body):
-        brain = self.server.brain
+        spaces = self.server.workspaces
+        workspace = body.get("workspace") or "personal"
+        if self.path == "/api/brain/workspaces":
+            return self._brain(lambda: (200, {"workspaces": spaces.list()}))
+        if self.path == "/api/brain/client":
+            return self._brain(lambda: (201, spaces.add_client(body.get("name"))))
+        if self.path == "/api/brain/status":
+            return self._brain(lambda: (200, spaces.brain(workspace).status()))
         if self.path == "/api/brain/folders":
-            return self._brain(lambda: (201, brain.add_folder(body.get("path"))))
+            return self._brain(lambda: (201, spaces.add_folder(workspace, body.get("path"))))
+        if self.path == "/api/brain/remove":
+            folder = body.get("id")
+            if type(folder) is not int:
+                return self._error(404, "Folder not found.")
+            return self._brain(
+                lambda: (spaces.brain(workspace).remove_folder(folder), (200, {"ok": True}))[1])
         if self.path == "/api/brain/refresh":
-            return self._brain(lambda: (200, brain.refresh(force=True)))
+            return self._brain(lambda: (200, spaces.brain(workspace).refresh(force=True)))
         if self.path == "/api/brain/search":
             query = body.get("query")
             if not isinstance(query, str) or not 0 < len(query.strip()) <= 500:
                 return self._error(400, "Search with up to 500 characters.")
-            return self._brain(lambda: (200, {"results": brain.search(query, limit=8)}))
+            return self._brain(lambda: (200, {"results": spaces.brain(workspace).search(
+                query, limit=8, notes=self._notes(workspace))}))
         if self.path == "/api/brain/choose":
             return self._brain(lambda: (200, {"path": choose_folder()}))
         self._error(404, "Not found.")
+
+    def _notes(self, workspace):
+        """A workspace's notes, decrypted for this unlocked session only."""
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
+        if key is None:
+            return []
+        try:
+            return self.server.notes.documents(key, workspace)
+        except AuthError as err:
+            raise knowledge.BrainError(str(err), err.code)
 
     def _web_prepare(self, body):
         """Propose a search query for the user to check. Nothing is sent anywhere."""
@@ -547,7 +585,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/auth":
             configured = self.server.auth.configured()
             return self._json(200, {"configured": configured, "unlocked": bool(
-                configured and self.server.auth.key(self._token()))})
+                configured and self.server.auth.key(self._token(), False))})
         if self.path == "/api/settings":
             return self._settings()
         if self.path == "/api/wa":
@@ -603,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/wa/"):
@@ -711,7 +749,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._stream_reply(cid, None, text, sources=[], fixed=reply,
                                           origin="briefing")
             if body.get("brain") is True:
-                return self._brain_answer(cid, text)
+                return self._brain_answer(cid, text, body.get("workspace") or "personal",
+                                          conversation["messages"])
             try:
                 memories = self.server.memory.relevant(text)
             except MemoryError_:
@@ -721,26 +760,36 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.generating.release()
 
-    def _brain_answer(self, cid, text):
-        """Answer from approved documents only. No chat history or memories are added."""
-        results = []
-        if self.server.brain.status()["folders"]:
-            also = knowledge.expand(self.server.engine, text)
-            results = self.server.brain.search(text, also=also)
+    def _brain_answer(self, cid, text, workspace, history):
+        """Answer from one workspace only. No memories or earlier answers are added."""
+        try:
+            name = self.server.workspaces.name(workspace)
+            brain = self.server.workspaces.brain(workspace)
+            notes = self._notes(workspace)
+            has_folders = bool(brain.status()["folders"])
+        except knowledge.BrainError as err:
+            return self._error(err.code, str(err))
+        results, earlier = [], []
+        if has_folders or notes:
+            earlier = knowledge.earlier_questions(history, text, workspace)
+            asked = " ".join([text] + earlier)
+            also = knowledge.expand(self.server.engine, asked[:600])
+            results = brain.search(asked, also=also, notes=notes)
         if results:
-            prompt = knowledge.build_question(text, results)
+            prompt = knowledge.build_question(text, results, earlier)
             prompt[0]["content"] += language_note(text)
-            return self._stream_reply(cid, prompt, text,
-                                      sources=knowledge.sources(results), origin="documents")
-        if not self.server.brain.status()["folders"]:
-            fixed = knowledge.NO_FOLDERS
+            return self._stream_reply(cid, prompt, text, sources=knowledge.sources(results, name),
+                                      origin="documents", workspace=workspace)
+        if not (has_folders or notes):
+            fixed = knowledge.NO_FOLDERS % name
         else:  # nothing relevant: say so without asking the model to improvise
             fixed = (knowledge.NOT_FOUND_ZH if re.search(r"[\u4e00-\u9fff]", text)
                      else knowledge.NOT_FOUND)
-        self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin="documents")
+        self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin="documents",
+                           workspace=workspace)
 
     def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None,
-                      origin=None):
+                      origin=None, workspace=None):
         """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
@@ -768,16 +817,22 @@ class Handler(BaseHTTPRequestHandler):
                 emit({"type": "error", "message": str(err)})
             finally:
                 chunks.close()  # stops the model if the browser went away
+                if reply and sources and origin == "documents":
+                    used = knowledge.cited("".join(reply), len(sources))
+                    sources = [dict(s, cited=s["n"] in used) for s in sources]
                 if reply:
                     # Saved before "done" so the browser's refresh sees it.
                     self.server.store.add_exchange(
                         cid, text, "".join(reply), complete, truncated, sources,
-                        origin or ("memory" if memories else None))
+                        origin or ("memory" if memories else None), workspace)
             if complete:
                 if not reply:
                     emit({"type": "error", "message": "The model returned an empty reply."})
                 else:
-                    emit({"type": "done", "truncated": truncated})
+                    done = {"type": "done", "truncated": truncated}
+                    if sources and origin == "documents":
+                        done["sources"] = sources
+                    emit(done)
         except (BrokenPipeError, ConnectionResetError):
             pass  # user pressed Stop or closed the tab
 

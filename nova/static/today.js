@@ -87,16 +87,9 @@ async function loadInboxBrief() {
   $("today-inbox").replaceChildren(card);
 }
 
-// Calendar, email and inbox requests keep you signed in, so an untouched screen stops asking
-// for them and NOVA can still lock itself.
-let lastTouched = Date.now();
-for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { lastTouched = Date.now(); });
-
 async function loadToday() {
-  if (Date.now() - lastTouched < 5 * 60000) {
-    loadInboxBrief();
-    loadAgenda(); // not awaited: a slow mail server must not delay the tasks
-  }
+  loadInboxBrief();
+  loadAgenda(); // not awaited: a slow mail server must not delay the tasks
   const data = await (await api("/api/briefing")).json();
   $("today-date").textContent = `${data.date_text} · ${data.time} Singapore time`;
   const s = data.sections;

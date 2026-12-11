@@ -17,7 +17,7 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | Task suggestions from messages | Missing | In the Smart Tasks V1 prototype |
 | Memory you control | Working | Saved only when you say so |
 | Memory writes into your Obsidian vault | Missing | Specified with per-write approval |
-| AI Brain: search your documents | Partial | Read-only, with sources. Keyword search, not meaning. Not yet used on your real folders |
+| AI Brain: search your documents | Partial | Workspaces, Office files, notes, with sources. Keyword search, not meaning. Not yet used on your real folders |
 | Web search with citations | Partial | Wikipedia unless a free Tavily key is added |
 | Voice: hold to talk, spoken replies | Partial | Needs `tools/setup_voice.sh`; no interruption mid-reply, no wake word; Chinese–English mixing not accepted |
 | WhatsApp read, search, summarise, draft, send | Demo | No real number. Sending reaches nothing |
@@ -50,8 +50,9 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-014 | MCP integration layer (built; [details](MCP.md)) |
 | NOVA-015 | Automation Studio (built; [details](AUTOMATION.md)) |
 | NOVA-016 | Smart Inbox (done) |
+| NOVA-017 | AI Brain expansion (done) |
 
-System Health Dashboard, security and release readiness, and AI Brain expansion are not yet scheduled.
+System Health Dashboard, and security and release readiness, are not yet scheduled.
 
 Live WhatsApp stays deferred until there is a suitable connector and the owner approves it
 (the account rule above must be settled first).

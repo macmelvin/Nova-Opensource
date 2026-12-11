@@ -7,7 +7,12 @@ function showSources(answer, sources) {
   box.open = true;
   const web = Boolean(sources[0].url);
   const wiki = web && sources.every((s) => /^https:\/\/[a-z]+\.wikipedia\.org\//.test(s.url));
-  box.append(node("summary", "", wiki ? "Wikipedia sources" : web ? "Web sources" : "Sources from your documents"));
+  const space = !web && sources[0].workspace;
+  box.append(node("summary", "", wiki ? "Wikipedia sources" : web ? "Web sources"
+    : space ? `Sources from your ${space} workspace` : "Sources from your documents"));
+  if (!web && sources.every((s) => s.cited === false)) {
+    box.append(node("div", "warn", "The answer doesn't say which passage it used. Check it against these."));
+  }
   for (const s of sources) {
     const item = node("div", "source");
     let name;
@@ -19,7 +24,8 @@ function showSources(answer, sources) {
       link.rel = "noopener noreferrer";
       name.append(link, ` · ${new URL(s.url).hostname}`, s.date ? ` · ${s.date_label} ${s.date}` : " · no date given");
     } else {
-      name = node("div", "source-name", `[${s.n}] ${s.file} · ${s.ref} · changed ${s.modified}`);
+      name = node("div", "source-name", [`[${s.n}] ${s.note ? "Note: " : ""}${s.file}`, s.ref, s.heading,
+        `changed ${s.modified}`, s.cited ? "cited" : s.cited === false ? "not cited" : ""].filter(Boolean).join(" · "));
       name.title = s.path;
     }
     item.append(name, node("div", "source-text", s.excerpt));
@@ -50,8 +56,30 @@ function defuseLinks(el) {
   }
 }
 
+const workspace = () => $("brain-workspace").value;
+const brainCall = async (operation, body = {}) =>
+  (await send("POST", `/api/brain/${operation}`, { workspace: workspace(), ...body })).json();
+let workspaceList = [{ id: "personal", name: "Personal" }];
+
+// Both pickers always show the same list; each keeps its own choice.
+async function loadWorkspaces() {
+  workspaceList = (await brainCall("workspaces")).workspaces;
+  for (const id of ["brain-workspace", "chat-workspace"]) {
+    const chosen = $(id).value;
+    $(id).replaceChildren(...workspaceList.map((w) => {
+      const option = node("option", "", w.kind === "client" ? `Client: ${w.name}` : w.name);
+      option.value = w.id;
+      return option;
+    }));
+    if (workspaceList.some((w) => w.id === chosen)) $(id).value = chosen;
+  }
+}
+
 async function loadBrain() {
-  const status = await (await api("/api/brain")).json();
+  await loadWorkspaces();
+  const shown = workspace();
+  const status = await brainCall("status");
+  if (shown !== workspace()) return; // you switched while it loaded
   $("brain-summary").textContent = status.folders.length
     ? `${status.files} files · ${status.passages} passages indexed`
     : "No folders approved yet.";
@@ -65,16 +93,17 @@ async function loadBrain() {
     remove.type = "button";
     remove.onclick = () => brainAction(remove, async () => {
       if (!confirm(`Stop using this folder? Its index is erased; your files are not touched.\n\n${folder.path}`)) return;
-      await api(`/api/brain/${folder.id}`, { method: "DELETE" });
+      await brainCall("remove", { workspace: shown, id: folder.id });
     });
     row.append(body, remove);
     list.append(row);
   }
   $("brain-folders").replaceChildren(status.folders.length ? list
-    : node("p", "empty", "No folders yet. Add one above and NOVA can answer questions from your documents."));
+    : node("p", "empty", "No folders in this workspace. Add one above and NOVA can answer questions from it."));
   $("brain-skipped").hidden = !status.skipped.length;
   $("brain-skipped").replaceChildren(node("summary", "", `${status.skipped.length} files not indexed`),
     ...status.skipped.map((f) => node("div", "task-meta", `${f.path} — ${f.note}`)));
+  await loadNotes();
 }
 
 async function brainAction(button, work) {
@@ -90,9 +119,10 @@ $("brain-add-form").onsubmit = (event) => {
   const path = $("brain-path").value.trim();
   if (!path) return;
   brainAction($("brain-add"), async () => {
-    if (!confirm(`Let NOVA read and index the documents in this folder?\n\n${path}`)) return;
+    const into = workspaceList.find((w) => w.id === workspace()).name;
+    if (!confirm(`Let NOVA read and index the documents in this folder, in your ${into} workspace?\n\n${path}`)) return;
     $("brain-summary").textContent = "Indexing…";
-    await send("POST", "/api/brain/folders", { path });
+    await brainCall("folders", { path });
     $("brain-path").value = "";
   });
 };
@@ -102,7 +132,7 @@ $("brain-choose").onclick = () => brainAction($("brain-choose"), async () => {
 });
 $("brain-refresh").onclick = () => brainAction($("brain-refresh"), async () => {
   $("brain-summary").textContent = "Indexing…";
-  await send("POST", "/api/brain/refresh", {});
+  await brainCall("refresh");
 });
 $("brain-search-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -110,11 +140,7 @@ $("brain-search-form").onsubmit = async (event) => {
   if (!query) return;
   showError("");
   try {
-    const { folders } = await (await api("/api/brain")).json();
-    if (!folders.length) {
-      return $("brain-results").replaceChildren(node("div", "task-meta", "Add a folder above first, then search it."));
-    }
-    const { results } = await (await send("POST", "/api/brain/search", { query })).json();
+    const { results } = await brainCall("search", { query });
     $("brain-results").replaceChildren(...(results.length ? results.map((r) => {
       const item = node("div", "source");
       item.append(node("div", "source-name", `${r.file} · ${r.ref} · changed ${r.modified}`),
@@ -128,11 +154,32 @@ $("brain-ask").onclick = () => {
   const query = $("brain-query").value.trim();
   $("use-brain").checked = true;
   $("use-web").checked = false;
+  $("chat-workspace").value = workspace();
   showView("chat");
   if (query) $("input").value = query;
   $("input").focus();
 };
 $("tab-brain").onclick = () => showView("brain");
+$("brain-workspace").onchange = () => {
+  $("brain-results").replaceChildren();
+  $("brain-query").value = "";
+  $("note-list").replaceChildren();
+  $("note-open").replaceChildren();
+  loadBrain().catch((err) => showError(err.message));
+};
+$("client-new").onclick = () => { $("client-form").hidden = !$("client-form").hidden; $("client-name").focus(); };
+$("client-form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    const made = await brainCall("client", { name: $("client-name").value });
+    $("client-name").value = "";
+    $("client-form").hidden = true;
+    await loadWorkspaces();
+    $("brain-workspace").value = made.id;
+    $("brain-workspace").onchange();
+  } catch (err) { showError(err.message); }
+};
+loadWorkspaces().catch(() => {});
 
 /* ---------- web search ---------- */
 // Nothing is sent until the user presses Search, and only the text in this box is sent.

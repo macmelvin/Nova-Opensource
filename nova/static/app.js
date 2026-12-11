@@ -24,8 +24,16 @@ checkVersion();
 setInterval(checkVersion, 30000);
 window.addEventListener("focus", checkVersion);
 
+// Timers keep screens up to date; a request made after a minute without a click or key press
+// says so, and doesn't keep you signed in.
+let lastTouched = Date.now();
+for (const type of ["pointerdown", "keydown"]) {
+  addEventListener(type, () => { lastTouched = Date.now(); }, true);
+}
+
 async function api(path, options = {}) {
   options.headers = { ...options.headers, "X-Nova-Build": BUILD };
+  if (Date.now() - lastTouched > 60000) options.headers["X-Nova-Idle"] = "1";
   let response;
   try {
     response = await fetch(path, options);
@@ -169,7 +177,8 @@ async function ask(text, webQuery) {
     $("input").value = "";
     const response = await send("POST", "/api/chat",
       webQuery ? { conversation_id: currentId, message: text, web_query: webQuery }
-        : { conversation_id: currentId, message: text, brain: $("use-brain").checked },
+        : { conversation_id: currentId, message: text, brain: $("use-brain").checked,
+          workspace: $("chat-workspace").value },
       controller.signal);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
@@ -185,6 +194,7 @@ async function ask(text, webQuery) {
         if (event.type === "error") throw new Error(event.message);
         if (event.type === "done") {
           finished = true;
+          if (event.sources) sources = event.sources; // now marked with which ones were cited
           voiceFeed(received, true);
           if (event.truncated) answer.classList.add("truncated");
         }

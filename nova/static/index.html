@@ -56,6 +56,7 @@
     <div id="voice-bar">
       <label class="inline"><input id="use-web" type="checkbox"> <span id="web-label">Search the web</span></label>
       <label class="inline"><input id="use-brain" type="checkbox"> Use my documents</label>
+      <select id="chat-workspace" aria-label="Workspace to answer from"><option value="personal">Personal</option></select>
       <label class="inline"><input id="speak" type="checkbox" disabled> Speak replies</label>
       <select id="voice-lang" aria-label="Speech language"><option value="auto">Auto language</option><option value="en">English</option><option value="zh">中文</option></select>
       <button id="hush" type="button" hidden>Stop speaking</button>
@@ -134,12 +135,22 @@
   <main id="brain-view" hidden>
     <header><h1 class="heading">AI Brain</h1><span id="brain-summary" class="note"></span><button id="brain-refresh" type="button">Refresh index</button></header>
     <div class="brain-body">
+      <div class="brain-row">
+        <label class="inline" for="brain-workspace">Workspace</label>
+        <select id="brain-workspace"><option value="personal">Personal</option></select>
+        <button id="client-new" type="button">New client workspace…</button>
+      </div>
+      <form id="client-form" class="brain-row" hidden>
+        <input id="client-name" maxlength="60" placeholder="Client name" aria-label="Client name">
+        <button type="submit">Create</button>
+      </form>
+      <p class="hint">Each workspace is kept apart: a question is answered from the one you pick, and nothing else.</p>
       <form id="brain-add-form" class="brain-row">
         <input id="brain-path" placeholder="Folder to read, e.g. ~/Documents/Notes" aria-label="Folder path">
         <button id="brain-choose" type="button">Choose…</button>
         <button id="brain-add" type="submit">Add folder</button>
       </form>
-      <p class="hint">NOVA only reads folders you add here, and never changes them. Markdown, text, CSV, HTML, Word (.docx) and PDF. The index stays on this computer, unencrypted.</p>
+      <p class="hint">NOVA only reads folders you add here, and never changes them. Markdown, text, CSV, HTML, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and PDF. The index of your files stays on this computer, unencrypted.</p>
       <div id="brain-folders"></div>
       <details id="brain-skipped" hidden></details>
       <form id="brain-search-form" class="brain-row">
@@ -148,6 +159,10 @@
         <button id="brain-ask" type="button">Ask NOVA</button>
       </form>
       <div id="brain-results"></div>
+      <div class="brain-row"><h2 class="section-title">Notes and reports</h2><button id="note-new" type="button">New note</button></div>
+      <p class="hint">Written in NOVA, encrypted, and searched with this workspace. Every save asks first and keeps the older versions.</p>
+      <div id="note-list"></div>
+      <div id="note-open"></div>
     </div>
   </main>
   <main id="calendar-view" hidden>
@@ -274,6 +289,20 @@
     <pre id="ac-lines"></pre>
     <div class="row end"><button id="ac-cancel" type="button" autofocus>Cancel</button><button id="ac-go" type="button" class="primary">OK</button></div>
   </dialog>
+  <dialog id="note-editor" class="confirm">
+    <h2 id="ne-heading"></h2>
+    <label class="field">Title <input id="ne-title" maxlength="120"></label>
+    <label class="field">Kind <select id="ne-kind"><option value="note">Note</option><option value="report">Report</option></select></label>
+    <label class="field">Markdown <textarea id="ne-text" rows="14" maxlength="100000"></textarea></label>
+    <p id="ne-error" class="warn" aria-live="polite"></p>
+    <div class="row end"><button id="ne-cancel" type="button">Cancel</button><button id="ne-review" type="button" class="primary">Review…</button></div>
+  </dialog>
+  <dialog id="note-confirm" class="confirm">
+    <h2 id="nc-heading"></h2>
+    <p id="nc-where" class="note"></p>
+    <pre id="nc-text"></pre>
+    <div class="row end"><button id="nc-cancel" type="button">Back</button><button id="nc-save" type="button" class="primary">Save</button></div>
+  </dialog>
   <dialog id="auto-editor" class="confirm">
     <h2 id="ae-heading"></h2>
     <p id="ae-notes" class="note"></p>
@@ -347,6 +376,7 @@
   <script src="/today.js"></script>
   <script src="/memory.js"></script>
   <script src="/brain.js"></script>
+  <script src="/notes.js"></script>
   <script src="/whatsapp.js"></script>
   <script src="/calendar.js"></script>
   <script src="/mail.js"></script>

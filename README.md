@@ -90,7 +90,10 @@ is sent. Searches Wikipedia by default. Details: [Web search](docs/WEB.md).
 ## AI Brain
 
 Open the **Brain** tab, add a folder of your documents, then ask questions with
-**Use my documents** ticked. Read-only, local, with sources. Details: [AI Brain](docs/BRAIN.md).
+**Use my documents** ticked. Local, with sources; your folders are only read. Reads Markdown,
+text, CSV, HTML, Word, Excel, PowerPoint and PDF. Keep Personal, Business and client knowledge
+in separate workspaces, and write encrypted notes with version history. Details:
+[AI Brain](docs/BRAIN.md) and [Workspaces](docs/WORKSPACES.md).
 
 ## Voice
 

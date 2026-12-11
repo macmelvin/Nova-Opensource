@@ -1,5 +1,8 @@
 # NOVA-006: AI Brain (read-only), 2026-12-11
 
+> Since NOVA-017 it also reads Excel and PowerPoint, handles follow-up questions and has
+> separate workspaces and notes: see [WORKSPACES.md](WORKSPACES.md).
+
 ## Using it
 1. Open the **Brain** tab, press **Choose…** (or type a folder path), then **Add folder** and confirm.
 2. Search there, or press **Ask NOVA**. In chat, tick **Use my documents**.
@@ -61,8 +64,7 @@ question. Revisit if real documents show misses. The Brain tab's Search is keywo
 
 ## Limitations
 - Only synthetic documents have been tested. No real documents have been indexed.
-- No scanned PDFs or images (no OCR), and no Excel or PowerPoint.
-- Each question stands alone: follow-ups like "and when is that?" lose the context.
+- No scanned PDFs or images (no OCR).
 - The 4B model can misread or over-explain, especially when documents disagree; check the excerpt.
 - A citation number can point to the wrong passage; the listed sources are always real files.
 - The injection test passing does not guarantee every hostile document will be ignored.

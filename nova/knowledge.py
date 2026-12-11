@@ -21,9 +21,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import untrusted
+from . import office, untrusted
 
-SUFFIXES = {".md", ".markdown", ".txt", ".csv", ".html", ".htm", ".docx", ".pdf"}
+SUFFIXES = {".md", ".markdown", ".txt", ".csv", ".html", ".htm", ".docx", ".pdf", ".xlsx", ".pptx"}
 MAX_FILE_BYTES = 10_000_000
 MAX_TEXT_CHARS = 1_000_000
 MAX_FILES = 5000
@@ -159,12 +159,16 @@ def pdf_pages(path):
 
 
 def extract(path, data):
-    """Return [(page number or None, text)]."""
+    """Return [(page number, or a label such as "slide 3", or None, text)]."""
     suffix = os.path.splitext(path)[1].lower()
     if suffix == ".pdf":
         return [(n, t) for n, t in enumerate(pdf_pages(path), 1)]
     if suffix == ".docx":
         return [(None, docx_text(data))]
+    if suffix == ".xlsx":
+        return office.xlsx_pages(data)
+    if suffix == ".pptx":
+        return office.pptx_pages(data)
     text = decode(data)
     if "\x00" in text:
         raise ValueError("not a text file")
@@ -194,7 +198,7 @@ def passages(pages):
         def flush(end):
             body = "\n".join(block).strip()
             if body:
-                ref = "page %d" % page if page else (
+                ref = page if isinstance(page, str) else "page %d" % page if page else (
                     "line %d" % start if start == end else "lines %d–%d" % (start, end))
                 out.append((ref, heading, body))
 
@@ -219,6 +223,18 @@ def passages(pages):
 
 
 # --- the index -------------------------------------------------------------
+SCHEMA = """
+    PRAGMA secure_delete=ON;
+    CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY, path TEXT UNIQUE, added TEXT);
+    CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, folder INTEGER, path TEXT,
+        mtime INTEGER, size INTEGER, note TEXT);
+    CREATE TABLE IF NOT EXISTS passages(id INTEGER PRIMARY KEY, file INTEGER, ref TEXT,
+        heading TEXT, text TEXT);
+    CREATE INDEX IF NOT EXISTS by_file ON passages(file);
+    CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(terms, tokenize='porter unicode61');
+"""
+
+
 class Brain:
     def __init__(self, directory, protected=None):
         self.directory = Path(directory)
@@ -233,16 +249,7 @@ class Brain:
         db = sqlite3.connect(str(self.path), timeout=30)
         if new:
             os.chmod(str(self.path), 0o600)
-        db.executescript("""
-            PRAGMA secure_delete=ON;
-            CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY, path TEXT UNIQUE, added TEXT);
-            CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, folder INTEGER, path TEXT,
-                mtime INTEGER, size INTEGER, note TEXT);
-            CREATE TABLE IF NOT EXISTS passages(id INTEGER PRIMARY KEY, file INTEGER, ref TEXT,
-                heading TEXT, text TEXT);
-            CREATE INDEX IF NOT EXISTS by_file ON passages(file);
-            CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(terms, tokenize='porter unicode61');
-        """)
+        db.executescript(SCHEMA)
         if new:
             try:  # also wipe deleted words from the search index itself
                 db.execute("INSERT INTO search(search, rank) VALUES('secure-delete', 1)")
@@ -391,11 +398,36 @@ class Brain:
                 note = "could not be read"
         file_id = db.execute("INSERT INTO files(folder, path, mtime, size, note) VALUES(?,?,?,?,?)",
                              (folder_id, path, info.st_mtime_ns, info.st_size, note)).lastrowid
+        self._add_passages(db, file_id, os.path.splitext(name)[0], pieces)
+
+    @staticmethod
+    def _add_passages(db, file_id, title, pieces):
         for ref, heading, text in pieces:
             rowid = db.execute("INSERT INTO passages(file, ref, heading, text) VALUES(?,?,?,?)",
                                (file_id, ref, heading, text)).lastrowid
-            words = index_terms("%s %s %s" % (os.path.splitext(name)[0], heading, text))
+            words = index_terms("%s %s %s" % (title, heading, text))
             db.execute("INSERT INTO search(rowid, terms) VALUES(?,?)", (rowid, " ".join(words)))
+
+    def _with_notes(self, notes):
+        """A copy of the index in memory, with the (decrypted) notes added. Never written to disk."""
+        memory = sqlite3.connect(":memory:")
+        if self.path.exists():
+            db = self._connect()
+            try:
+                db.backup(memory)
+            finally:
+                db.close()
+        else:
+            memory.executescript(SCHEMA)
+        for n in notes:
+            saved = int(datetime.strptime(n["time"][:10], "%Y-%m-%d").timestamp() * 1e9)
+            file_id = memory.execute(
+                "INSERT INTO files(folder, path, mtime, size, note) VALUES(0,?,?,0,'')",
+                ("note:" + n["id"], saved)).lastrowid
+            pieces = [("version %d, %s" % (n["n"], ref), heading, text)
+                      for ref, heading, text in passages([(None, n["text"])])]
+            self._add_passages(memory, file_id, n["title"], pieces)
+        return memory
 
     def status(self):
         with self.lock:
@@ -415,18 +447,20 @@ class Brain:
             finally:
                 db.close()
 
-    def search(self, query, limit=MAX_PASSAGES, also=()):
+    def search(self, query, limit=MAX_PASSAGES, also=(), notes=()):
         """Best passages for a question, always checked against the files first.
 
         `also` holds extra words (synonyms, translations) that count for half.
+        `notes` are this workspace's NOVA notes, searched alongside the files.
         """
         terms = query_terms(query)
         extra = [t for t in query_terms(" ".join(also)) if t not in terms] if also else []
         with self.lock:
             self.refresh()
-            if not terms or not self.path.exists():
+            if not terms or not (self.path.exists() or notes):
                 return []
-            db = self._connect()
+            titles = {"note:" + n["id"]: n["title"] for n in notes}
+            db = self._with_notes(notes) if notes else self._connect()
             try:
                 total = db.execute("SELECT count(*) FROM passages").fetchone()[0]
                 scores, hits, related = {}, {}, set()
@@ -452,7 +486,9 @@ class Brain:
                         continue
                     per_file[path] = per_file.get(path, 0) + 1
                     used += len(text)
-                    results.append({"file": os.path.basename(path), "path": path, "ref": ref,
+                    results.append({"file": titles.get(path) or os.path.basename(path),
+                                    "note": path[5:] if path in titles else "",
+                                    "path": "NOVA note" if path in titles else path, "ref": ref,
                                     "heading": heading, "text": text,
                                     "modified": datetime.fromtimestamp(mtime / 1e9).strftime("%Y-%m-%d"),
                                     "excerpt": excerpt(text, terms + extra)})
@@ -481,20 +517,49 @@ ANSWER_PROMPT = (
 )
 NOT_FOUND = "I couldn't find anything about that in your approved documents."
 NOT_FOUND_ZH = "在你批准的文件中找不到相关内容。"
-NO_FOLDERS = "No folders are approved yet. Add one in the AI Brain tab."
+NO_FOLDERS = ("The %s workspace has no folders or notes yet. Add some in the AI Brain tab.")
+
+# A question that only makes sense after the one before it.
+FOLLOW_UP = re.compile(
+    r"^(?:and|also|but|so|then|what about|how about|why|when|where|who|how much|how many)\b[^?]{0,25}\??$"
+    r"|^(?:and|also|what about|how about)\b"
+    r"|\b(?:it|its|that one|those|these|they|them|their|he|she|his|her|the same)\b"
+    r"|^(?:那|还有|另外|然后)|它|他们|她们|这个|那个|呢[？?]?$", re.I)
 
 
-def build_question(question, results):
+def earlier_questions(messages, question, workspace):
+    """The questions a follow-up builds on: the user's own, from this workspace only."""
+    found = []
+    index = len(messages) - 2
+    while index >= 0 and len(found) < 3 and len(question) <= 120 and FOLLOW_UP.search(question.strip()):
+        asked, answer = messages[index], messages[index + 1]
+        if answer.get("origin") != "documents" or answer.get("workspace", "personal") != workspace:
+            break
+        question = asked["content"]
+        found.insert(0, question[:300])
+        index -= 2
+    return found
+
+
+def cited(reply, count):
+    """Which source numbers the reply points to."""
+    return sorted({int(n) for n in re.findall(r"[\[【](\d{1,2})[\]】]", reply) if 0 < int(n) <= count})
+
+
+def build_question(question, results, earlier=()):
     blocks = ["[%d] file %s, %s, last changed %s\n<<<\n%s\n>>>"
               % (n, json.dumps(untrusted.scrub(r["file"]), ensure_ascii=False), r["ref"],
                  r["modified"], untrusted.scrub(r["text"]))
               for n, r in enumerate(results, 1)]
+    before = ("Earlier questions from the user, only to show what this one refers to:\n%s\n\n"
+              % "\n".join("- " + q for q in earlier)) if earlier else ""
     return [{"role": "system", "content": ANSWER_PROMPT},
-            {"role": "user", "content": "Passages:\n\n%s\n\nQuestion: %s"
-             % ("\n\n".join(blocks), question)}]
+            {"role": "user", "content": "Passages:\n\n%s\n\n%sQuestion: %s"
+             % ("\n\n".join(blocks), before, question)}]
 
 
-def sources(results):
+def sources(results, workspace=""):
     """What the interface shows: taken from the index, never from the model."""
-    return [{"n": n, "file": r["file"], "path": r["path"], "ref": r["ref"],
+    return [{"n": n, "file": r["file"], "path": r["path"], "ref": r["ref"], "workspace": workspace,
+             "heading": r["heading"], "note": r["note"],
              "modified": r["modified"], "excerpt": r["excerpt"]} for n, r in enumerate(results, 1)]

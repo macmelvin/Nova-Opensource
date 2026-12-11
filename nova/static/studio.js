@@ -126,6 +126,20 @@ async function showResults(id, name) {
       card.append(line);
     }
   }
+  if (output) {
+    // Saved only after you pick a workspace and approve the report.
+    const row = node("div", "row wrap");
+    const into = node("select");
+    into.setAttribute("aria-label", "Workspace to save these results in");
+    for (const w of workspaceList) {
+      const option = node("option", "", w.kind === "client" ? `Client: ${w.name}` : w.name);
+      option.value = w.id;
+      into.append(option);
+    }
+    row.append(into, waButton("Save to workspace…", async () =>
+      confirmNote(await noteCall("fromresult", { workspace: into.value, workflow: id }))));
+    card.append(row);
+  }
   $("auto-result").replaceChildren(card);
   card.scrollIntoView({ block: "nearest" });
 }

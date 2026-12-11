@@ -321,3 +321,9 @@ dialog .field textarea { width:100%; resize:vertical; }
 .inbox-item.unread h3::before { content:"● "; color:var(--violet); }
 .inbox-item.security { border-color:var(--amber, #d97706); }
 .filter[aria-pressed="true"] { border-color:var(--violet); box-shadow:inset 0 0 0 1px var(--violet); font-weight:600; }
+
+/* Workspaces and notes */
+.section-title { font-size:1rem; margin:0; flex:1; }
+.history-item { display:block; margin:6px 0; text-align:left; }
+#note-list > button { margin:6px 0; }
+#chat-workspace { max-width:11rem; }

@@ -67,7 +67,7 @@ class Store:
         return [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in items]
 
     def add_exchange(self, cid, user_text, reply, complete, truncated=False, sources=None,
-                     origin=None):
+                     origin=None, workspace=None):
         """Save one question and answer. Does nothing if the chat was deleted."""
         path = self._path(cid)
         with self._lock:
@@ -85,6 +85,8 @@ class Store:
                 answer["sources"] = sources
             if origin:
                 answer["origin"] = origin
+            if workspace:
+                answer["workspace"] = workspace
             conversation["messages"].append(answer)
             conversation["updated"] = time.time()
             self._write(conversation)

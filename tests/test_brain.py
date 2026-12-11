@@ -178,7 +178,7 @@ class BrainServerTest(BrainCase):
         self.assertEqual(self.call("POST", "/api/brain/folders", {"path": str(self.docs)})[0], 201)
         events, saved = self.ask("How many days of annual leave?")
         self.assertEqual(events[0]["sources"][0]["file"], "leave-policy.md")
-        self.assertEqual(saved["sources"], events[0]["sources"])
+        self.assertEqual(saved["sources"], events[-1]["sources"])  # the end adds which were cited
         folder = json.loads(self.call("GET", "/api/brain")[1])["folders"][0]["id"]
         self.assertEqual(self.call("DELETE", "/api/brain/%d" % folder)[0], 200)
 
