@@ -75,7 +75,8 @@ async function openChat(id) {
   showView("chat");
   showEmpty();
   for (const m of chat.messages) {
-    addMessage(m.role, m.content, m.complete === false ? "partial" : m.truncated ? "truncated" : "");
+    const el = addMessage(m.role, m.content, m.complete === false ? "partial" : m.truncated ? "truncated" : "");
+    if (m.sources) { defuseLinks(el); showSources(el, m.sources); }
   }
   await refreshList();
 }
@@ -106,13 +107,14 @@ async function ask(text) {
   let question = null;
   let answer = null;
   let received = "";
+  let sources = null; // set when the answer comes from documents
   try {
     if (!currentId) currentId = (await (await send("POST", "/api/conversations", {})).json()).id;
     question = addMessage("user", text);
     answer = addMessage("assistant", "", "waiting");
     $("input").value = "";
     const response = await send("POST", "/api/chat",
-      { conversation_id: currentId, message: text }, controller.signal);
+      { conversation_id: currentId, message: text, brain: $("use-brain").checked }, controller.signal);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     let finished = false;
@@ -131,6 +133,7 @@ async function ask(text) {
           if (event.truncated) answer.classList.add("truncated");
         }
         if (event.type === "info") {
+          if (event.sources) sources = event.sources;
           if (event.dropped) {
             question.before(node("div", "notice",
               `This chat is long: the oldest ${event.dropped} messages were not sent to the model.`));
@@ -143,6 +146,7 @@ async function ask(text) {
           received += event.text;
           answer.classList.remove("waiting");
           setText(answer, "assistant", received);
+          if (sources) defuseLinks(answer);
           answer.scrollIntoView({ block: "end" });
           voiceFeed(received);
         }
@@ -162,6 +166,10 @@ async function ask(text) {
     }
   } finally {
     answer?.classList.remove("waiting");
+    if (sources && answer?.isConnected) {
+      showSources(answer, sources);
+      answer.scrollIntoView({ block: "start" });
+    }
     controller = null;
     setBusy(false);
     // After Stop the server needs a moment to save the partial reply.

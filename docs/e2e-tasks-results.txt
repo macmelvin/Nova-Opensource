@@ -1,11 +1,11 @@
-PASS  draft: Remind me to call Ali tomorrow at 3pm  -> 'Call Ali' 2026-12-12 15:00 normal (2.3s)
+PASS  draft: Remind me to call Ali tomorrow at 3pm  -> 'Call Ali' 2026-12-12 15:00 normal (2.9s)
 PASS  draft: Add a task: send the invoice to Mei in 3 days, urgent  -> 'send the invoice to Mei' 2026-12-14  urgent (1.4s)
 PASS  draft: remind me to renew the car insurance on 2027-01-15  -> 'renew the car insurance' 2027-01-15  normal (0.9s)
 PASS  draft: Please remind me to water the plants the day after tomorrow at 8am  -> 'Water the plants' 2026-12-13 08:00 normal (0.8s)
 PASS  draft: todo: buy printer paper  -> 'buy printer paper'   normal (0.8s)
-PASS  draft: 提醒我明天下午三点给王经理打电话  -> '给王经理打电话' 2026-12-12 15:00 normal (0.8s)
-PASS  draft: 提醒我后天上午9点交周报，很重要  -> '交周报' 2026-12-13 09:00 high (0.8s)
-PASS  draft: 添加任务：3天后预订机票  -> '预订机票' 2026-12-14  normal (0.7s)
+PASS  draft: 提醒我明天下午三点给王经理打电话  -> '给王经理打电话' 2026-12-12 15:00 normal (0.9s)
+PASS  draft: 提醒我后天上午9点交周报，很重要  -> '交周报' 2026-12-13 09:00 high (1.8s)
+PASS  draft: 添加任务：3天后预订机票  -> '预订机票' 2026-12-14  normal (1.1s)
 PASS  drafting alone stores nothing  
 PASS  asks instead of guessing: Remind me to call Ali next Friday  Which Friday do you mean?
 PASS  asks instead of guessing: 提醒我明天三点开会  3点是上午还是下午？
@@ -19,7 +19,7 @@ PASS  delete
 PASS  invalid data rejected  
 PASS  reminder sent to macOS while NOVA runs  
       > Give me a two-column markdown table of two fruits and their colours.
-      < | Fruit | Colour | | :--- | :--- | | Apple | Red | | Banana | Yellow | I can create this table for you using Markdown, but please note I cannot read files or ta  [first 0.5s, total 4.1s]
+      < | Fruit | Colour | | :--- | :--- | | Apple | Red or Green | | Banana | Yellow | **Note:** Since I cannot access your computer's files, the general colours liste  [first 0.5s, total 3.2s]
 PASS  chat still works and returns Markdown  
 PASS  tasks survive restart  8 tasks
 22/22 passed

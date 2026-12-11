@@ -13,6 +13,7 @@
       <button id="tab-chat" type="button" aria-current="true">Chat</button>
       <button id="tab-tasks" type="button" aria-current="false">Tasks</button>
       <button id="tab-memory" type="button" aria-current="false">Memory</button>
+      <button id="tab-brain" type="button" aria-current="false">Brain</button>
     </nav>
     <button id="new" type="button">+ New chat</button>
     <ul id="list"></ul>
@@ -34,6 +35,7 @@
       <button id="stop" type="button" hidden>Stop</button>
     </form>
     <div id="voice-bar">
+      <label class="inline"><input id="use-brain" type="checkbox"> Use my documents</label>
       <label class="inline"><input id="speak" type="checkbox" disabled> Speak replies</label>
       <select id="voice-lang" aria-label="Speech language"><option value="auto">Auto language</option><option value="en">English</option><option value="zh">中文</option></select>
       <button id="hush" type="button" hidden>Stop speaking</button>
@@ -57,6 +59,25 @@
     <p class="hint">Stored only on this computer, unencrypted. Passwords, ID and card numbers are refused. “Always use” includes a memory in every chat; others are used when relevant.</p>
     <section id="memory-list"></section>
   </main>
+  <main id="brain-view" hidden>
+    <header><span class="heading">AI Brain</span><span id="brain-summary" class="note"></span><button id="brain-refresh" type="button">Refresh index</button></header>
+    <div class="brain-body">
+      <form id="brain-add-form" class="brain-row">
+        <input id="brain-path" placeholder="Folder to read, e.g. ~/Documents/Notes" aria-label="Folder path">
+        <button id="brain-choose" type="button">Choose…</button>
+        <button id="brain-add" type="submit">Add folder</button>
+      </form>
+      <p class="hint">NOVA only reads folders you add here, and never changes them. Markdown, text, CSV, HTML, Word (.docx) and PDF. The index stays on this computer, unencrypted.</p>
+      <div id="brain-folders"></div>
+      <details id="brain-skipped" hidden></details>
+      <form id="brain-search-form" class="brain-row">
+        <input id="brain-query" maxlength="500" placeholder="Search your documents · 搜索文件" aria-label="Search documents">
+        <button type="submit">Search</button>
+        <button id="brain-ask" type="button">Ask NOVA</button>
+      </form>
+      <div id="brain-results"></div>
+    </div>
+  </main>
   <p id="error" role="alert" hidden></p>
   <dialog id="task-dialog">
     <form id="task-form">
@@ -78,6 +99,7 @@
   <script src="/app.js"></script>
   <script src="/tasks.js"></script>
   <script src="/memory.js"></script>
+  <script src="/brain.js"></script>
   <script src="/resampler.js"></script>
   <script src="/voice.js"></script>
 </body>

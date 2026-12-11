@@ -1,12 +1,14 @@
 """Local web server: static UI, conversation API and streaming chat."""
 import json
 import re
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import config
+from . import knowledge
 from .extract import draft_task
 from .memory import MemoryError_, MemoryStore, context_block, handle_command
 from .engine import TRUNCATED, EngineError, OllamaEngine
@@ -22,6 +24,7 @@ FILES = {
     "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
     "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
+    "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
@@ -82,13 +85,14 @@ def build_prompt(history, user_text, memories=()):
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None):
+    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
         self.tasks = tasks or TaskStore(store.directory / "tasks")
         self.memory = memory or MemoryStore(store.directory / "memory")
         self.voice = voice or Voice()
+        self.brain = brain or knowledge.Brain(store.directory / "brain", store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -239,6 +243,28 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _brain(self, action):
+        try:
+            code, payload = action()
+        except knowledge.BrainError as err:
+            return self._error(err.code, str(err))
+        self._json(code, payload)
+
+    def _brain_post(self, body):
+        brain = self.server.brain
+        if self.path == "/api/brain/folders":
+            return self._brain(lambda: (201, brain.add_folder(body.get("path"))))
+        if self.path == "/api/brain/refresh":
+            return self._brain(lambda: (200, brain.refresh(force=True)))
+        if self.path == "/api/brain/search":
+            query = body.get("query")
+            if not isinstance(query, str) or not 0 < len(query.strip()) <= 500:
+                return self._error(400, "Search with up to 500 characters.")
+            return self._brain(lambda: (200, {"results": brain.search(query, limit=8)}))
+        if self.path == "/api/brain/choose":
+            return self._brain(lambda: (200, {"path": choose_folder()}))
+        self._error(404, "Not found.")
+
     # --- routes ---
     def do_GET(self):
         if not self._local_request():
@@ -248,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             data = (STATIC / name).read_bytes()
             self._headers(200, ctype, len(data))
             return self.wfile.write(data)
+        if self.path == "/api/brain":
+            return self._brain(lambda: (200, self.server.brain.status()))
         if self.path == "/api/voice":
             return self._json(200, self.server.voice.status())
         if self.path == "/api/status":
@@ -274,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
+        if self.path.startswith("/api/brain/"):
+            return self._brain_post(body)
         if self.path == "/api/voice/speak":
             return self._speak(body)
         if self.path == "/api/conversations":
@@ -318,6 +348,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self._local_request():
             return self._error(403, "Local requests only.")
+        folder_id = self._item_id("brain")
+        if folder_id and folder_id.isdigit():
+            return self._brain(
+                lambda: (self.server.brain.remove_folder(int(folder_id)), (200, {"ok": True}))[1])
         task_id = self._item_id("tasks")
         if task_id:
             return self._tasks(lambda: (self.server.tasks.delete(task_id), (200, {"ok": True}))[1])
@@ -347,6 +381,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
+            if body.get("brain") is True:
+                return self._brain_answer(cid, text)
             try:
                 memories = self.server.memory.relevant(text)
             except MemoryError_:
@@ -356,11 +392,27 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.generating.release()
 
-    def _stream_reply(self, cid, prompt, text, dropped=0, memories=0):
+    def _brain_answer(self, cid, text):
+        """Answer from approved documents only. No chat history or memories are added."""
+        results = []
+        if self.server.brain.status()["folders"]:
+            also = knowledge.expand(self.server.engine, text)
+            results = self.server.brain.search(text, also=also)
+        if results:
+            return self._stream_reply(cid, knowledge.build_question(text, results), text,
+                                      sources=knowledge.sources(results))
+        if not self.server.brain.status()["folders"]:
+            fixed = knowledge.NO_FOLDERS
+        else:  # nothing relevant: say so without asking the model to improvise
+            fixed = (knowledge.NOT_FOUND_ZH if re.search(r"[\u4e00-\u9fff]", text)
+                     else knowledge.NOT_FOUND)
+        self._stream_reply(cid, None, text, sources=[], fixed=fixed)
+
+    def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None):
         """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
-        chunks = self.server.engine.stream_chat(prompt)
+        chunks = (c for c in [fixed]) if fixed else self.server.engine.stream_chat(prompt)
 
         def emit(event):
             self.wfile.write((json.dumps(event) + "\n").encode())
@@ -368,8 +420,11 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             try:
-                if dropped or memories:
-                    emit({"type": "info", "dropped": dropped, "memories": memories})
+                if dropped or memories or sources is not None:
+                    info = {"type": "info", "dropped": dropped, "memories": memories}
+                    if sources is not None:
+                        info["sources"] = sources
+                    emit(info)
                 for chunk in chunks:
                     if chunk is TRUNCATED:
                         truncated = True
@@ -384,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
                 if reply:
                     # Saved before "done" so the browser's refresh sees it.
                     self.server.store.add_exchange(
-                        cid, text, "".join(reply), complete, truncated)
+                        cid, text, "".join(reply), complete, truncated, sources)
             if complete:
                 if not reply:
                     emit({"type": "error", "message": "The model returned an empty reply."})
@@ -392,6 +447,17 @@ class Handler(BaseHTTPRequestHandler):
                     emit({"type": "done", "truncated": truncated})
         except (BrokenPipeError, ConnectionResetError):
             pass  # user pressed Stop or closed the tab
+
+
+def choose_folder():
+    """Show the macOS folder picker. Returns "" if cancelled."""
+    try:
+        run = subprocess.run(
+            ["/usr/bin/osascript", "-e", 'POSIX path of (choose folder with prompt "Choose a folder NOVA may read")'],
+            capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        raise knowledge.BrainError("Could not open the folder picker. Type the path instead.", 502)
+    return run.stdout.strip() if run.returncode == 0 else ""
 
 
 def main():

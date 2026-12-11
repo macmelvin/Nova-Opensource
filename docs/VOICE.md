@@ -1,5 +1,15 @@
 # NOVA-005: Local voice, 2026-12-11
 
+## Completion report
+- **Delivered:** push-to-talk, transcript preview, spoken replies with interruption, English,
+  Mandarin and mixed speech, text-only fallback.
+- **Tests:** unit 68/68, Markdown pass, live voice 12/12, memory 20/20, chat 11/11, tasks 22/22.
+- **Resources:** transcript 0.7 s and sound 2.0 s after release (median); Qwen 4.3–5.1 GB,
+  whisper 0.5 GB while transcribing; memory pressure normal, no swap growth.
+- **Limitations:** see below. After release the owner used it with a real microphone and
+  reported that it works well; accuracy with a human voice has not been measured.
+- **Git:** `0fb95be`; follow-up `ec7c62a` lets NOVA tell the time and date.
+
 ## Setup and use
 `tools/setup_voice.sh` once (installs whisper.cpp, downloads a 190 MB model, checks its SHA-256).
 Without it NOVA works as before, text only.
@@ -75,7 +85,7 @@ free memory 46 %, memory pressure normal, no growth in swap.
   when Qwen was idle. Cause not established.
 
 ## Limitations
-- **Not yet tested with a real microphone or a human voice.** Accuracy figures are best case;
+- **Accuracy was measured only on synthetic voices**, so the figures are best case;
   expect more errors with accents, Singlish, far-field audio and fast code-switching.
 - Chinese output is occasionally Traditional, and names and places can be misheard.
 - Mixed replies are read by the Chinese voice, so English words sound accented.

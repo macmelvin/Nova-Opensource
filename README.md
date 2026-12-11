@@ -36,6 +36,11 @@ model loads.
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.
 Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
 
+## AI Brain
+
+Open the **Brain** tab, add a folder of your documents, then ask questions with
+**Use my documents** ticked. Read-only, local, with sources. Details: [AI Brain](docs/BRAIN.md).
+
 ## Voice
 
 Run `tools/setup_voice.sh` once, restart NOVA, then hold 🎤 to talk. Tick **Speak replies**
@@ -63,6 +68,7 @@ Details: [Memory](docs/MEMORY.md).
 | `nova/tasks.py`, `when.py`, `extract.py` | Tasks, date rules, reading a task from a sentence |
 | `nova/memory.py` | Personal memory |
 | `nova/voice.py` | Speech recognition and spoken replies |
+| `nova/knowledge.py` | AI Brain: document index and search |
 | `nova/static/` | Interface |
 | `docs/EVALUATION.md` | Measured performance, test evidence, known limitations |
 
@@ -75,6 +81,7 @@ python3 tools/e2e.py                         # live chat; stop Ollama first
 python3 tools/e2e_tasks.py                   # live tasks; stop Ollama first
 python3 tools/e2e_memory.py                  # live memory; stop Ollama first
 python3 tools/e2e_voice.py                   # live voice; stop Ollama first
+python3 tools/e2e_brain.py                   # live AI Brain; stop Ollama first
 python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 
