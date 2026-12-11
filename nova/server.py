@@ -1,5 +1,7 @@
 """Local web server: static UI, conversation API and streaming chat."""
+import hashlib
 import json
+import os
 import re
 import subprocess
 import threading
@@ -11,9 +13,10 @@ from . import config
 from . import knowledge
 from . import websearch
 from .extract import draft_task
-from .memory import MemoryError_, MemoryStore, context_block, handle_command, parse_command
+from .memory import (MemoryError_, MemoryStore, blocked_reason, context_block, handle_command,
+                     parse_command, should_pin)
 from .engine import TRUNCATED, EngineError, OllamaEngine
-from .store import Store
+from .store import Store, lock_down
 from .tasks import TaskError, TaskStore, start_reminders
 from .voice import MAX_AUDIO_BYTES, Voice, VoiceError
 from .when import now_sg
@@ -38,6 +41,36 @@ TASK_TALK = re.compile(r"\btasks?\b|\breminders?\b|to-?do|任务|待办|提醒�
 TIME_TALK = re.compile(
     r"\b(?:time|date|day|today|tonight|tomorrow|yesterday|week(?:end)?|month|year|o'clock)\b"
     r"|几点|時間|时间|日期|今天|明天|昨天|星期|礼拜|几号|几月|今年|现在", re.I)
+
+
+ASKS_LANGUAGE = re.compile(
+    r"english|chinese|mandarin|malay|tamil|japanese|korean|french|spanish|german|translat|"
+    r"中文|英文|英语|汉语|华语|日语|翻译", re.I)
+ENGLISH_WORDS = re.compile(
+    r"\b(?:the|is|are|was|what|how|you|my|i|a|an|to|of|and|can|please|where|who|when|why|"
+    r"which|do|does|give|tell|me|in|on|for)\b", re.I)
+
+
+def language_note(text, memories=()):
+    """Tell the model which language this reply should be in, when that is clear."""
+    if ASKS_LANGUAGE.search(text) or any(
+            ASKS_LANGUAGE.search(m["text"]) and should_pin(m["text"]) for m in memories):
+        return ""  # the user has said which language they want
+    chinese = len(re.findall(r"[\u4e00-\u9fff]", text))
+    if chinese and chinese >= len(re.findall(r"[A-Za-z]+", text)):
+        return "\n\n请用简体中文回答。"
+    if not chinese and ENGLISH_WORDS.search(text):
+        return "\n\nThe user wrote in English, so reply in English only."
+    return ""
+
+
+def source_build():
+    """A fingerprint of the program's own files, to notice an update while running."""
+    digest = hashlib.sha256()
+    for path in sorted(list(STATIC.parent.glob("*.py")) + list(STATIC.glob("*"))):
+        if path.is_file():
+            digest.update(path.name.encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 def clock_note(now):
@@ -78,6 +111,7 @@ def build_prompt(history, user_text, memories=()):
     if TIME_TALK.search(user_text):
         system += clock_note(now_sg())
     system += context_block(list(memories))
+    system += language_note(user_text, memories)
     messages = ([{"role": "system", "content": system}] + kept
                 + [{"role": "user", "content": user_text}])
     return messages, len(history) - len(kept)
@@ -88,6 +122,10 @@ class NovaServer(ThreadingHTTPServer):
 
     def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None):
         super().__init__(address, Handler)
+        # The interface is read once, so it always matches the code that is running.
+        self.build = source_build()
+        self.assets = {path: (STATIC / name).read_bytes().replace(b"__BUILD__", self.build.encode())
+                       for path, (name, _) in FILES.items()}
         self.engine = engine
         self.store = store
         self.tasks = tasks or TaskStore(store.directory / "tasks")
@@ -116,6 +154,18 @@ class Handler(BaseHTTPRequestHandler):
             return False
         origin = self.headers.get("Origin")
         return origin is None or origin in tuple("http://" + a for a in allowed)
+
+    def _may_change(self):
+        """Refuse changes from other sites, and from a page left over from another version."""
+        if not self._local_request():
+            self._error(403, "Local requests only.")
+        elif (self.headers.get("Origin") is not None
+              and self.headers.get("X-Nova-Build") != self.server.build):
+            self.close_connection = True
+            self._error(409, "NOVA was updated. Reload this page.")
+        else:
+            return True
+        return False
 
     def _headers(self, code, ctype, length=None):
         self.send_response(code)
@@ -285,11 +335,17 @@ class Handler(BaseHTTPRequestHandler):
         problem = (websearch.query_problem(wanted) or websearch.query_problem(query)) if wanted else None
         if problem:
             return self._error(422, problem)
+        try:
+            saved = [m["text"] for m in self.server.memory.all()["items"]]
+        except MemoryError_:
+            saved = []
         self._json(200, {"web": True, "query": query, "provider": provider.label,
-                         "warning": websearch.query_warning(query)})
+                         "warning": websearch.query_warning(query, saved)})
 
     def _web_answer(self, cid, text, query):
         """Search with exactly the approved query. No history or memories are added."""
+        provider = self.server.web.provider()
+        origin = "wikipedia" if provider and provider.name == "wikipedia" else "web"
         try:
             results = self.server.web.search(query)
         except websearch.WebError as err:
@@ -297,22 +353,26 @@ class Handler(BaseHTTPRequestHandler):
         if not results:
             fixed = (websearch.NO_RESULTS_ZH if re.search(r"[\u4e00-\u9fff]", text)
                      else websearch.NO_RESULTS)
-            return self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin="web")
+            return self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin=origin)
         prompt = websearch.build_question(text, results, now_sg().strftime("%d %B %Y"))
-        self._stream_reply(cid, prompt, text, sources=websearch.sources(results), origin="web")
+        prompt[0]["content"] += language_note(text)
+        self._stream_reply(cid, prompt, text, sources=websearch.sources(results), origin=origin)
 
     # --- routes ---
     def do_GET(self):
         if not self._local_request():
             return self._error(403, "Local requests only.")
         if self.path in FILES:
-            name, ctype = FILES[self.path]
-            data = (STATIC / name).read_bytes()
+            ctype, data = FILES[self.path][1], self.server.assets[self.path]
             self._headers(200, ctype, len(data))
             return self.wfile.write(data)
+        if self.path == "/api/version":
+            return self._json(200, {"build": self.server.build,
+                                    "restart_required": source_build() != self.server.build})
         if self.path == "/api/web":
             provider = self.server.web.provider()
-            return self._json(200, {"provider": provider.label if provider else None})
+            return self._json(200, {"provider": provider.label if provider else None,
+                                    "name": provider.name if provider else None})
         if self.path == "/api/brain":
             return self._brain(lambda: (200, self.server.brain.status()))
         if self.path == "/api/voice":
@@ -322,7 +382,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/conversations":
             return self._json(200, self.server.store.list())
         if self.path == "/api/memory":
-            return self._memory(lambda: (200, self.server.memory.all()))
+            def listing():
+                data = self.server.memory.all()
+                data["items"] = [dict(m, withheld=bool(blocked_reason(m["text"])))
+                                 for m in data["items"]]
+                return 200, data
+            return self._memory(listing)
         if self.path == "/api/tasks":
             return self._tasks(lambda: (200, {
                 "tasks": self.server.tasks.list(),
@@ -334,8 +399,8 @@ class Handler(BaseHTTPRequestHandler):
         self._error(404, "Not found.")
 
     def do_POST(self):
-        if not self._local_request():
-            return self._error(403, "Local requests only.")
+        if not self._may_change():
+            return
         if urlsplit(self.path).path == "/api/voice/transcribe":
             return self._transcribe()
         body = self._body()
@@ -362,8 +427,8 @@ class Handler(BaseHTTPRequestHandler):
         self._error(404, "Not found.")
 
     def do_PATCH(self):
-        if not self._local_request():
-            return self._error(403, "Local requests only.")
+        if not self._may_change():
+            return
         body = self._body()
         if body is None:
             return
@@ -387,8 +452,8 @@ class Handler(BaseHTTPRequestHandler):
         self._error(404, "Not found.")
 
     def do_DELETE(self):
-        if not self._local_request():
-            return self._error(403, "Local requests only.")
+        if not self._may_change():
+            return
         folder_id = self._item_id("brain")
         if folder_id and folder_id.isdigit():
             return self._brain(
@@ -442,7 +507,9 @@ class Handler(BaseHTTPRequestHandler):
             also = knowledge.expand(self.server.engine, text)
             results = self.server.brain.search(text, also=also)
         if results:
-            return self._stream_reply(cid, knowledge.build_question(text, results), text,
+            prompt = knowledge.build_question(text, results)
+            prompt[0]["content"] += language_note(text)
+            return self._stream_reply(cid, prompt, text,
                                       sources=knowledge.sources(results), origin="documents")
         if not self.server.brain.status()["folders"]:
             fixed = knowledge.NO_FOLDERS
@@ -506,6 +573,8 @@ def choose_folder():
 
 
 def main():
+    os.umask(0o077)  # everything NOVA creates is readable by this user only
+    lock_down(config.DATA_DIR, config.ROOT / "logs")
     engine = OllamaEngine(config.OLLAMA_URL, config.MODEL,
                           config.CONTEXT_TOKENS, config.MAX_REPLY_TOKENS)
     try:

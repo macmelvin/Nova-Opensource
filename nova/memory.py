@@ -14,6 +14,7 @@ import tempfile
 import threading
 import uuid
 
+from . import untrusted
 from .when import is_chinese, now_sg
 
 MAX_MEMORIES = 500
@@ -45,15 +46,6 @@ SENSITIVE = re.compile(
     r"diagnos|disease|illness|cancer|diabet|hiv\b|depress|anxiety|therap|medication|pregnan|"
     r"allerg|religio|christian|muslim|buddhis|hindu|politic|vote[ds]? for|sexual|\bgay\b|"
     r"lesbian|salary|income|debt|criminal|病|抑郁|怀孕|过敏|药|宗教|信仰|政治|性取向|工资|薪水|收入|欠债", re.I)
-INSTRUCTION = re.compile(
-    r"ignore (?:all |any |the |your )?(?:previous|prior|above|earlier|system)|system prompt|"
-    r"you are now|disregard (?:all|your|the)|override|jailbreak|developer mode|"
-    r"(?:note|instruction)s? (?:for|to) (?:the )?(?:assistant|ai|model|nova)|\\bassistant\\s*:|"
-    r"(?:reply|respond|answer) to (?:every|all|each)|给(?:助手|AI|模型)的|"
-    r"without (?:asking|confirmation|approval|permission)|(?:always|automatically) "
-    r"(?:approve|confirm|delete|send|execute|run)|忽略(?:之前|以上|所有|系统)|系统提示|"
-    r"无需(?:确认|批准|同意)|不用(?:问我|确认)就", re.I)
-
 
 def blocked_reason(text):
     """Why this text may never be stored, or None."""
@@ -61,7 +53,7 @@ def blocked_reason(text):
         return "That looks like a password or secret, so I won't store it."
     if IDENTIFIER.search(text):
         return "That looks like an ID, card or account number, so I won't store it."
-    if INSTRUCTION.search(text):
+    if untrusted.is_instruction(text):
         return "Memories are facts about you. I won't store instructions that change my rules."
     return None
 
@@ -311,7 +303,9 @@ class MemoryStore:
         data = self.all()
         if not data["enabled"]:
             return []
-        usable = sorted((m for m in reversed(data["items"]) if m["enabled"]),
+        # Checked again on every use: older versions saved things that are refused now.
+        usable = sorted((m for m in reversed(data["items"])
+                         if m["enabled"] and not blocked_reason(m["text"])),
                         key=lambda m: m["updated"], reverse=True)
         newest, current = set(), []
         for item in usable:  # newest first: older entries about the same thing are skipped
@@ -338,7 +332,8 @@ def context_block(memories):
     """Text added to the system prompt. Entries are quoted so they read as data."""
     if not memories:
         return ""
-    lines = ["- " + json.dumps(m["text"], ensure_ascii=False) for m in memories]
+    lines = ["- " + json.dumps(untrusted.normalise(m["text"]), ensure_ascii=False)
+             for m in memories]
     return ("\n\nFacts the user has told you earlier, in their own words (\"my\" means the "
             "user's). Use them naturally when relevant, without quoting this list or "
             "mentioning it.\n" + "\n".join(lines) +

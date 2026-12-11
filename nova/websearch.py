@@ -20,7 +20,8 @@ import urllib.request
 from html import unescape
 from pathlib import Path
 
-from . import knowledge
+from . import knowledge, untrusted
+from .memory import terms
 
 ALLOWED_HOSTS = {"en.wikipedia.org", "zh.wikipedia.org", "api.tavily.com"}
 USER_AGENT = "NOVA-local-assistant/0.7 (personal, non-commercial)"
@@ -68,20 +69,51 @@ def suggest_query(message):
     return " ".join(text.split()).strip(" ?？。.!！")[:MAX_QUERY_CHARS]
 
 
+# Recognisable credentials, even without a word like "password" beside them.
+CREDENTIAL = re.compile(
+    r"\btvly-[\w-]{8,}|\bAIza[\w-]{20,}|\bxox[abprs]-[\w-]{10,}|\bsk[-_][\w-]{16,}|"
+    r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+|\bbearer\s+[\w.~+/=-]{16,}|://[^/\s:@]+:[^/\s@]+@")
+SECRET_VALUE = re.compile(
+    r"(?:password|passwd|passcode|\bpwd\b|密码|口令)\s*(?=\S*\d)\S{4,}|"
+    r"(?:\bpin\b|\botp\b|\bcvv\b|验证码)\D{0,8}\d{3,8}\b|"
+    r"(?:passport|护照|nric|身份证|bank account|account number|银行账[户号]|卡号)\D{0,20}\d{5,}|"
+    r"(?<![A-Za-z])[STFGM]\d{7}[A-Z](?![A-Za-z])", re.I)
+
+
+def _card_number(text):
+    """13 to 19 digits that pass the checksum payment cards use."""
+    for run in re.findall(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)", text):
+        digits = [int(c) for c in run if c.isdigit()][::-1]
+        total = sum(d if i % 2 == 0 else (d * 2 - 9 if d > 4 else d * 2) for i, d in enumerate(digits))
+        if total % 10 == 0:
+            return True
+    return False
+
+
+def _random_key(text):
+    return any(re.search(r"[a-z]", t) and re.search(r"[A-Z]", t) and re.search(r"\d", t)
+               for t in re.findall(r"[A-Za-z0-9_+=-]{24,}", text))
+
+
 def query_problem(query):
     """Why a query must not be sent, or None."""
     if not query:
         return "Type what to search for."
     if len(query) > MAX_QUERY_CHARS:
         return "Search queries are limited to %d characters." % MAX_QUERY_CHARS
-    # A secret with its value, not just the word "password".
-    if knowledge.SECRET_LINE.search(query) or re.search(
-            r"(?:password|passwd|passcode|\bpwd\b|\bpin\b|密码|口令)\s*(?=\S*\d)\S{4,}", query, re.I):
+    # Full-width and invisible characters must not hide anything from these checks.
+    plain = untrusted.normalise(query)
+    if (knowledge.SECRET_LINE.search(plain) or SECRET_VALUE.search(plain)
+            or CREDENTIAL.search(plain) or _card_number(plain) or _random_key(plain)):
         return "That looks like a password, key or ID number, so it will not be sent."
     return None
 
 
-def query_warning(query):
+def query_warning(query, memories=()):
+    """A caution shown with the query. `memories` are compared here and never sent."""
+    wanted = {t for t in terms(query) if not t.startswith("#")}
+    if any(len(wanted & terms(m)) >= 2 for m in memories):
+        return "This includes details saved in your memory. Edit it if you'd rather not send them."
     if re.search(r"[\w.+-]+@[\w-]+\.\w+|\+?\d[\d -]{6,}\d|\b(?:my|i|i'm)\b|我", query, re.I):
         return "This may contain personal details. Edit it if you'd rather not send them."
     return ""
@@ -185,7 +217,7 @@ QUESTION_CHINESE = re.compile(
 
 
 class Wikipedia(Provider):
-    name, label = "wikipedia", "Wikipedia (encyclopaedia only)"
+    name, label = "wikipedia", "Wikipedia (encyclopaedia search, not the whole web)"
 
     def __init__(self, fetch=fetch_json):
         self.fetch = fetch
@@ -283,6 +315,9 @@ class Web:
         provider = self.provider()
         if provider is None:
             raise WebError("Web search is switched off.", 503)
+        key = tavily_key(self.data_dir)
+        if key and key in query:
+            raise WebError("That contains your search key, so it will not be sent.", 422)
         with self.lock:
             now = time.time()
             self.recent = [t for t in self.recent if now - t < 60]
@@ -312,8 +347,7 @@ NO_RESULTS_ZH = "没有搜索到有用的结果。请换个说法再试。"
 
 
 def build_question(question, results, today):
-    def quoted(text):
-        return text.replace("<<<", "‹‹‹").replace(">>>", "›››")
+    quoted = untrusted.scrub
     blocks = ["[%d] %s (%s)\n<<<\n%s\n>>>"
               % (n, quoted(r["title"]),
                  "%s %s" % (r["date_label"], r["date"]) if r.get("date") else "no date given",

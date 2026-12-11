@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="nova-build" content="__BUILD__">
   <title>NOVA</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <p id="update" role="alert" hidden></p>
   <aside>
     <div class="brand"><span class="orb"></span>NOVA</div>
     <nav>
@@ -35,7 +37,7 @@
       <button id="stop" type="button" hidden>Stop</button>
     </form>
     <div id="voice-bar">
-      <label class="inline"><input id="use-web" type="checkbox"> Search the web</label>
+      <label class="inline"><input id="use-web" type="checkbox"> <span id="web-label">Search the web</span></label>
       <label class="inline"><input id="use-brain" type="checkbox"> Use my documents</label>
       <label class="inline"><input id="speak" type="checkbox" disabled> Speak replies</label>
       <select id="voice-lang" aria-label="Speech language"><option value="auto">Auto language</option><option value="en">English</option><option value="zh">中文</option></select>

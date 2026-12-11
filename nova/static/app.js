@@ -3,7 +3,29 @@ const $ = (id) => document.getElementById(id);
 let currentId = null;
 let controller = null; // set while a reply is streaming
 
+const BUILD = document.querySelector('meta[name="nova-build"]')?.content || "";
+
+// Warns when the page and the running program are not the same version.
+async function checkVersion() {
+  let message = "";
+  try {
+    const response = await fetch("/api/version");
+    const now = response.ok ? await response.json() : null;
+    if (!now || now.restart_required) {
+      message = "NOVA has been updated. Restart it: press Ctrl+C in the NOVA window, run ./run.sh, then reload this page.";
+    } else if (now.build !== BUILD) {
+      message = "NOVA was restarted with a new version. Reload this page.";
+    }
+  } catch { return; } // not running: sending a message says so
+  document.getElementById("update").textContent = message;
+  document.getElementById("update").hidden = !message;
+}
+checkVersion();
+setInterval(checkVersion, 30000);
+window.addEventListener("focus", checkVersion);
+
 async function api(path, options = {}) {
+  options.headers = { ...options.headers, "X-Nova-Build": BUILD };
   let response;
   try {
     response = await fetch(path, options);
@@ -31,6 +53,8 @@ function showError(message) {
 function setText(el, role, text) {
   if (role === "assistant" && text) renderMarkdown(el, text);
   else el.textContent = text;
+  // Qwen has no internet and may repeat planted text, so its links are never clickable.
+  if (role === "assistant") defuseLinks(el);
 }
 
 function addMessage(role, text, extra) {
@@ -77,7 +101,7 @@ async function openChat(id) {
   for (const m of chat.messages) {
     const el = addMessage(m.role, m.content, m.complete === false ? "partial" : m.truncated ? "truncated" : "");
     if (m.role === "assistant") setOrigin(el, m.origin || (m.sources ? "documents" : "model"));
-    if (m.sources) { defuseLinks(el); showSources(el, m.sources); }
+    if (m.sources) showSources(el, m.sources);
   }
   await refreshList();
 }
@@ -152,7 +176,6 @@ async function ask(text, webQuery) {
           received += event.text;
           answer.classList.remove("waiting");
           setText(answer, "assistant", received);
-          if (sources) defuseLinks(answer);
           answer.scrollIntoView({ block: "end" });
           voiceFeed(received);
         }

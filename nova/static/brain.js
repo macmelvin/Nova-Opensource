@@ -6,7 +6,8 @@ function showSources(answer, sources) {
   const box = node("details", "sources");
   box.open = true;
   const web = Boolean(sources[0].url);
-  box.append(node("summary", "", web ? "Web sources" : "Sources from your documents"));
+  const wiki = web && sources.every((s) => /^https:\/\/[a-z]+\.wikipedia\.org\//.test(s.url));
+  box.append(node("summary", "", wiki ? "Wikipedia sources" : web ? "Web sources" : "Sources from your documents"));
   for (const s of sources) {
     const item = node("div", "source");
     let name;
@@ -28,7 +29,7 @@ function showSources(answer, sources) {
 }
 
 const ORIGINS = {
-  web: "From the web", documents: "From your documents",
+  web: "From the web", wikipedia: "From Wikipedia (encyclopaedia)", documents: "From your documents",
   memory: "Qwen's own knowledge + your saved memory", model: "Qwen's own knowledge, not checked online",
 };
 function setOrigin(el, origin) { el.dataset.origin = ORIGINS[origin] || ORIGINS.model; }
@@ -152,5 +153,9 @@ function confirmSearch(message, web) {
   el.append(row);
   el.scrollIntoView({ block: "end" });
 }
+api("/api/web").then((r) => r.json()).then((w) => {
+  $("web-label").textContent = w.name === "wikipedia" ? "Search Wikipedia (encyclopaedia)" : "Search the web";
+  $("use-web").disabled = !w.name;
+}).catch(() => {});
 $("use-web").onchange = () => { if ($("use-web").checked) $("use-brain").checked = false; };
 $("use-brain").onchange = () => { if ($("use-brain").checked) $("use-web").checked = false; };

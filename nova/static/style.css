@@ -108,3 +108,5 @@ nav { flex-wrap:wrap; }
 .search-card input { width:100%; box-sizing:border-box; }
 .warn { color:#ffc66d; font-size:13px; }
 .sources a { color:#9db4ff; }
+#update { position:fixed; top:0; left:0; right:0; z-index:20; margin:0; padding:10px 16px; background:#5a4300; color:#ffe9a8; text-align:center; }
+#update[hidden] { display:none; }

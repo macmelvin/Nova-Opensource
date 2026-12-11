@@ -106,7 +106,8 @@ function memoryRow(m) {
   const row = node("li", `task ${m.enabled ? "" : "off"}`);
   const body = node("div", "task-body");
   body.append(node("div", "task-title", m.text),
-    node("div", "task-meta", `${m.source} · ${m.updated.slice(0, 10)}`));
+    node("div", "task-meta", `${m.source} · ${m.updated.slice(0, 10)}`
+      + (m.withheld ? " · not used: it reads like an instruction" : "")));
   const change = async (fields) => {
     try {
       await send("PATCH", `/api/memory/${m.id}`, fields);

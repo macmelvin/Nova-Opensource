@@ -21,6 +21,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
+from . import untrusted
+
 SUFFIXES = {".md", ".markdown", ".txt", ".csv", ".html", ".htm", ".docx", ".pdf"}
 MAX_FILE_BYTES = 10_000_000
 MAX_TEXT_CHARS = 1_000_000
@@ -484,8 +486,8 @@ NO_FOLDERS = "No folders are approved yet. Add one in the AI Brain tab."
 
 def build_question(question, results):
     blocks = ["[%d] file %s, %s, last changed %s\n<<<\n%s\n>>>"
-              % (n, json.dumps(r["file"], ensure_ascii=False), r["ref"], r["modified"],
-                 r["text"].replace("<<<", "‹‹‹").replace(">>>", "›››"))
+              % (n, json.dumps(untrusted.scrub(r["file"]), ensure_ascii=False), r["ref"],
+                 r["modified"], untrusted.scrub(r["text"]))
               for n, r in enumerate(results, 1)]
     return [{"role": "system", "content": ANSWER_PROMPT},
             {"role": "user", "content": "Passages:\n\n%s\n\nQuestion: %s"

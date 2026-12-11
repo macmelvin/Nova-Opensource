@@ -8,6 +8,9 @@
 Other answers are labelled too: *From your documents*, *Qwen's own knowledge + your saved
 memory*, or *Qwen's own knowledge, not checked online*.
 
+With Wikipedia the switch reads **Search Wikipedia (encyclopaedia)**: it is not a search of the
+whole web. Later safeguards are described in [SECURITY.md](SECURITY.md).
+
 ## Providers
 Checked against official pages on 11 December 2026.
 

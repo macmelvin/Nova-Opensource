@@ -1,24 +1,24 @@
 PASS  launcher starts Ollama and NOVA, model ready  qwen3.5:4b
       > Hi. My project is called Bluebird and the deadline is Friday. Reply in one sentence.
-      < I'd love to help, but please note I cannot access your files or know details about your 'Bluebird' project without them being shared here.  [first 0.5s, total 1.8s]
+      < Congratulations on finishing your project *Bluebird* before Friday; I cannot see any files or check deadlines directly, but if you'd like help drafting an email  [first 0.6s, total 2.2s]
 PASS  basic conversation, streamed to completion  
 PASS  no connections leave this computer during inference  10 local sockets
       > What is my project called, and when is it due?
-      < My information says your project is named Bluebird with a Friday deadline, but since I don't have access to your files, this might be incorrect if those details  [first 0.7s, total 2.2s]
+      < Your project is named *Bluebird* and the deadline is Friday, based on our previous conversation.  [first 0.7s, total 1.5s]
 PASS  multi-turn context  
       > 请用中文回答：我的项目叫什么名字？
-      < 根据我们之前的对话，您的项目名叫 Bluebird，但因为我无法访问您的文件，这仅是对您刚才所述信息的重述。  [first 0.2s, total 1.4s]
+      < 你的项目叫 Bluebird。  [first 0.5s, total 0.7s]
 PASS  Chinese reply with context  
       > Now in English: what is 17 + 25? Just the number.
       < 42  [first 0.2s, total 0.3s]
 PASS  switches back to English  
 PASS  Stop keeps the partial reply  
       > Say OK.
-      < OK. Would you like me to continue the story from where I left off, or is there another request you'd like assistance with?  [first 0.4s, total 1.5s]
+      < OK. Here is your short story, written in British English as requested: The lantern room hummed with a low, electric thrum, distinct from the salt-slicked creaks  [first 0.3s, total 23.1s]
 PASS  accepts a new message after Stop  
 PASS  Ctrl+C stops NOVA and leaves the existing Ollama running  
 PASS  history survives restart  8 messages
       > After the restart: remind me of the project name.
-      < Your project is called Bluebird, as noted from our earlier messages before this restart.  [first 0.2s, total 0.9s]
+      < Your project is called *Bluebird*.  [first 0.7s, total 1.0s]
 PASS  context works after restart  
 11/11 passed

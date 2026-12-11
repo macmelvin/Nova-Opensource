@@ -10,6 +10,17 @@ import uuid
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
 
+def lock_down(*directories):
+    """Make saved files readable by this user only. Changes permissions, never contents."""
+    for directory in directories:
+        if not os.path.isdir(str(directory)) or os.path.islink(str(directory)):
+            continue
+        for root, folders, files in os.walk(str(directory)):
+            for path, mode in [(root, 0o700)] + [(os.path.join(root, f), 0o600) for f in files]:
+                if not os.path.islink(path):
+                    os.chmod(path, mode)
+
+
 class Store:
     def __init__(self, directory):
         self.directory = directory
