@@ -103,3 +103,8 @@ label.inline { flex-direction:row; align-items:center; gap:5px; }
 .source { margin:6px 0; } .source-name { color:inherit; font-weight:600; overflow-wrap:anywhere; }
 .source-text { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 nav { flex-wrap:wrap; }
+
+.msg.assistant[data-origin]::before { content:attr(data-origin); display:block; font-size:11px; color:var(--muted); margin-bottom:3px; }
+.search-card input { width:100%; box-sizing:border-box; }
+.warn { color:#ffc66d; font-size:13px; }
+.sources a { color:#9db4ff; }

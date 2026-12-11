@@ -1,38 +1,38 @@
 PASS  voice is available  
       said  Remember that my favourite drink is oolong tea.
-      heard Remember that my favorite drink is Oolong Tea.  [0.73s]
+      heard Remember that my favorite drink is Oolong Tea.  [1.03s]
 PASS  spoken memory command is understood  
       said  记住我的项目叫星河。
-      heard 记住我的项目叫星河。  [0.73s]
+      heard 记住我的项目叫星河。  [0.75s]
 PASS  spoken Mandarin memory command  
       said  Forget my favourite drink.
-      heard Forget my favorite drink.  [0.68s]
+      heard Forget my favorite drink.  [0.74s]
 PASS  spoken forget only asks; nothing deleted  
       said  Remind me to call Alice tomorrow at 3pm.
-      heard Remind me to call Alice tomorrow at 3pm.  [0.74s]
+      heard Remind me to call Alice tomorrow at 3pm.  [0.80s]
 PASS  spoken task is drafted with time  {'title': 'Call Alice', 'due_date': '2026-12-12', 'due_time': '15:00', 'priority': 'normal', 'notes': ''}
 PASS  spoken task is not saved without confirmation  
       said  提醒我明天下午三点开会。
-      heard 提醒我明天下午三点开会。  [0.83s]
+      heard 提醒我明天下午三点开会。  [0.75s]
 PASS  spoken Mandarin task is drafted  {'title': '开会', 'due_date': '2026-12-12', 'due_time': '15:00', 'priority': 'normal', 'notes': ''}
       said  帮我 schedule 一个 meeting，明天下午三点。
-      heard 帮我schedule一个meeting,明天下午三点。  [0.84s]
+      heard 帮我schedule一个meeting,明天下午三点。  [0.80s]
 PASS  mixed speech keeps both languages  
       said  What is the capital of Japan?
-      heard What is the capital of Japan?  [0.75s]
+      heard What is the capital of Japan?  [0.71s]
 PASS  speech with background noise  
-PASS  spoken reply is produced  0.36s
-      turn: transcribed 0.69s, first sentence 1.67s, sound starts 2.06s
-      turn: transcribed 0.71s, first sentence 1.51s, sound starts 1.87s
-      turn: transcribed 0.71s, first sentence 2.27s, sound starts 2.77s
-      turn: transcribed 1.15s, first sentence 1.71s, sound starts 2.11s
-      turn: transcribed 1.26s, first sentence 2.14s, sound starts 2.60s
-      turn: transcribed 1.55s, first sentence 2.62s, sound starts 3.20s
-      turn: transcribed 1.13s, first sentence 1.87s, sound starts 4.11s
+PASS  spoken reply is produced  0.34s
+      turn: transcribed 0.70s, first sentence 1.31s, sound starts 1.70s
+      turn: transcribed 0.73s, first sentence 1.19s, sound starts 1.59s
+      turn: transcribed 0.76s, first sentence 2.87s, sound starts 3.31s
+      turn: transcribed 0.76s, first sentence 1.30s, sound starts 1.69s
+      turn: transcribed 0.72s, first sentence 2.56s, sound starts 3.01s
+      turn: transcribed 0.84s, first sentence 2.33s, sound starts 2.79s
+      turn: transcribed 0.98s, first sentence 2.24s, sound starts 2.76s
 PASS  seven voice turns in a row  
-MEDIAN seconds after you stop talking: transcript 1.13, first sentence 1.87, sound 2.60
-RESOURCES Qwen 5057 MB; free memory 74% before, 47% now; swap 2641 -> 2641 MB
+MEDIAN seconds after you stop talking: transcript 0.76, first sentence 2.24, sound 2.76
+RESOURCES Qwen 4337 MB; free memory 46% before, 44% now; swap 2617 -> 2617 MB
       said  What is the capital of Japan?
-      heard What is the capital of Japan?  [0.78s]
+      heard What is the capital of Japan?  [0.72s]
 PASS  after restart: voice works and memory kept  
 12/12 passed

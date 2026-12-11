@@ -1,21 +1,47 @@
-/* AI Brain tab, and the sources shown under answers. Sources come from the index, not the model. */
+/* AI Brain tab, and the sources shown under answers (documents or web).
+   Sources come from the index or the search service, never from the model. */
 function showSources(answer, sources) {
   answer.nextElementSibling?.classList.contains("sources") && answer.nextElementSibling.remove();
   if (!sources?.length) return;
   const box = node("details", "sources");
   box.open = true;
-  box.append(node("summary", "", "Sources"));
+  const web = Boolean(sources[0].url);
+  box.append(node("summary", "", web ? "Web sources" : "Sources from your documents"));
   for (const s of sources) {
     const item = node("div", "source");
-    const name = node("div", "source-name", `[${s.n}] ${s.file} · ${s.ref} · changed ${s.modified}`);
-    name.title = s.path;
+    let name;
+    if (web) {
+      name = node("div", "source-name", `[${s.n}] `);
+      const link = node("a", "", s.title);
+      if (/^https?:\/\//i.test(s.url)) link.href = s.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      name.append(link, ` · ${new URL(s.url).hostname}`, s.date ? ` · ${s.date_label} ${s.date}` : " · no date given");
+    } else {
+      name = node("div", "source-name", `[${s.n}] ${s.file} · ${s.ref} · changed ${s.modified}`);
+      name.title = s.path;
+    }
     item.append(name, node("div", "source-text", s.excerpt));
     box.append(item);
   }
   answer.after(box);
 }
 
-// Answers built from documents get no clickable links: a file could plant a harmful one.
+const ORIGINS = {
+  web: "From the web", documents: "From your documents",
+  memory: "Qwen's own knowledge + your saved memory", model: "Qwen's own knowledge, not checked online",
+};
+function setOrigin(el, origin) { el.dataset.origin = ORIGINS[origin] || ORIGINS.model; }
+
+// A number like [9] with no matching source would look like a citation that doesn't exist.
+function dropUnknownCitations(el, count) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let text; (text = walker.nextNode());) {
+    text.textContent = text.textContent.replace(/\[(\d+)\]/g, (all, n) => (n >= 1 && n <= count ? all : ""));
+  }
+}
+
+// Answers built from documents or web pages get no clickable links: a file could plant a harmful one.
 function defuseLinks(el) {
   for (const link of el.querySelectorAll("a")) {
     link.replaceWith(`${link.textContent} (${link.getAttribute("href")})`);
@@ -94,8 +120,37 @@ $("brain-search-form").onsubmit = async (event) => {
 $("brain-ask").onclick = () => {
   const query = $("brain-query").value.trim();
   $("use-brain").checked = true;
+  $("use-web").checked = false;
   showView("chat");
   if (query) $("input").value = query;
   $("input").focus();
 };
 $("tab-brain").onclick = () => showView("brain");
+
+/* ---------- web search ---------- */
+// Nothing is sent until the user presses Search, and only the text in this box is sent.
+function confirmSearch(message, web) {
+  document.querySelector(".search-card")?.remove();
+  const el = card(`Search ${web.provider}? Only this text will be sent:`);
+  el.classList.add("search-card");
+  const box = node("input");
+  box.value = web.query;
+  box.maxLength = 300;
+  box.setAttribute("aria-label", "Search query");
+  el.append(box);
+  if (web.warning) el.append(node("p", "warn", web.warning));
+  const row = node("div", "row");
+  const go = button("Search", () => {
+    const query = box.value.trim();
+    if (!query || controller) return;
+    el.replaceChildren(node("p", "", `Searched ${web.provider} for “${query}”`));
+    el.classList.remove("search-card");
+    ask(message, query);
+  });
+  box.onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) go.click(); };
+  row.append(go, button("Cancel", () => el.remove()));
+  el.append(row);
+  el.scrollIntoView({ block: "end" });
+}
+$("use-web").onchange = () => { if ($("use-web").checked) $("use-brain").checked = false; };
+$("use-brain").onchange = () => { if ($("use-brain").checked) $("use-web").checked = false; };

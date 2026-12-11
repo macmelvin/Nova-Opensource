@@ -54,7 +54,8 @@ class Store:
         items = sorted((c for c in items if c), key=lambda c: c["updated"], reverse=True)
         return [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in items]
 
-    def add_exchange(self, cid, user_text, reply, complete, truncated=False, sources=None):
+    def add_exchange(self, cid, user_text, reply, complete, truncated=False, sources=None,
+                     origin=None):
         """Save one question and answer. Does nothing if the chat was deleted."""
         path = self._path(cid)
         with self._lock:
@@ -70,6 +71,8 @@ class Store:
                 answer["truncated"] = True
             if sources is not None:
                 answer["sources"] = sources
+            if origin:
+                answer["origin"] = origin
             conversation["messages"].append(answer)
             conversation["updated"] = time.time()
             self._write(conversation)

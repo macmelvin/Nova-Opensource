@@ -36,6 +36,11 @@ model loads.
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.
 Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
 
+## Web search
+
+Say `Search the web for …` or tick **Search the web**. You approve the exact query before it
+is sent. Searches Wikipedia by default. Details: [Web search](docs/WEB.md).
+
 ## AI Brain
 
 Open the **Brain** tab, add a folder of your documents, then ask questions with
@@ -57,6 +62,7 @@ Details: [Memory](docs/MEMORY.md).
 - `run.sh` starts Ollama with cloud features disabled (`OLLAMA_NO_CLOUD=1`). If Ollama is
   already running, `run.sh` uses it with whatever settings it has.
 - Conversations, tasks and memories are stored unencrypted in `data/`, which Git ignores.
+- The internet is used only for a web search you have approved; only that query is sent.
 
 ## Layout
 
@@ -69,6 +75,7 @@ Details: [Memory](docs/MEMORY.md).
 | `nova/memory.py` | Personal memory |
 | `nova/voice.py` | Speech recognition and spoken replies |
 | `nova/knowledge.py` | AI Brain: document index and search |
+| `nova/websearch.py` | Web search providers and safety limits |
 | `nova/static/` | Interface |
 | `docs/EVALUATION.md` | Measured performance, test evidence, known limitations |
 
@@ -82,6 +89,7 @@ python3 tools/e2e_tasks.py                   # live tasks; stop Ollama first
 python3 tools/e2e_memory.py                  # live memory; stop Ollama first
 python3 tools/e2e_voice.py                   # live voice; stop Ollama first
 python3 tools/e2e_brain.py                   # live AI Brain; stop Ollama first
+python3 tools/e2e_web.py                     # live web search; needs internet
 python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 

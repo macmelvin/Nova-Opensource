@@ -28,7 +28,7 @@ def memories():
 
 
 def main():
-    if up("http://127.0.0.1:11434/api/version"):
+    if up("http://127.0.0.1:11434/api/version") and not e2e.REUSE:
         raise SystemExit("Stop the running Ollama first.")
     with tempfile.TemporaryDirectory() as data:
         app = launch(data)

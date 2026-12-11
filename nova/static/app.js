@@ -76,6 +76,7 @@ async function openChat(id) {
   showEmpty();
   for (const m of chat.messages) {
     const el = addMessage(m.role, m.content, m.complete === false ? "partial" : m.truncated ? "truncated" : "");
+    if (m.role === "assistant") setOrigin(el, m.origin || (m.sources ? "documents" : "model"));
     if (m.sources) { defuseLinks(el); showSources(el, m.sources); }
   }
   await refreshList();
@@ -83,6 +84,7 @@ async function openChat(id) {
 
 function newChat() {
   hush();
+  $("use-web").checked = false;
   showView("chat");
   currentId = null;
   showError("");
@@ -99,7 +101,7 @@ function setBusy(busy) {
   }
 }
 
-async function ask(text) {
+async function ask(text, webQuery) {
   showError("");
   controller = new AbortController();
   voiceNewReply();
@@ -112,9 +114,12 @@ async function ask(text) {
     if (!currentId) currentId = (await (await send("POST", "/api/conversations", {})).json()).id;
     question = addMessage("user", text);
     answer = addMessage("assistant", "", "waiting");
+    setOrigin(answer, "model");
     $("input").value = "";
     const response = await send("POST", "/api/chat",
-      { conversation_id: currentId, message: text, brain: $("use-brain").checked }, controller.signal);
+      webQuery ? { conversation_id: currentId, message: text, web_query: webQuery }
+        : { conversation_id: currentId, message: text, brain: $("use-brain").checked },
+      controller.signal);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     let finished = false;
@@ -133,7 +138,8 @@ async function ask(text) {
           if (event.truncated) answer.classList.add("truncated");
         }
         if (event.type === "info") {
-          if (event.sources) sources = event.sources;
+          if (event.sources) { sources = event.sources; setOrigin(answer, event.origin); }
+          else if (event.memories) setOrigin(answer, "memory");
           if (event.dropped) {
             question.before(node("div", "notice",
               `This chat is long: the oldest ${event.dropped} messages were not sent to the model.`));
@@ -167,6 +173,7 @@ async function ask(text) {
   } finally {
     answer?.classList.remove("waiting");
     if (sources && answer?.isConnected) {
+      dropUnknownCitations(answer, sources.length);
       showSources(answer, sources);
       answer.scrollIntoView({ block: "start" });
     }
@@ -205,6 +212,9 @@ async function handleMessage(text) {
   checking = true;
   let result;
   try {
+    const web = await (await send("POST", "/api/web/prepare",
+      { message: text, toggle: $("use-web").checked })).json();
+    if (web.web) { showError(""); return confirmSearch(text, web); }
     result = await (await send("POST", "/api/memory/command", { text })).json();
   } catch (err) {
     showError(err.message); // e.g. refusing to store a password; the text stays in the box

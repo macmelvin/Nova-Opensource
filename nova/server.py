@@ -9,8 +9,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import config
 from . import knowledge
+from . import websearch
 from .extract import draft_task
-from .memory import MemoryError_, MemoryStore, context_block, handle_command
+from .memory import MemoryError_, MemoryStore, context_block, handle_command, parse_command
 from .engine import TRUNCATED, EngineError, OllamaEngine
 from .store import Store
 from .tasks import TaskError, TaskStore, start_reminders
@@ -85,7 +86,7 @@ def build_prompt(history, user_text, memories=()):
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None):
+    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None, brain=None, web=None):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
@@ -93,6 +94,7 @@ class NovaServer(ThreadingHTTPServer):
         self.memory = memory or MemoryStore(store.directory / "memory")
         self.voice = voice or Voice()
         self.brain = brain or knowledge.Brain(store.directory / "brain", store.directory)
+        self.web = web or websearch.Web(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -265,6 +267,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._brain(lambda: (200, {"path": choose_folder()}))
         self._error(404, "Not found.")
 
+    def _web_prepare(self, body):
+        """Propose a search query for the user to check. Nothing is sent anywhere."""
+        message = body.get("message")
+        if not isinstance(message, str) or len(message) > config.MAX_MESSAGE_CHARS:
+            return self._error(400, "Message is missing or too long.")
+        asked = websearch.is_request(message)
+        # Memory instructions stay on this computer even with the web switch on.
+        if not asked and not (body.get("toggle") is True and not parse_command(message)):
+            return self._json(200, {"web": False})
+        provider = self.server.web.provider()
+        if provider is None:
+            return self._error(503, "Web search is switched off.")
+        # Check the user's own words first: rewording must not hide a password from the check.
+        wanted = websearch.suggest_query(message)
+        query = provider.suggest(wanted)
+        problem = (websearch.query_problem(wanted) or websearch.query_problem(query)) if wanted else None
+        if problem:
+            return self._error(422, problem)
+        self._json(200, {"web": True, "query": query, "provider": provider.label,
+                         "warning": websearch.query_warning(query)})
+
+    def _web_answer(self, cid, text, query):
+        """Search with exactly the approved query. No history or memories are added."""
+        try:
+            results = self.server.web.search(query)
+        except websearch.WebError as err:
+            return self._error(err.code, str(err))
+        if not results:
+            fixed = (websearch.NO_RESULTS_ZH if re.search(r"[\u4e00-\u9fff]", text)
+                     else websearch.NO_RESULTS)
+            return self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin="web")
+        prompt = websearch.build_question(text, results, now_sg().strftime("%d %B %Y"))
+        self._stream_reply(cid, prompt, text, sources=websearch.sources(results), origin="web")
+
     # --- routes ---
     def do_GET(self):
         if not self._local_request():
@@ -274,6 +310,9 @@ class Handler(BaseHTTPRequestHandler):
             data = (STATIC / name).read_bytes()
             self._headers(200, ctype, len(data))
             return self.wfile.write(data)
+        if self.path == "/api/web":
+            provider = self.server.web.provider()
+            return self._json(200, {"provider": provider.label if provider else None})
         if self.path == "/api/brain":
             return self._brain(lambda: (200, self.server.brain.status()))
         if self.path == "/api/voice":
@@ -302,6 +341,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
+        if self.path == "/api/web/prepare":
+            return self._web_prepare(body)
         if self.path.startswith("/api/brain/"):
             return self._brain_post(body)
         if self.path == "/api/voice/speak":
@@ -381,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
+            if isinstance(body.get("web_query"), str):
+                return self._web_answer(cid, text, body["web_query"].strip())
             if body.get("brain") is True:
                 return self._brain_answer(cid, text)
             try:
@@ -400,15 +443,16 @@ class Handler(BaseHTTPRequestHandler):
             results = self.server.brain.search(text, also=also)
         if results:
             return self._stream_reply(cid, knowledge.build_question(text, results), text,
-                                      sources=knowledge.sources(results))
+                                      sources=knowledge.sources(results), origin="documents")
         if not self.server.brain.status()["folders"]:
             fixed = knowledge.NO_FOLDERS
         else:  # nothing relevant: say so without asking the model to improvise
             fixed = (knowledge.NOT_FOUND_ZH if re.search(r"[\u4e00-\u9fff]", text)
                      else knowledge.NOT_FOUND)
-        self._stream_reply(cid, None, text, sources=[], fixed=fixed)
+        self._stream_reply(cid, None, text, sources=[], fixed=fixed, origin="documents")
 
-    def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None):
+    def _stream_reply(self, cid, prompt, text, dropped=0, memories=0, sources=None, fixed=None,
+                      origin=None):
         """Send newline-delimited JSON events: info?, delta*, then done or error."""
         self._headers(200, "application/x-ndjson")
         reply, complete, truncated = [], False, False
@@ -423,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
                 if dropped or memories or sources is not None:
                     info = {"type": "info", "dropped": dropped, "memories": memories}
                     if sources is not None:
-                        info["sources"] = sources
+                        info["sources"], info["origin"] = sources, origin
                     emit(info)
                 for chunk in chunks:
                     if chunk is TRUNCATED:
@@ -439,7 +483,8 @@ class Handler(BaseHTTPRequestHandler):
                 if reply:
                     # Saved before "done" so the browser's refresh sees it.
                     self.server.store.add_exchange(
-                        cid, text, "".join(reply), complete, truncated, sources)
+                        cid, text, "".join(reply), complete, truncated, sources,
+                        origin or ("memory" if memories else None))
             if complete:
                 if not reply:
                     emit({"type": "error", "message": "The model returned an empty reply."})
