@@ -390,11 +390,11 @@ class DashboardTest(AccountsTest):
 
     def test_bridge_state_follows_what_is_added_and_nothing_private_is_shown(self):
         nova = self.nova()
-        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=48731, risk_ack=True, passcode=PASS,
                                             confirm="PAIR ACCOUNT 1"))
         d = self.get(nova)[1]
         self.assertEqual(d["cards"]["accounts"]["added"], 1)
-        self.assertFalse(d["cards"]["accounts"]["slots"][0]["bridge_running"])  # nothing listens on 18081
+        self.assertFalse(d["cards"]["accounts"]["slots"][0]["bridge_running"])  # nothing listens on 48731
         self.assertNotIn(PASS, json.dumps(d))
 
     def test_customer_edition_shows_whatsapp_off(self):
@@ -437,3 +437,56 @@ class QuietTest(unittest.TestCase):
         with mock.patch.dict("os.environ", {"NOVA_NO_ALERTS": "1"}):
             self.assertFalse(platforms.notify("NOVA", "Locked", "x", run=lambda *a, **k: calls.append(a)))
         self.assertEqual(calls, [])
+
+
+class ContactNameTest(AccountsTest):
+    def test_private_ids_show_contact_names_or_unknown_never_a_long_number(self):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        registry = nova.server.bridge.registry
+        make_store(registry, "account_1", [])
+        db = sqlite3.connect(registry.database("account_1"))
+        for jid in ("111111111111111@lid", "222222222222222@lid", "6500000002@s.whatsapp.net"):
+            db.execute("INSERT INTO chats VALUES (?, ?, '2026-12-11 09:00:00+08:00')", (jid, jid.split("@")[0]))
+        db.commit()
+        db.close()
+        ids = sqlite3.connect(registry.folder("account_1") / "store" / "whatsapp.db")
+        ids.execute("CREATE TABLE whatsmeow_contacts (our_jid TEXT, their_jid TEXT, first_name TEXT, full_name TEXT, "
+                    "push_name TEXT, business_name TEXT)")
+        ids.execute("CREATE TABLE whatsmeow_lid_map (lid TEXT, pn TEXT)")
+        ids.execute("INSERT INTO whatsmeow_lid_map VALUES ('111111111111111', '6500000003')")
+        ids.execute("INSERT INTO whatsmeow_contacts VALUES ('me', '6500000003@s.whatsapp.net', 'Sam', 'Sam Lee', '', '')")
+        ids.execute("INSERT INTO whatsmeow_contacts VALUES ('me', '6500000002@s.whatsapp.net', '', '', 'Jo', '')")
+        ids.commit()
+        ids.close()
+        names = {c["id"]: c["name"] for c in nova.server.wa.connector.chats("account_1")}
+        self.assertEqual(names["111111111111111@lid"], "Sam Lee")
+        self.assertEqual(names["6500000002@s.whatsapp.net"], "Jo")
+        self.assertEqual(names["222222222222222@lid"], "Unknown contact (…2222)")
+        self.assertEqual(names["6500000001@s.whatsapp.net"], "Alex Tan")  # saved names are kept
+        self.assertEqual(names["120363@g.us"], "Family group")
+
+
+class UnreadProxyTest(AccountsTest):
+    def test_answered_and_old_chats_are_quiet_and_waiting_chats_count(self):
+        import datetime
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        registry = nova.server.bridge.registry
+        make_store(registry, "account_1", [])
+        today = datetime.date.today()
+        def stamp(days, minute):
+            return "%s 09:%02d:00.1+08:00" % (today - datetime.timedelta(days=days), minute)
+        db = sqlite3.connect(registry.database("account_1"))
+        rows = [("waiting@s.whatsapp.net", 0, stamp(1, 1)), ("waiting@s.whatsapp.net", 0, stamp(1, 2)),
+                ("answered@s.whatsapp.net", 0, stamp(1, 1)), ("answered@s.whatsapp.net", 1, stamp(1, 5)),
+                ("old@s.whatsapp.net", 0, stamp(30, 1))]
+        for n, (chat, mine, when) in enumerate(rows):
+            db.execute("INSERT OR IGNORE INTO chats VALUES (?, ?, ?)", (chat, chat.split("@")[0], when))
+            db.execute("INSERT INTO messages VALUES (?, ?, 'x', 'hello', ?, ?)", ("u%d" % n, chat, when, mine))
+        db.commit()
+        db.close()
+        unread = {c["id"].split("@")[0]: c["unread"] for c in nova.server.wa.connector.chats("account_1")}
+        self.assertEqual((unread["waiting"], unread["answered"], unread["old"]), (2, 0, 0))

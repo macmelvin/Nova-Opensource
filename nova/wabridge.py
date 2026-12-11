@@ -83,9 +83,53 @@ class BridgeConnector(whatsapp.Connector):
         except whatsapp.WhatsAppError:
             return []
         with db:
-            rows = db.execute("SELECT jid, COALESCE(name, jid) FROM chats ORDER BY last_message_time DESC "
-                              "LIMIT 100").fetchall()
-        return [{"id": jid, "name": name, "group": jid.endswith("@g.us"), "unread": 0} for jid, name in rows]
+            # The bridge does not store WhatsApp's read marks. "Unread" here means: messages they sent
+            # in the last 7 days after the last one you sent, so chats you've already answered stay quiet.
+            rows = db.execute(
+                "SELECT c.jid, COALESCE(c.name, c.jid), (SELECT COUNT(*) FROM messages m WHERE m.chat_jid = c.jid "
+                "AND m.is_from_me = 0 AND m.content IS NOT NULL AND m.content != '' "
+                "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-7 day') "
+                "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = c.jid "
+                "AND x.is_from_me = 1), '')) FROM chats c ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
+        names = self._contacts(account)
+        return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99)}
+                for jid, name, n in rows]
+
+    def _contacts(self, account):
+        """Names the bridge's own session store knows (read-only). Empty when it has none."""
+        path = self.registry.folder(account) / "store" / "whatsapp.db"
+        found = {"names": {}, "numbers": {}}
+        if not path.is_file():
+            return found
+        try:
+            db = sqlite3.connect("file:%s?mode=ro" % quote(str(path)), uri=True, timeout=5)
+            with db:
+                for jid, first, full, push, business in db.execute(
+                        "SELECT their_jid, first_name, full_name, push_name, business_name FROM whatsmeow_contacts"):
+                    name = next((v for v in (full, first, business, push) if v and v.strip()), None)
+                    if name:
+                        found["names"][str(jid)] = name.strip()
+                try:
+                    for lid, number in db.execute("SELECT lid, pn FROM whatsmeow_lid_map"):
+                        found["numbers"][str(lid).split("@")[0]] = str(number).split("@")[0]
+                except sqlite3.Error:
+                    pass  # an older bridge has no ID map
+            db.close()
+        except sqlite3.Error:
+            return {"names": {}, "numbers": {}}
+        return found
+
+    @staticmethod
+    def _label(jid, name, known):
+        """A readable chat name: the saved one, else a contact name, else 'Unknown contact'."""
+        user = jid.split("@")[0]
+        if jid.endswith("@g.us") or (name and name != jid and name.strip() != user and not name.strip().isdigit()):
+            return name
+        number = known["numbers"].get(user, user if jid.endswith("@s.whatsapp.net") else None)
+        for key in (jid, "%s@s.whatsapp.net" % number if number else None):
+            if key and key in known["names"]:
+                return known["names"][key]
+        return "Unknown contact (…%s)" % user[-4:]
 
     def messages(self, account, chat):
         db = self._open(account)

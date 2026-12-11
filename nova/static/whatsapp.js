@@ -77,6 +77,7 @@ async function loadWhatsApp() {
   $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
 }
 
+let waShowAll = false;
 function accountBox(account) {
   const box = node("div", "wa-account");
   box.append(node("h3", "", `${account.label} · ${account.number}`));
@@ -91,7 +92,15 @@ function accountBox(account) {
     try { out.textContent = (await waCall("summary", { account: account.id })).summary; }
     catch (err) { out.textContent = ""; throw err; }
   }), out);
+  const quiet = (c) => !account.restricted && !c.unread && !c.selected;
+  const hidden = account.chats.filter(quiet).length;
+  if (hidden) {
+    const more = waButton(waShowAll ? "Show only unread" : `Show ${hidden} quiet chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
+    box.append(node("p", "task-meta", "Showing chats with unread messages and the ones you ticked."), more);
+  }
+  if (!waShowAll && account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "Nothing unread."));
   for (const chat of account.chats) {
+    if (!waShowAll && quiet(chat)) continue;
     const row = node("div", "wa-row");
     const allow = node("input");
     allow.type = "checkbox";
