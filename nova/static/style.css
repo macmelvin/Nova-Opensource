@@ -460,3 +460,20 @@ body:has(.msg.waiting) .hero-orb::after { animation-duration:2s; }
 #side { overflow-y: auto; scrollbar-width: thin; }
 nav { flex: none; overflow: visible; }
 #list { flex: 1 0 70px; }
+
+/* BCOS-style Control Centre look (dark theme): green active item, glowing cards */
+:root[data-theme="dark"] nav button[aria-current="true"] { background: linear-gradient(90deg, #0f6b3d, #129150); color: #fff; box-shadow: 0 0 0 1px rgba(74,222,128,.45); }
+:root[data-theme="dark"] nav button[aria-current="true"] svg { color: #d1fae5; }
+:root[data-theme="dark"] #dashboard-view { background: radial-gradient(1200px 500px at 50% -10%, rgba(20,120,90,.18), transparent 60%); }
+:root[data-theme="dark"] .dash-card, :root[data-theme="dark"] .dash-panel { border-color: rgba(52,211,153,.32); box-shadow: 0 0 18px rgba(52,211,153,.08); }
+.dash-hero h2 { margin: 0 0 2px; font-size: 1.35rem; }
+.dash-hero { margin-bottom: 12px; }
+.flow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.flow-col { display: grid; gap: 8px; }
+.flow-box { border: 1px solid var(--line, rgba(255,255,255,.18)); border-radius: 12px; padding: 10px 14px; display: grid; gap: 4px; justify-items: start; min-width: 190px; }
+.flow-arrow { font-size: 1.5rem; opacity: .7; }
+.dash-panel { margin-bottom: 0; } .dash-panel + .dash-panel { margin-top: 0; }
+
+/* WhatsApp account setup: one field per line */
+#wa-bridge input[type="number"], #wa-bridge input[type="password"], #wa-bridge input[type="text"] { display: block; width: min(420px, 100%); margin: 6px 0; }
+#wa-bridge button { display: block; margin: 8px 0 18px; }

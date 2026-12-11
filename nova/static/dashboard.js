@@ -35,6 +35,8 @@ async function loadDashboard() {
   $("dash-overall").className = `state ${(DASH_MARK[d.overall] || ["off"])[0]}`;
   $("dash-edition").textContent = `${d.edition} edition · version ${d.version} · ${d.generated}`;
   const body = $("dash-body");
+  const hero = node("div", "dash-hero");
+  hero.append(node("h2", "", "NOVA Control Centre"), node("p", "task-meta", "Your central hub for email, WhatsApp, devices and local AI. Everything runs on this computer."));
   const cards = node("div", "dash-cards");
   cards.append(
     dashCard("WhatsApp accounts", c.accounts.customer ? "Off" : String(c.accounts.added),
@@ -63,10 +65,26 @@ async function loadDashboard() {
   const modes = dashPanel("AI second brain (local Qwen)", ...d.modes.map((m) => dashRow(`${m.name} · ${m.text}`, dashDot(m.state), m.detail)));
   const can = dashPanel("What NOVA can do", ...d.capabilities.map((x) => dashRow(x.text, dashDot(x.state))));
   const limits = dashPanel("Restrictions", ...d.restrictions.map((x) => dashRow(x.text, dashDot(x.enforced ? "ok" : "off", x.enforced ? "Enforced" : "Off"))));
+  const flowBox = (title, sub, state) => { const b = node("div", "flow-box"); b.append(node("b", "", title), node("small", "task-meta", sub), dashDot(state)); return b; };
+  const acc = c.accounts.slots || [];
+  const a1 = acc.find((s) => !s.restricted), a2 = acc.find((s) => s.restricted);
+  const col = node("div", "flow-col");
+  col.append(flowBox("WhatsApp · Account 1", a1 && a1.added ? "Through your own bridge" : "Not linked", a1 && a1.added ? (a1.bridge_running ? "ok" : "warn") : "off"),
+    flowBox("WhatsApp · Account 2", "View only · never read by AI", "off"));
+  const arrow = () => node("span", "flow-arrow", "→");
+  const flow = dashPanel("How it works", node("p", "task-meta", "Messages reach NOVA only through accounts you add. The AI is Qwen on this computer; nothing goes to a cloud AI."));
+  const row = node("div", "flow");
+  row.append(col, arrow(), flowBox("NOVA", `${d.edition} edition · this computer`, "ok"), arrow(),
+    flowBox("Local Qwen", `${c.engine.model || "no model"} · Chat · Smart Inbox · AI Brain`, c.engine.ready ? "ok" : "warn"));
+  flow.append(row);
+  const modesPanel = dashPanel("Notification modes", node("p", "task-meta", "Full, Private and Off modes need native notifications, which are not built yet."),
+    ...[["Full mode", "Sender and message in the notification"], ["Private mode", "No message content shown"], ["Off", "No notifications"]].map(([n, t]) => dashRow(n, dashDot("not_built"), t)));
   const release = node("p", "warn", d.release.text);
   const grid = node("div", "dash-grid");
-  grid.append(devices, actions, accounts, security, services, modes, can, limits);
-  body.replaceChildren(cards, grid, release);
+  grid.append(devices, actions, accounts, security, services, modes, modesPanel, can, limits);
+  body.replaceChildren(hero, cards, flow, grid, release);
 }
 $("tab-dashboard").onclick = () => showView("dashboard");
 $("dash-refresh").onclick = () => loadDashboard().catch((err) => showError(err.message));
+
+showView("dashboard"); // NOVA opens on the Control Centre, as in the BCOS design

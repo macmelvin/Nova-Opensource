@@ -70,6 +70,7 @@ async function loadWhatsApp() {
   }
   waAccounts = data.accounts;
   $("wa-badge").hidden = !data.synthetic;
+  const chip = document.querySelector("#tab-whatsapp .chip"); if (chip) chip.hidden = !data.synthetic;
   $("wa-note").textContent = data.synthetic ? "Made-up messages. No real number is connected and nothing is sent."
     : "Real accounts through your own bridge. NOVA reads only the conversations you tick and sends only what you confirm.";
   $("wa-ready").hidden = false;
@@ -80,6 +81,11 @@ function accountBox(account) {
   const box = node("div", "wa-account");
   box.append(node("h3", "", `${account.label} · ${account.number}`));
   const out = node("div", "wa-summary");
+  if (account.restricted) {
+    box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
+    return box;
+  }
+  if (!account.chats.length) box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first."));
   box.append(waButton("Summarise unread", async () => {
     out.textContent = "Thinking…";
     try { out.textContent = (await waCall("summary", { account: account.id })).summary; }

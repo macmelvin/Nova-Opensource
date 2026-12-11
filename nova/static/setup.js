@@ -226,7 +226,7 @@ async function suAccounts(data) {
   let a;
   try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
   const run = (operation, body, done) => async () => {
-    try { await acCall(operation, body); await loadSetup(); if (done) showError(done); }
+    try { await acCall(operation, typeof body === "function" ? body() : body); await loadSetup(); if (done) showError(done); }
     catch (err) { showError(err.message); }
   };
   if (a.blocked) card.append(bkText(a.blocked, "warn"));
@@ -236,7 +236,7 @@ async function suAccounts(data) {
     card.append(bkRow(bkText(`${m.address}: ${m.can_send ? "can send, after you approve each message" : "read only"}`, ""),
       waButton("Disconnect", run("remove", { target: m.address }, "Disconnected. The saved password was deleted."))));
     if (!m.can_send) card.append(sendBox[1].parentNode ? sendBox[0] : sendBox[0], bkRow(code,
-      waButton("Allow sending", run("allowsending", { address: m.address, passcode: code.value, approved: sendBox[1].checked }))));
+      waButton("Allow sending", run("allowsending", () => ({ address: m.address, passcode: code.value, approved: sendBox[1].checked })))));
   }
   if (!a.mail.length) card.append(bkText("No email account connected.", ""));
   if (a.calendar) {
@@ -245,7 +245,7 @@ async function suAccounts(data) {
     card.append(bkRow(bkText(`Apple Calendar: ${a.calendar.can_change ? "can change events, after you approve each change" : "read only"}`, ""),
       waButton("Disconnect", run("remove", { target: "calendar" }))));
     if (!a.calendar.can_change) card.append(ok[0], bkRow(code,
-      waButton("Allow changes", run("allowchanges", { passcode: code.value, approved: ok[1].checked }))));
+      waButton("Allow changes", run("allowchanges", () => ({ passcode: code.value, approved: ok[1].checked })))));
   }
   if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
   const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" }));
@@ -277,7 +277,7 @@ async function suAccounts(data) {
     card.append(node("h3", "", "Use Apple Calendar"),
       bkText("Covers iCloud, Google and Exchange calendars already added to this Mac. macOS will ask you to allow it. Read only to start.", ""),
       bkField("Your NOVA passcode", code),
-      bkRow(waButton("Connect Apple Calendar", run("calendar", { passcode: code.value }, "Connected, read only."))));
+      bkRow(waButton("Connect Apple Calendar", run("calendar", () => ({ passcode: code.value }), "Connected, read only."))));
   }
   return card;
 }

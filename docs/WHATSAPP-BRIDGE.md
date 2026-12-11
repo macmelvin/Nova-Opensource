@@ -23,6 +23,12 @@ number you can afford to lose.
 - **Account 2 stays restricted** (view only, no AI): NOVA does not open its database, list
   its chats, store anything for it, summarise it or send from it. The rule is in code and tested.
 
+## Security finding about the original bridge (checked in its source, 2025-07 commit 7d6a06d)
+Its REST server listens on **every network interface** (`:8080`) with **no password**, so anyone on the same
+network could send WhatsApp messages as you. NOVA's copy must be patched before use: listen on `127.0.0.1` only
+and take the port from `NOVA_BRIDGE_PORT` (refusing 8080). Its `store/` database is also unencrypted; keep it
+inside FileVault. Both are why NOVA only ever uses a bridge folder it created itself.
+
 ## Setting up a bridge (unverified here; check the project's own README)
 1. Get https://github.com/lharries/whatsapp-mcp (MIT) and build `whatsapp-bridge` with Go.
 2. In its `main.go`, change the port from 8080 to a free one (for example 18081 and 18082).

@@ -91,11 +91,11 @@ async function loadSettings() {
       s.voice ? "" : "Run: tools/setup_voice.sh", s.voice ? "ok" : "off"),
     settingRow("Calendar", s.calendar.demo ? "Made-up events. Your real calendar is not connected."
         : `Apple Calendar · ${s.calendar.can_change ? "changes ask you first" : "read-only"}`,
-      s.calendar.demo ? "To connect, in a terminal in the NOVA folder: python3 -m nova.connect" : "",
+      s.calendar.demo ? "To connect: Setup & updates › Email and calendar › Connect Apple Calendar. macOS will ask you to allow Calendar access." : "",
       s.calendar.demo ? "demo" : "ok"),
     settingRow("Email", s.email.demo ? "Made-up email. No real account is connected."
         : `${s.email.accounts} account(s) · ${s.email.can_send ? "sending asks you first" : "read-only"}`,
-      s.email.demo ? "To connect, in a terminal in the NOVA folder: python3 -m nova.connect" : "",
+      s.email.demo ? "To connect: Setup & updates › Email and calendar. Gmail needs an app password." : "",
       s.email.demo ? "demo" : "ok"),
     settingRow("Automations", "Run while NOVA is open, after you first unlock it.",
       "They read and report. They can't send or delete.", "ok"),
@@ -104,7 +104,7 @@ async function loadSettings() {
     settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.", "", "demo"),
     group("Not available yet"),
     ...(s.limits || []).map((l) => settingRow(l.feature, l.why, "", "none")),
-    settingRow("Live WhatsApp", "On hold until there is a suitable connector and you approve it.", "", "none"),
+    settingRow("Live WhatsApp", "Optional, Personal edition only. Add accounts in the WhatsApp screen. They need a bridge you set up, and WhatsApp may suspend the number.", "", "none"),
     node("p", "task-meta", `Version ${s.build}`),
   );
 }

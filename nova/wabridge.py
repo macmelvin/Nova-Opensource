@@ -63,7 +63,7 @@ class BridgeConnector(whatsapp.Connector):
         return self.registry.load()
 
     def accounts(self):
-        return [{"id": slot, "label": info.get("label") or SLOTS[slot]["label"], "number": "linked in the bridge",
+        return [{"id": slot, "label": info.get("label") or SLOTS[slot]["label"], "number": "bridge found" if self.registry.database(slot).is_file() else "bridge not started",
                  "restricted": SLOTS[slot]["restricted"]} for slot, info in self._slots().items()]
 
     def _open(self, account):
