@@ -411,3 +411,20 @@ class DashboardEmailTest(AccountsTest):
         self.assertEqual(self.add(nova)[0], 200)
         nova.server.health._cached = (0, None)  # skip the 5-second cache
         self.assertNotEqual(names()["Email"], "demo")
+
+
+class SearchKeyTest(AccountsTest):
+    KEY = "tvly-" + "a1b2c3d4e5f6g7h8i9j0"
+
+    def test_save_and_remove_a_search_key_from_the_window(self):
+        nova = self.nova()
+        self.assertFalse(nova.call("/api/accounts/status")[1]["search"]["has_key"])
+        self.assertEqual(nova.call("/api/accounts/searchkey", {"key": self.KEY, "passcode": "wrong wrong wrong"})[0], 403)
+        self.assertEqual(nova.call("/api/accounts/searchkey", {"key": "not-a-key", "passcode": PASS})[0], 400)
+        code, status = nova.call("/api/accounts/searchkey", {"key": self.KEY, "passcode": PASS})
+        self.assertEqual(code, 200)
+        self.assertEqual((status["search"]["has_key"], status["search"]["provider"]), (True, "Tavily web search"))
+        self.assertNotIn(self.KEY, json.dumps(status))  # never shown again
+        self.assertNotIn(self.KEY, json.dumps(nova.call("/api/settings", method="GET")[1]))
+        nova.call("/api/accounts/searchkeyremove", {})
+        self.assertFalse(nova.call("/api/accounts/status")[1]["search"]["has_key"])

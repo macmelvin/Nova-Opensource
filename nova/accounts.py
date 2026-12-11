@@ -10,7 +10,7 @@ import imaplib
 import re
 import smtplib
 
-from . import calendars, connections, mail, platforms
+from . import calendars, connections, mail, platforms, websearch
 from .auth import AuthError
 
 LOCAL = ("127.0.0.1", "::1")
@@ -52,7 +52,10 @@ class Accounts:
     def status(self):
         saved = connections.load(self.data)
         apple = saved["calendar"]
+        provider = self.server.web.provider()
         return {"blocked": self.protection(),
+                "search": {"provider": provider.label if provider else "off",
+                           "has_key": bool(websearch.tavily_key(self.data))},
                 "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True}
                          for a in saved["mail"]],
                 "calendar": {"can_change": apple.get("allow_changes") is True} if apple else None,
@@ -181,4 +184,11 @@ def handle(accounts, operation, body, local):
         return accounts.read_only(body)
     if operation == "remove":
         return accounts.remove(body)
+    if operation == "searchkey":
+        accounts._confirm(body.get("passcode"))
+        websearch.save_key(accounts.data, body.get("key"))
+        return accounts.status()
+    if operation == "searchkeyremove":
+        websearch.remove_key(accounts.data)
+        return accounts.status()
     raise mail.MailError("Unknown request.", 404)

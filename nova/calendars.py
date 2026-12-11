@@ -5,6 +5,7 @@ Event text may be written by other people (invitations), so it is only ever disp
 A change needs the owner's approval of exactly that change, and the permission to make it.
 """
 import json
+import os
 import subprocess
 import threading
 from datetime import datetime, timedelta, timezone
@@ -80,13 +81,22 @@ class DemoCalendar:
         self.items = [i for i in self.items if i["id"] != original["id"]]
 
 
+def _command(request):
+    """Inside the Mac app, ask through the app itself so macOS shows its permission window for NOVA.
+    Anywhere else (running from source) fall back to Apple's scripting tool."""
+    app = os.environ.get("NOVA_APP_PATH")
+    program = Path(app) / "Contents" / "MacOS" / "NOVA" if app else None
+    if program and program.is_file():
+        return [str(program), "--calendar", json.dumps(request)]
+    return ["/usr/bin/osascript", "-l", "JavaScript", str(SCRIPT), json.dumps(request)]
+
+
 def _run_script(request):
     if not platforms.is_mac():
         raise CalendarError("Apple Calendar is only available on a Mac. NOVA can't connect "
                             "other calendars yet.", 501)
     try:
-        run = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", str(SCRIPT), json.dumps(request)],
-                             capture_output=True, text=True, timeout=90)
+        run = subprocess.run(_command(request), capture_output=True, text=True, timeout=120)
         reply = json.loads(run.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         raise CalendarError("Apple Calendar did not answer.", 502)

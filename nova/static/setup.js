@@ -308,7 +308,7 @@ async function suVoice() {
 
 async function loadSetup() {
   const data = await setupCall("status");
-  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suVoice(), suUpdates(data), suFinish(data)];
+  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suSearch(data), await suVoice(), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
   if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 2000);
@@ -325,3 +325,30 @@ fetch("/api/version").then((r) => r.json()).then(async (v) => {
   if (data.installed_app && (!data.done || (data.customer && !data.passcode))) showView("setup");
   else if (data.updates.newer) showError(`NOVA ${data.updates.newer} is available, in Setup & updates.`);
 }).catch(() => {});
+
+
+// Optional web search. Wikipedia works with no setup; a free Tavily key adds full web search.
+async function suSearch(data) {
+  const card = bkCard("Web search", bkText("NOVA asks before it searches, and only your question leaves this computer.", ""));
+  if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
+  let a;
+  try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
+  card.append(bkText(a.search.has_key ? `Using ${a.search.provider}. A key is saved on this computer.` : "Using Wikipedia only (facts and general knowledge, not local places).", ""));
+  if (a.search.has_key) {
+    card.append(bkRow(waButton("Remove key", async () => { try { await acCall("searchkeyremove"); await loadSetup(); showError("Key removed. NOVA searches Wikipedia."); } catch (err) { showError(err.message); } })));
+    return card;
+  }
+  const key = suKeep("search-key", bkInput("password", "", { autocomplete: "off", placeholder: "Tavily key (starts with tvly-)" }));
+  const code = suKeep("search-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+  card.append(bkText("For full web search, make a free key yourself at app.tavily.com (1,000 searches a month, no card). Paste it here once. NOVA never shows it again.", ""),
+    bkField("Tavily key", key), bkField("Your NOVA passcode", code),
+    bkRow(waButton("Save key", async () => {
+      try {
+        await acCall("searchkey", { key: key.value, passcode: code.value });
+        for (const k of ["search-key", "search-code"]) delete suDraft[k];
+        await loadSetup();
+        showError("Saved. Tick the web search box in Chat to use it.");
+      } catch (err) { key.value = ""; delete suDraft["search-key"]; showError(err.message); }
+    })));
+  return card;
+}

@@ -436,8 +436,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = mail.handle(self.server.mail, key, self.server.engine, operation, body)
         except (calendars.CalendarError, mail.MailError, MCPError, WorkflowError, inbox.InboxError,
-                knowledge.BrainError, backup.BackupError, AuthError) as err:
-            return self._error(err.code, str(err))
+                knowledge.BrainError, backup.BackupError, AuthError, websearch.WebError) as err:
+            return self._error(getattr(err, "code", 400), str(err))
         except EngineError as err:
             return self._error(502, str(err))
         finally:

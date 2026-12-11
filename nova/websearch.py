@@ -289,6 +289,24 @@ def tavily_key(data_dir):
         return ""
 
 
+KEY_FORMAT = re.compile(r"tvly-[A-Za-z0-9_-]{16,}")
+
+
+def save_key(data_dir, key):
+    """Keep a Tavily key on this computer only (encrypted when NOVA's encryption is on)."""
+    key = str(key or "").strip()
+    if not KEY_FORMAT.fullmatch(key):
+        raise WebError("That does not look like a Tavily key. It starts with tvly-.", 400)
+    vault.write(Path(data_dir) / "tavily.key", (key + "\n").encode("utf-8"))
+
+
+def remove_key(data_dir):
+    try:
+        (Path(data_dir) / "tavily.key").unlink()
+    except FileNotFoundError:
+        pass
+
+
 def choose_provider(data_dir, name=None):
     """Tavily if you have saved a key, otherwise Wikipedia. NOVA_SEARCH_PROVIDER overrides."""
     name = name or os.environ.get("NOVA_SEARCH_PROVIDER", "")

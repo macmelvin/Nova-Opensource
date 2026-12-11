@@ -1,6 +1,7 @@
 // The NOVA app: starts the NOVA program, opens it in your browser, and stops it when
 // you quit. All of NOVA itself is the Python program inside the app.
 import AppKit
+import EventKit
 
 let restartCode: Int32 = 75
 
@@ -169,6 +170,89 @@ final class App: NSObject, NSApplicationDelegate {
         child.terminate()
         child.waitUntilExit()
     }
+}
+
+// Calendar access. The permission window has to come from NOVA itself (this program), not from a script,
+// so macOS names NOVA in it and lists NOVA under Privacy & Security > Calendars.
+// Python runs this as `NOVA --calendar '{json}'`; it prints one JSON line and exits. It only does what
+// the request says. NOVA's Python code decides whether that is allowed.
+func calendarJSON(_ value: [String: Any]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8)
+    else { return "{\"error\":\"failed\"}" }
+    return text
+}
+
+func calendarAllowed(_ store: EKEventStore) -> Bool {
+    var status = EKEventStore.authorizationStatus(for: .event)
+    if status == .notDetermined {
+        NSApplication.shared.setActivationPolicy(.accessory)  // no Dock icon, but may show macOS's window
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        var answered = false
+        store.requestFullAccessToEvents { _, _ in answered = true }
+        let end = Date().addingTimeInterval(90)
+        while !answered && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
+        status = EKEventStore.authorizationStatus(for: .event)
+    }
+    return status == .fullAccess
+}
+
+func calendarEvents(_ store: EKEventStore, _ from: Double, _ to: Double) -> [EKEvent] {
+    let predicate = store.predicateForEvents(withStart: Date(timeIntervalSince1970: from),
+                                             end: Date(timeIntervalSince1970: to), calendars: nil)
+    return store.events(matching: predicate)
+}
+
+func runCalendar(_ requestText: String) -> String {
+    guard let data = requestText.data(using: .utf8),
+          let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          let action = request["action"] as? String else { return calendarJSON(["error": "failed"]) }
+    if action == "selftest" {  // touches no calendar data and asks for nothing
+        return calendarJSON(["status": EKEventStore.authorizationStatus(for: .event).rawValue])
+    }
+    let store = EKEventStore()
+    if !calendarAllowed(store) { return calendarJSON(["error": "permission"]) }
+    if action == "access" { return calendarJSON(["ok": true]) }
+    let number = { (key: String) -> Double in (request[key] as? NSNumber)?.doubleValue ?? 0 }
+    if action == "list" {
+        let events = calendarEvents(store, number("from"), number("to")).prefix(500).map { e -> [String: Any] in
+            ["id": e.eventIdentifier ?? "", "title": e.title ?? "",
+             "start": e.startDate.timeIntervalSince1970, "end": e.endDate.timeIntervalSince1970,
+             "all_day": e.isAllDay, "location": e.location ?? "", "notes": String((e.notes ?? "").prefix(2000)),
+             "calendar": e.calendar.title, "editable": e.calendar.allowsContentModifications,
+             "guests": e.hasAttendees, "repeats": e.hasRecurrenceRules]
+        }
+        return calendarJSON(["events": Array(events)])
+    }
+    var event: EKEvent
+    if action == "create" {
+        event = EKEvent(eventStore: store)
+        event.calendar = store.defaultCalendarForNewEvents
+    } else {
+        // A repeating event shares one id, so match the start time too.
+        let original = number("original_start")
+        guard let found = calendarEvents(store, original - 60, original + 86400).first(where: {
+            $0.eventIdentifier == (request["id"] as? String) && abs($0.startDate.timeIntervalSince1970 - original) < 60
+        }) else { return calendarJSON(["error": "missing"]) }
+        event = found
+    }
+    do {
+        if action == "cancel" {
+            try store.remove(event, span: .thisEvent)  // this occurrence only
+        } else {
+            event.title = request["title"] as? String ?? ""
+            event.startDate = Date(timeIntervalSince1970: number("start"))
+            event.endDate = Date(timeIntervalSince1970: number("end"))
+            event.location = request["location"] as? String ?? ""
+            event.notes = request["notes"] as? String ?? ""
+            try store.save(event, span: .thisEvent)
+        }
+    } catch { return calendarJSON(["error": "refused"]) }
+    return calendarJSON(["ok": true])
+}
+
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--calendar" {
+    print(runCalendar(CommandLine.arguments[2]))
+    exit(0)
 }
 
 let application = NSApplication.shared
