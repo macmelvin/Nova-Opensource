@@ -31,6 +31,39 @@ function appearanceRow() {
   return row;
 }
 
+const MODE_NAMES = { standalone: "Standalone", host: "Host", client: "Client" };
+
+function deviceRows(s) {
+  const d = s.device, r = s.remote;
+  const rows = [
+    settingRow("This installation", `${d.name} · ID ${d.id} · ${MODE_NAMES[d.mode] || "Unknown"}`,
+      "Change in a terminal, in the NOVA folder: python3 -m nova.device"),
+    settingRow("Scheduled work", d.scheduling ? "This computer runs reminders and automations."
+      : `Not run here. ${d.why}`, "", d.scheduling ? "ok" : "off"),
+    settingRow("Remote access", !r.enabled ? "Off. Only this computer can reach NOVA."
+        : r.listening ? `On for paired devices at ${r.address}` : "Switched on. Restart NOVA to open it.",
+      r.enabled ? "" : "Turning it on is done in a terminal: python3 -m nova.remote", r.enabled ? "ok" : "off"),
+  ];
+  // Shutting devices out is offered here; letting them in is not.
+  if (s.on_this_computer !== false) {
+    const act = (label, path, body) => waButton(label, async () => {
+      await send("POST", path, body);
+      await loadSettings();
+    });
+    for (const p of r.devices) {
+      const row = settingRow(p.name, `Paired ${p.added}${p.signed_in ? " · signed in now" : ""}`);
+      row.append(act("Remove device", "/api/remote/revoke", { id: p.id }));
+      rows.push(row);
+    }
+    if (r.enabled) {
+      const row = settingRow("Shut out all devices", "Stops remote access straight away.");
+      row.append(act("Turn off remote access", "/api/remote/disable", {}));
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
 async function loadSettings() {
   const s = await (await api("/api/settings")).json();
   const wiki = s.search && s.search.startsWith("Wikipedia");
@@ -46,6 +79,8 @@ async function loadSettings() {
     settingRow("Disk encryption (FileVault)", s.filevault,
       "Chats, tasks, memory and the document index are protected by this, not by NOVA."),
     settingRow("Your data", s.data),
+    group("Devices"),
+    ...deviceRows(s),
     group("Features"),
     settingRow("Daily briefing, tasks and memory", "Stored on this computer.", "", "ok"),
     settingRow("AI Brain", "Reads only the folders you add.", "", "ok"),

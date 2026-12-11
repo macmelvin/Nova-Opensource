@@ -52,6 +52,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-016 | Smart Inbox (done) |
 | NOVA-017 | AI Brain expansion (done) |
 | NOVA-018 | System Health Dashboard (done) |
+| NOVA-019 | Multiple devices and secure remote access (done; remote access off until the owner enables it) |
 
 Security and release readiness is not yet scheduled.
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pair with NOVA</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="pair">
+  <form id="pair-form">
+    <h1>Pair this device</h1>
+    <p>On the NOVA computer, run <code>python3 -m nova.remote pair</code> and enter the code here.</p>
+    <label>Pairing code <input id="pair-code" required autocomplete="off" autocapitalize="characters" maxlength="16"></label>
+    <label>Name for this device <input id="pair-name" required maxlength="40" placeholder="My phone"></label>
+    <button type="submit">Pair</button>
+    <p id="pair-result" role="alert"></p>
+  </form>
+  <script src="/pair.js"></script>
+</body>
+</html>

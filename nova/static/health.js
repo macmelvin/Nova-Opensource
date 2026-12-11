@@ -86,7 +86,16 @@ async function loadHealth() {
   }
   if (!h.runs.length) history.append(node("p", "empty", "No runs yet."));
 
-  $("health-cards").replaceChildren(services, computer, model, app, history);
+  const i = data.installation;
+  const devices = factCard("Devices and ownership", [
+    ["This installation", `${i.name} · ID ${i.id}`],
+    ["Mode", i.mode],
+    ["Scheduled work", i.scheduling ? "Runs on this computer" : `Not here. ${i.why}`],
+    ["Remote access", !i.remote ? "Off" : i.listening ? "On, encrypted" : "On, restart NOVA to open it"],
+    ["Paired devices", `${i.paired} (${i.signed_in} signed in)`],
+  ]);
+
+  $("health-cards").replaceChildren(services, devices, computer, model, app, history);
 
   // Don't overwrite a number while it is being typed.
   if (!$("health-limits").contains(document.activeElement)) {

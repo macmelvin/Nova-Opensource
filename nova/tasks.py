@@ -312,13 +312,14 @@ def show_notification(heading, message, subtitle):
         return False
 
 
-def start_reminders(store, notify=mac_notify, interval=20, also=None):
+def start_reminders(store, notify=mac_notify, interval=20, also=None, may=lambda: True):
     def loop():
         while True:
             try:
-                store.send_due_reminders(notify)
-                if also:
-                    also()
+                if may():  # only the computer in charge of scheduled work reminds you
+                    store.send_due_reminders(notify)
+                    if also:
+                        also()
                 store.last_check, store.check_failed = time.time(), ""
             except Exception as err:  # keep reminding even if one check fails
                 store.last_check, store.check_failed = time.time(), type(err).__name__

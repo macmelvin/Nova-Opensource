@@ -70,6 +70,8 @@ class Studio:
         self.now = now
         self.approvals = Approvals()
         self.key = None  # the master key, in memory only, once you have unlocked NOVA
+        # Replaced by the server: is this the computer in charge of scheduled work, and since when.
+        self.may_run, self.owner_since = lambda: True, lambda: None
         self.last_tick, self.scheduler_problem = None, ""  # for the health screen
         self.lock = threading.RLock()
         self.running = threading.Lock()
@@ -536,7 +538,7 @@ class Studio:
 
     def tick(self):
         """Run whatever is due. Does nothing until NOVA has been unlocked since it started."""
-        if self.key is None:
+        if self.key is None or not self.may_run():
             return []
         done = []
         for workflow_id, saved in list(self._workflows().items()):
@@ -568,6 +570,10 @@ class Studio:
             return self._run(workflow_id, config, "event", unattended=True)
         slot = workflows.latest_slot(trigger, datetime.fromisoformat(state["anchor"]), now)
         if not slot or (state.get("last_slot") and slot <= datetime.fromisoformat(state["last_slot"])):
+            return None
+        since = self.owner_since()
+        if since and slot < since:  # due before this computer took over: not ours to run
+            self._change_state(workflow_id, last_slot=slot.isoformat())
             return None
         if not self._claim(workflow_id, slot):
             self._change_state(workflow_id, last_slot=slot.isoformat())

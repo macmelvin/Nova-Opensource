@@ -163,6 +163,9 @@ class Health:
         return _service("tasks", "Tasks", OK, "%d open, %d overdue." % (len(active), overdue))
 
     def _reminders(self):
+        scheduling, why = self.server.installation.scheduling()
+        if not scheduling:
+            return _service("reminders", "Reminders", UNSET, "Not run from here. " + why)
         last = getattr(self.server.tasks, "last_check", None)
         if last is None:
             return _service("reminders", "Reminders", DOWN, "The reminder check is not running.",
@@ -182,6 +185,10 @@ class Health:
             return _service("automations", "Automations", UNSET, "No automations yet.",
                             "Add one from a template in Automations.")
         on = sum(f["on"] for f in flows)
+        scheduling, why = self.server.installation.scheduling()
+        if on and not scheduling:
+            return _service("automations", "Automations", DEGRADED, "Scheduled runs are off here. " + why,
+                            "To see or move ownership: python3 -m nova.device")
         troubled = sum(bool(f["problem"]) or bool(f["last"] and f["last"]["status"] in
                                                   ("failed", "interrupted")) for f in flows)
         if studio.last_tick is None or self.clock() - studio.last_tick > SLOW_LOOP + 300:
@@ -261,6 +268,17 @@ class Health:
             return _service("whatsapp", "WhatsApp", DEMO, "Made-up messages. No real number is paired.")
         return _service("whatsapp", "WhatsApp", UNTESTED, "A connector is set up.")
 
+    def _remote(self):
+        remote = self.server.remote
+        status = remote.status()
+        if not status["enabled"]:
+            return _service("remote", "Remote access", UNSET, "Off. Only this computer can reach NOVA.")
+        if not status["listening"]:
+            return _service("remote", "Remote access", DOWN, "Switched on, but not listening.",
+                            "Restart NOVA. To see why: python3 -m nova.remote")
+        return _service("remote", "Remote access", OK, "Encrypted. %s paired."
+                        % _plural(len(status["devices"]), "device"))
+
     def _web(self):
         if not self.server.web.provider():
             return _service("web", "Web search", UNSET, "No search service is set up.")
@@ -298,6 +316,7 @@ class Health:
             ("web", "Web search", self._web),
             ("voice", "Voice", self._voice),
             ("security", "Passcode lock", self._security),
+            ("remote", "Remote access", self._remote),
         ]
         found = []
         for identifier, name, check in checks:
@@ -363,6 +382,21 @@ class Health:
                  "NOVA or the computer was off. Open Automations to run one now if you need it.")
         return sorted(found, key=lambda w: w["level"] != "critical")
 
+    def installation(self):
+        """Which computer this is and what it is in charge of. Names stay on screen only."""
+        device = self.server.installation
+        scheduling, why = device.scheduling()
+        remote = self.server.remote.status()
+        try:
+            info = device.info()
+        except Exception:
+            info = {"name": "Unknown", "id": "", "mode": "unknown"}
+        return {"name": info["name"], "id": info["id"][:8], "mode": info["mode"],
+                "scheduling": scheduling, "why": why,
+                "remote": remote["enabled"], "listening": bool(remote["listening"]),
+                "paired": len(remote["devices"]),
+                "signed_in": sum(d["signed_in"] for d in remote["devices"])}
+
     # --- what the screen asks for ---------------------------------------------
     def snapshot(self, fresh=False):
         with self.lock:
@@ -380,6 +414,7 @@ class Health:
                 "device": self.monitor.device(),
                 "nova": {"version": self.server.build, "uptime_seconds": int(self.clock() - self.started),
                          "memory_bytes": resources["nova_bytes"]},
+                "installation": self.installation(),
                 "resources": resources, "model": model, "services": services, "automations": history,
                 "warnings": warnings, "thresholds": self.thresholds(),
                 "threshold_labels": {k: v[3] for k, v in THRESHOLDS.items()},
@@ -403,6 +438,9 @@ class Health:
             "",
             "NOVA version %s, running for %d minutes" % (s["nova"]["version"], s["nova"]["uptime_seconds"] // 60),
             "Overall: %s" % LABELS[s["overall"]],
+            "Mode: %s; scheduled work here: %s; paired devices: %d" % (
+                s["installation"]["mode"], "yes" if s["installation"]["scheduling"] else "no",
+                s["installation"]["paired"]),
             "",
             "Computer",
             "  %s %s, %s, %s" % (device["system"], device["release"], device["machine"],

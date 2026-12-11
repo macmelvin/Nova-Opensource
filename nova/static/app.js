@@ -71,6 +71,7 @@ document.getElementById("lock-now").onclick = async () => {
 };
 fetch("/api/auth").then((r) => r.json()).then((a) => {
   document.getElementById("lock-now").hidden = !a.unlocked;
+  document.body.classList.toggle("remote", !!a.remote); // hides what only works on the NOVA computer
   if (a.configured && !a.unlocked) showLock();
 }).catch(() => {});
 

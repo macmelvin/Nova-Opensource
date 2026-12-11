@@ -346,3 +346,13 @@ dialog .field textarea { width:100%; resize:vertical; }
 .facts dd { margin:0; overflow-wrap:anywhere; }
 #health-cards > section { margin:12px 0; }
 #health-download { color:inherit; }
+
+/* Pairing page for a new device */
+body.pair { display:block; overflow:auto; }
+#pair-form { max-width:26rem; margin:0 auto; padding:24px 16px; display:grid; gap:14px; }
+#pair-form label { display:grid; gap:6px; }
+#pair-form input { font:inherit; padding:10px; min-width:0; }
+
+/* On a paired device: voice and web search only work on the NOVA computer */
+body.remote #mic, body.remote #speak, body.remote #use-web,
+body.remote label:has(> #speak), body.remote label:has(> #use-web), body.remote #voice-lang { display:none; }

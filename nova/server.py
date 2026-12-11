@@ -13,6 +13,9 @@ from . import briefing, config
 from . import knowledge
 from . import websearch
 from . import calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from .device import Device, DeviceError
+from .remote import Remote, RemoteError
+from .sysmon import filevault_status
 from .workflows import WorkflowError
 from .mcpclient import MCPError
 from . import whatsapp
@@ -39,6 +42,8 @@ FILES = {
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
     "/health.js": ("health.js", "text/javascript; charset=utf-8"),
+    "/pair.html": ("pair.html", "text/html; charset=utf-8"),
+    "/pair.js": ("pair.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
     "/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
@@ -174,7 +179,16 @@ class NovaServer(ThreadingHTTPServer):
                                     self.hub, engine, self.generating, notify=notify)
         self.inbox = inbox.Inbox(store.directory, self.mail, self.calendar, self.tasks, self.studio,
                                  self.hub, self.wa, engine)
+        # Who this installation is, whether it runs scheduled work, and remote access (off).
+        self.installation = Device(store.directory)
+        self.studio.may_run = self.installation.may_schedule
+        self.studio.owner_since = self.installation.owner_since
+        self.remote = Remote(store.directory, self.auth, self.installation)
         self.health = health.Health(self)
+
+    def server_close(self):
+        self.installation.close()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -203,6 +217,11 @@ class Handler(BaseHTTPRequestHandler):
                 return value
         return ""
 
+    def _is_active(self, path):
+        """Is this you doing something, rather than the page checking by itself?"""
+        return self.headers.get("X-Nova-Idle") is None and not (
+            self.command == "GET" and path in ("/api/status", "/api/tasks", "/api/briefing", "/api/health"))
+
     def _locked(self):
         """With a passcode set, everything but signing in needs a session."""
         path = urlsplit(self.path).path
@@ -212,8 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         # that renews a session; everything else looks up the key without renewing it.
         # The page marks requests made when you haven't touched it, and the timed checks
         # don't count even without the mark.
-        active = self.headers.get("X-Nova-Idle") is None and not (
-            self.command == "GET" and path in ("/api/status", "/api/tasks", "/api/briefing", "/api/health"))
+        active = self._is_active(path)
         try:
             if not self.server.auth.configured() or self.server.auth.key(self._token(), active):
                 return False
@@ -357,7 +375,31 @@ class Handler(BaseHTTPRequestHandler):
             "email": {"demo": self.server.mail.connector.synthetic,
                       "accounts": len(self.server.mail.connector.accounts()),
                       "can_send": any(a["can_send"] for a in self.server.mail.connector.accounts())},
-            "data": str(self.server.store.directory)})
+            "data": str(self.server.store.directory),
+            "on_this_computer": not getattr(self, "paired", None),
+            "device": self._device_status(), "remote": self.server.remote.status()})
+
+    def _device_status(self):
+        scheduling, why = self.server.installation.scheduling()
+        try:
+            info = self.server.installation.info()
+        except DeviceError as err:
+            return {"name": "Unknown", "id": "", "mode": "", "scheduling": False, "why": str(err)}
+        return {"name": info["name"], "id": info["id"][:8], "mode": info["mode"],
+                "scheduling": scheduling, "why": why}
+
+    def _remote(self, operation, body):
+        """Only ways to shut devices out. Turning remote access on needs the terminal."""
+        try:
+            if operation == "revoke":
+                self.server.remote.revoke(str(body.get("id")))
+            elif operation == "disable":
+                self.server.remote.disable()
+            else:
+                return self._error(404, "Not found.")
+        except RemoteError as err:
+            return self._error(err.code, str(err))
+        self._json(200, {"ok": True})
 
     def _may_change(self):
         """Refuse changes from other sites, and from a page left over from another version."""
@@ -564,6 +606,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _web_prepare(self, body):
         """Propose a search query for the user to check. Nothing is sent anywhere."""
+        if getattr(self, "paired", None):  # a paired device chats without the web
+            if body.get("toggle"):
+                return self._error(403, "Web search can only be used on the NOVA computer itself.")
+            return self._json(200, {"web": False})
         message = body.get("message")
         if not isinstance(message, str) or len(message) > config.MAX_MESSAGE_CHARS:
             return self._error(400, "Message is missing or too long.")
@@ -673,6 +719,8 @@ class Handler(BaseHTTPRequestHandler):
         service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
+        if self.path.startswith("/api/remote/"):
+            return self._remote(self.path[len("/api/remote/"):], body)
         if self.path.startswith("/api/health/"):
             return self._health(self.path[len("/api/health/"):], body)
         if self.path.startswith("/api/wa/"):
@@ -752,6 +800,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self, body):
         text, cid = body.get("message"), body.get("conversation_id")
+        if "web_query" in body and getattr(self, "paired", None):
+            return self._error(403, "Web search can only be used on the NOVA computer itself.")
         if not isinstance(text, str) or not text.strip():
             return self._error(400, "Type a message first.")
         if len(text) > config.MAX_MESSAGE_CHARS:
@@ -868,15 +918,6 @@ class Handler(BaseHTTPRequestHandler):
             pass  # user pressed Stop or closed the tab
 
 
-def filevault_status():
-    try:
-        run = subprocess.run(["/usr/bin/fdesetup", "status"], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return "Unknown"
-    text = run.stdout.lower()
-    return "On" if "is on" in text else "Off" if "is off" in text else "Unknown"
-
-
 def choose_folder():
     """Show the macOS folder picker. Returns "" if cancelled."""
     try:
@@ -899,10 +940,16 @@ def main():
     except OSError:
         raise SystemExit("Port %d is busy. Try: NOVA_PORT=8831 ./run.sh" % config.PORT)
     start_reminders(server.tasks, also=lambda: server.schedule.send_if_due(
-        server.tasks, show_notification))
+        server.tasks, show_notification), may=server.installation.may_schedule)
     server.studio.start()
-    print("Task reminders and automations work only while this window stays open.", flush=True)
-    print("Scheduled automations start after you first unlock NOVA.", flush=True)
+    scheduling, why = server.installation.scheduling()
+    if scheduling:
+        print("Task reminders and automations work only while this window stays open.", flush=True)
+        print("Scheduled automations start after you first unlock NOVA.", flush=True)
+    else:
+        print("No reminders or scheduled automations here. %s" % why, flush=True)
+    from . import gateway  # imports this module, so only once it is loaded
+    gateway.start(server)
     print("NOVA is at http://%s:%d/  (model: %s). Ctrl+C to stop."
           % (config.HOST, config.PORT, config.MODEL), flush=True)
     try:

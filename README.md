@@ -63,6 +63,12 @@ messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.
 The **Settings** tab shows the model, passcode, FileVault, search and voice state.
 [What works and what's missing](docs/PARITY.md) · [Protecting your data](docs/DATA-PROTECTION.md)
 
+## Other devices
+
+NOVA is local-only. You can optionally let your own phone or another computer reach it
+over an encrypted connection; this is off until you turn it on. See
+[docs/REMOTE.md](docs/REMOTE.md).
+
 ## System Health
 
 The **System Health** screen shows the computer, the model and every integration, with

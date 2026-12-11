@@ -116,5 +116,11 @@ class MacMonitor(Monitor):
         return {"nova_bytes": nova, "model_bytes": model or None}
 
 
+def filevault_status():
+    """"On", "Off" or "Unknown"."""
+    text = _run("/usr/bin/fdesetup", "status").lower()
+    return "On" if "is on" in text else "Off" if "is off" in text else "Unknown"
+
+
 def current():
     return MacMonitor() if sys.platform == "darwin" else Monitor()
