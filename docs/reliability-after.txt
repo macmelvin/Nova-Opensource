@@ -1,0 +1,5 @@
+DRAFTS with something unsupported: 0/35; of those, shown without a warning: 0
+  summary business/supplier: ['17 月 17 日'] (warned)
+  summary business/supplier: ['11 月 11 日'] (warned)
+  summary business/supplier: ['17 月 17 日'] (warned)
+SUMMARIES with a wrong date: 3/25

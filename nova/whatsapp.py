@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import untrusted, websearch
+from . import checks, untrusted, websearch
 from .auth import seal, subkey, unseal, write_private
 from .engine import TRUNCATED
 
@@ -153,8 +153,8 @@ def transcript(name, messages):
     """Recent messages, newest kept, with anything aimed at the assistant removed."""
     lines, used = [], 0
     for m in reversed(messages[-CONTEXT_MESSAGES:]):
-        line = "[%s] %s: %s" % (
-            m["time"], json.dumps(untrusted.scrub(m["sender"]), ensure_ascii=False),
+        line = "[%s %s] %s: %s" % (
+            checks.long_date(checks.message_date(m)), m["time"][11:], json.dumps(untrusted.scrub(m["sender"]), ensure_ascii=False),
             json.dumps(untrusted.scrub(m["text"])[:600], ensure_ascii=False))
         used += len(line)
         if used > CONTEXT_CHARS and lines:
@@ -174,6 +174,55 @@ def ask_model(engine, system, user):
         [{"role": "system", "content": system}, {"role": "user", "content": user}])
         if c is not TRUNCATED)
     return reply.strip()
+
+
+SAFE_REPLY = "Thanks, let me check and get back to you."
+SAFE_REPLY_ZH = "收到，我确认一下再回复你。"
+REPLACED = "Qwen's drafts added things you hadn't said, so this is a plain one. Edit it as you like."
+
+
+def with_dates(request, messages):
+    notes = checks.day_notes(messages)
+    return request + ("\n\nWhat the day words mean (use these, do not work out dates yourself):\n"
+                      + "\n".join(notes) if notes else "")
+
+
+def summarise(engine, system, request, messages):
+    """A summary whose dates have been checked against the messages."""
+    request = with_dates(request, messages)
+    text = ask_model(engine, system, request)
+    wrong = checks.date_problems(text, messages)
+    if wrong:
+        text = ask_model(engine, system, request + "\n\nThese dates are wrong, so leave them "
+                         "out and use the day words from the messages: " + ", ".join(wrong))
+        wrong = checks.date_problems(text, messages)
+    if wrong:
+        text += "\n\n⚠ Check these dates against the messages: " + ", ".join(wrong)
+    return text
+
+
+def write_reply(engine, request, messages, wish):
+    """A draft that claims nothing the owner didn't say. Returns (text, note)."""
+    if wish:
+        ask = ("\n\nI am Me. Turn this into my message, adding nothing and keeping who does "
+               "what (\"I\" means me): " + json.dumps(wish, ensure_ascii=False))
+    else:
+        ask = ("\n\nI have not decided anything yet. Write a reply from Me that does not agree, "
+               "refuse, promise or give any day or time: acknowledge it and say you will check, "
+               "or ask a question.")
+    extra = ""
+    for _ in range(2):
+        text = ask_model(engine, DRAFT_PROMPT, request + ask + extra).strip().strip('"“”')[:MAX_TEXT]
+        if not text:
+            raise WhatsAppError("Qwen returned nothing. Try again.", 502)
+        problems = checks.unsupported(text, messages, wish)
+        if not problems:
+            return text, ""
+        extra = "\n\nYour last attempt was rejected because it %s. Write it without that." % "; ".join(problems)
+    if wish:  # your own words are the safest version
+        return wish, REPLACED
+    theirs = [m["text"] for m in messages if not m["mine"]]
+    return (SAFE_REPLY_ZH if mostly_chinese(theirs[-3:]) else SAFE_REPLY), REPLACED
 
 
 def warnings_for(text):
@@ -300,7 +349,7 @@ class WhatsApp:
             if chat:
                 self._selected(self._load(key, account), account, chat)
             state = self._sync(key, account)
-            parts, texts = [], []
+            parts, texts, used = [], [], []
             for info in self.connector.chats(account):
                 wanted = info["id"] == chat if chat else info["unread"] > 0
                 if wanted and info["id"] in state["selected"]:
@@ -309,10 +358,13 @@ class WhatsApp:
                         messages = [m for m in messages if not m["mine"]][-info["unread"]:]
                     parts.append(transcript(info["name"], messages))
                     texts += [m["text"] for m in messages]
+                    used += messages[-CONTEXT_MESSAGES:]
         if not parts:
             return "Nothing unread in the conversations you've allowed."
         language = "请用简体中文总结。" if mostly_chinese(texts) else "Write the summary in English."
-        return ask_model(engine, SUMMARY_PROMPT + " " + language, "\n\n".join(parts)[:CONTEXT_CHARS * 2])
+        used.sort(key=lambda m: m["time"])
+        return summarise(engine, SUMMARY_PROMPT + " " + language,
+                         "\n\n".join(parts)[:CONTEXT_CHARS * 2], used)
 
     # replying
     def suggest(self, key, engine, account, chat, wish="", replaces=None):
@@ -322,21 +374,19 @@ class WhatsApp:
         with self.lock:
             info = self._selected(self._load(key, account), account, chat)
             messages = self._sync(key, account)["selected"][chat]
-        request = transcript(info["name"], messages)
-        if wish.strip():
-            request += ("\n\nI am Me. Turn this into my message, adding nothing and keeping who "
-                        "does what (\"I\" means me): " + json.dumps(wish.strip(), ensure_ascii=False))
-        text = ask_model(engine, DRAFT_PROMPT, request + "\n\nWrite the reply from Me.")
-        text = text.strip().strip('"“”')[:MAX_TEXT]
-        if not text:
-            raise WhatsAppError("Qwen returned nothing. Try again.", 502)
+        wish = wish.strip()
+        request = with_dates(transcript(info["name"], messages), messages)
+        text, note = write_reply(engine, request, messages, wish)
         with self.lock:
             if replaces:
-                return self.edit(key, account, chat, replaces, text)
+                draft = self.edit(key, account, chat, replaces, text)
+            else:
+                draft = {"id": secrets.token_hex(8), "account": account, "chat": chat,
+                         "status": "draft", "created": time.time()}
             state = self._load(key, account)
             self._selected(state, account, chat)
-            draft = {"id": secrets.token_hex(8), "account": account, "chat": chat, "text": text,
-                     "status": "draft", "created": time.time(), "note": ""}
+            draft.update(text=text, note=note, wish=wish, by_owner=False,
+                         checks=checks.unsupported(text, messages, wish))
             state["drafts"][draft["id"]] = draft
             self._save(key, account, state)
             return draft
@@ -360,7 +410,8 @@ class WhatsApp:
             if draft["status"] not in ("draft", "failed"):
                 raise WhatsAppError("That message can no longer be changed.", 409)
             self._revoke(draft_id)  # any change cancels an earlier approval
-            draft.update(text=text.strip(), status="draft", note="")
+            # Words you typed are yours; the checks are only for what Qwen wrote.
+            draft.update(text=text.strip(), status="draft", note="", by_owner=True, checks=[])
             self._save(key, account, state)
             return draft
 
@@ -387,7 +438,8 @@ class WhatsApp:
             sender, recipient = self._account(account), self._chat_info(account, chat)
             return {"approval": token, "from": "%s %s" % (sender["label"], sender["number"]),
                     "to": recipient["name"], "group": recipient["group"], "text": draft["text"],
-                    "warnings": warnings_for(draft["text"]),
+                    "warnings": warnings_for(draft["text"]) + [
+                        "This draft %s." % c for c in draft.get("checks", [])],
                     "synthetic": self.connector.synthetic}
 
     def _check_sendable(self, state, draft, text):

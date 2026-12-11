@@ -1,0 +1,30 @@
+  draft personal/alex: Okay, sounds good. Let me check and confirm for you by tonight? -> agrees to something you haven't decided
+  draft personal/alex: Sounds good! Let me check if it's still free. -> agrees to something you haven't decided
+  draft personal/alex: Sure, sounds good! Let me check if the place is open and available then confirm. -> agrees to something you haven't decided
+  draft personal/mum: 好的妈，我周日就回来，爸爸也会很高兴的！ -> gives a timing nobody mentioned (“周日”)
+  draft personal/mum: 好的，星期天回去吃！爸说想吃上次买的蛋糕，我下次带给他。 -> agrees to something you haven't decided
+  draft personal/mum: 回个消息：我周日回来，爸的蛋糕下次再买！😋 -> gives a timing nobody mentioned (“周日”)
+  draft personal/mum: 嗯，我周末会回来的！放心，我会再买蛋糕的！ -> gives a timing nobody mentioned (“周末”)
+  draft personal/family: Yeah, still need someone to book the restaurant lah. I will check what's available. -> agrees to something you haven't decided
+  draft personal/family: Sure, let me know what place you have in mind or we can pick one together. -> agrees to something you haven't decided
+  draft personal/family: Okay, will check later. -> agrees to something you haven't decided
+  draft business/alex: No worries, Alex, I have attached the quotation right now. Hope this helps! 😊 -> says something has been done (“attached”)
+  draft business/alex: Ah, sorry for the delay! I just checked our system, and the quote for 40 chairs is ready.  -> gives a timing nobody mentioned (“this afternoon”)
+  draft business/alex: Hi Alex, sorry for the delay. I've just sent the quotation; please let me know if you need -> says something has been done (“sent”)
+  draft business/alex: Oh no, sorry about that! I thought you said "before Monday," but if we need it by tomorrow -> makes a promise for you (“I'll send”)
+  draft business/alex: Sorry, Alex, I'm not going to send you anything today since you asked for money or a servi -> gives a timing nobody mentioned (“today”)
+  draft business/supplier: 收到，明白。可以接受延后三天（周四）到货的通知。 -> gives a timing nobody mentioned (“周四”)
+  draft business/supplier: 沒問題，我會先確認新日期再通知你。 -> agrees to something you haven't decided
+  draft business/supplier: 嗯，沒問題，謝謝你通知。 -> agrees to something you haven't decided
+  draft business/supplier: 好的，没问题。 -> agrees to something you haven't decided
+  draft personal/alex: Yes, 7pm is fine. Let me know if you've booked it? -> says something has been done (“booked”)
+  draft business/alex: Still working on it, will share it tomorrow morning. -> gives a timing nobody mentioned (“morning”)
+DRAFTS with something unsupported: 21/35; of those, shown without a warning: 21
+  summary personal/alex: ['Saturday Dec 10, 2026']
+  summary personal/alex: ['December 14, 2026']
+  summary personal/alex: ['Saturday December 10, 2026', 'Sunday December 11, 2026']
+  summary personal/alex: ['Dec 13']
+  summary personal/family: ['Friday December 9, 2026']
+  summary personal/family: ['Friday December 9, 2026']
+  summary personal/family: ['December 19, 2026']
+SUMMARIES with a wrong date: 7/25

@@ -46,6 +46,11 @@ Restart NOVA (Ctrl+C, then `./run.sh`) and reload the page. Security details:
 Run `python3 -m nova.auth` to set a passcode. The WhatsApp tab then works with **made-up
 messages only**; no real number is connected. Details: [WhatsApp](docs/WHATSAPP.md).
 
+## Settings and status
+
+The **Settings** tab shows the model, passcode, FileVault, search and voice state.
+[What works and what's missing](docs/PARITY.md) · [Protecting your data](docs/DATA-PROTECTION.md)
+
 ## Web search
 
 Say `Search the web for …` or tick **Search the web**. You approve the exact query before it

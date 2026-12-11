@@ -25,14 +25,14 @@ async function loadWhatsApp() {
   let data;
   try { data = await (await api("/api/wa")).json(); }
   catch (err) {
-    $("wa-note").textContent = "";
+    $("wa-ready").hidden = true;
+    $("wa-results").replaceChildren();
     $("wa-accounts").replaceChildren(node("p", "empty", err.message));
     $("wa-chat").replaceChildren();
     return;
   }
   waAccounts = data.accounts;
-  $("wa-note").textContent = data.synthetic
-    ? "Demo: made-up messages. No real number is connected and nothing is sent." : "";
+  $("wa-ready").hidden = false;
   $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
 }
 
@@ -90,11 +90,14 @@ async function openWaChat(accountId, chatId) {
   wish.placeholder = "Optional: what you want to say, e.g. yes, 7pm is fine";
   wish.maxLength = 500;
   wish.setAttribute("aria-label", "What you want to say");
-  pane.append(wish, waButton("Suggest a reply", async () => {
-    showError("");
-    await waCall("suggest", { ...ids, wish: wish.value });
-    await openWaChat(accountId, chatId);
-  }));
+  const suggest = waButton("Suggest a reply", async () => {
+    suggest.textContent = "Writing…";
+    try {
+      await waCall("suggest", { ...ids, wish: wish.value });
+      await openWaChat(accountId, chatId);
+    } finally { suggest.textContent = "Suggest a reply"; }
+  });
+  pane.append(wish, suggest);
   for (const draft of data.drafts.slice().reverse()) pane.append(draftBox(draft, ids, wish));
 }
 
@@ -111,6 +114,7 @@ function draftBox(draft, ids, wish) {
   const editable = draft.status === "draft" || draft.status === "failed";
   text.readOnly = !editable;
   box.append(text);
+  if (editable && draft.checks?.length) box.append(node("div", "warn", `Check before sending: this draft ${draft.checks.join("; ")}.`));
   if (!editable) return box;
   const target = { ...ids, draft: draft.id };
   const refresh = () => openWaChat(ids.account, ids.chat);
@@ -121,7 +125,11 @@ function draftBox(draft, ids, wish) {
       text.value = draft.text;
       confirmWaSend(await waCall("approve", { ...target, text: draft.text }), target, refresh);
     }),
-    waButton("Regenerate", async () => { await waCall("suggest", { ...target, wish: wish.value }); await refresh(); }),
+    waButton("Regenerate", async () => {
+      box.firstChild.textContent = "Writing…";
+      await waCall("suggest", { ...target, wish: wish.value });
+      await refresh();
+    }),
     waButton("Discard", async () => { await waCall("discard", target); await refresh(); }),
   );
   box.append(row);
@@ -144,7 +152,7 @@ function confirmWaSend(preview, target, done) {
       showError("");
     } catch (err) { showError(err.message); }
     $("wa-confirm").close();
-    await done().catch((err) => showError(err.message));
+    await loadWhatsApp().then(done).catch((err) => showError(err.message)); // unread counts too
   };
   $("wa-confirm").showModal();
 }

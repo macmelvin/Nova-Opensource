@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+import subprocess
 import tempfile
 import threading
 import time
@@ -43,6 +44,15 @@ class CryptoTest(unittest.TestCase):
             a.unseal(key, blob, "other")
 
 
+class CipherTest(unittest.TestCase):
+    def test_it_really_is_aes_256_cbc(self):
+        """Compared with a separate implementation, the openssl that ships with macOS."""
+        key, iv, data = bytes(range(32)), bytes(range(16)), b"NOVA test message, longer than one block."
+        other = subprocess.run(["/usr/bin/openssl", "enc", "-aes-256-cbc", "-K", key.hex(), "-iv", iv.hex()],
+                               input=data, capture_output=True, check=True).stdout
+        self.assertEqual(a._aes(False, key, iv, data), other)
+
+
 class PasscodeTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -50,7 +60,7 @@ class PasscodeTest(unittest.TestCase):
         self.auth = a.Auth(tmp.name, iterations=1000)
 
     def test_set_login_change(self):
-        for weak in ("short", "aaaaaaaaaa", None):
+        for weak in ("short", "aaaaaaaaaa", None, "password123", "Qwerty2026!", "12345678"):
             with self.assertRaises(a.AuthError):
                 self.auth.set_passcode(weak)
         self.auth.set_passcode(PASS)
@@ -338,6 +348,38 @@ class LoginServerTest(unittest.TestCase):
         self.assertIn("HttpOnly", cookie)
         self.assertIn("SameSite=Strict", cookie)
         self.cookie = cookie.split(";")[0]
+
+    def test_background_checks_do_not_keep_a_session_alive(self):
+        self.auth.set_passcode(PASS)
+        self.login()
+        later = time.time() + a.IDLE_SECONDS - 60
+        with mock.patch.object(a.time, "time", return_value=later):
+            self.assertEqual(self.call("/api/tasks")[0], 200)
+        with mock.patch.object(a.time, "time", return_value=later + 120):
+            self.assertEqual(self.call("/api/conversations")[0], 401)
+
+    def test_a_damaged_passcode_file_stays_locked(self):
+        self.auth.set_passcode(PASS)
+        self.login()
+        self.auth.path.write_text("not json")
+        for path in ("/api/conversations", "/api/wa"):
+            self.assertEqual(self.call(path)[0], 500)
+
+    def test_odd_addresses_do_not_get_round_the_lock(self):
+        self.auth.set_passcode(PASS)
+        self.call("/api/conversations", {})  # refused: locked
+        for path in ("//api/conversations", "/api//conversations", "/./api/memory", "/API/memory",
+                     "/api/memory?x=1", "/api/auth/../memory", "/api%2Fmemory", "/api/auth/login?x"):
+            status, body, _ = self.call(path)
+            self.assertIn(status, (401, 404), path)
+            self.assertNotIn(b"items", body, path)
+
+    def test_settings_show_state_without_secrets(self):
+        self.web.provider.return_value = None
+        data = json.loads(self.call("/api/settings")[1])
+        self.assertEqual((data["passcode"], data["model"]), (False, "qwen3.5:4b"))
+        self.auth.set_passcode(PASS)
+        self.assertEqual(self.call("/api/settings")[0], 401)
 
     def test_whatsapp_is_unavailable_without_a_passcode_but_the_rest_works(self):
         status, body, _ = self.call("/api/wa")

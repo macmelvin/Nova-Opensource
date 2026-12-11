@@ -32,6 +32,7 @@ FILES = {
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/whatsapp.js": ("whatsapp.js", "text/javascript; charset=utf-8"),
+    "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
@@ -174,10 +175,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not path.startswith("/api/") or path in ("/api/version", "/api/auth", "/api/auth/login"):
             return False
-        if not self.server.auth.configured() or self.server.auth.key(self._token()):
-            return False
+        # These two are requested on a timer, so they don't count as you using NOVA.
+        active = not (self.command == "GET" and path in ("/api/status", "/api/tasks"))
+        try:
+            if not self.server.auth.configured() or self.server.auth.key(self._token(), active):
+                return False
+            code, message = 401, "NOVA is locked. Enter your passcode."
+        except AuthError as err:  # a damaged passcode file keeps NOVA locked
+            code, message = err.code, str(err)
         self.close_connection = True
-        self._error(401, "NOVA is locked. Enter your passcode.")
+        self._error(code, message)
         return True
 
     def _cookie(self, value, extra=""):
@@ -217,6 +224,16 @@ class Handler(BaseHTTPRequestHandler):
             if thinks:
                 self.server.generating.release()
         self._json(200, result)
+
+    def _settings(self):
+        """What is switched on. Read-only, and holds no secrets."""
+        provider = self.server.web.provider()
+        self._json(200, {
+            "model": config.MODEL, "build": self.server.build,
+            "passcode": self.server.auth.configured(), "filevault": filevault_status(),
+            "search": provider.label if provider else None,
+            "voice": bool(self.server.voice.status().get("input")),
+            "data": str(self.server.store.directory)})
 
     def _may_change(self):
         """Refuse changes from other sites, and from a page left over from another version."""
@@ -434,6 +451,8 @@ class Handler(BaseHTTPRequestHandler):
             configured = self.server.auth.configured()
             return self._json(200, {"configured": configured, "unlocked": bool(
                 configured and self.server.auth.key(self._token()))})
+        if self.path == "/api/settings":
+            return self._settings()
         if self.path == "/api/wa":
             return self._whatsapp("overview", {})
         if self.path in FILES:
@@ -639,6 +658,15 @@ class Handler(BaseHTTPRequestHandler):
                     emit({"type": "done", "truncated": truncated})
         except (BrokenPipeError, ConnectionResetError):
             pass  # user pressed Stop or closed the tab
+
+
+def filevault_status():
+    try:
+        run = subprocess.run(["/usr/bin/fdesetup", "status"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return "Unknown"
+    text = run.stdout.lower()
+    return "On" if "is on" in text else "Off" if "is off" in text else "Unknown"
 
 
 def choose_folder():

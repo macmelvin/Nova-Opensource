@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -28,6 +29,7 @@ MIN_LENGTH = 8
 IDLE_SECONDS = 8 * 3600
 FREE_ATTEMPTS = 5
 MAGIC = b"NOVA1"
+COMMON = re.compile(r"^(?:password|passw0rd|qwerty|iloveyou|welcome|letmein|abcd|nova)[a-z]{0,2}\d{0,4}[!.]?$", re.I)
 
 
 class AuthError(Exception):
@@ -85,6 +87,8 @@ def write_private(path, data):
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")  # mode 0600
     with os.fdopen(fd, "wb") as handle:
         handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())  # a power cut must not leave an empty file
     os.replace(tmp, str(path))
 
 
@@ -120,6 +124,8 @@ class Auth:
     def set_passcode(self, new, old=None):
         if not isinstance(new, str) or len(new) < MIN_LENGTH or len(set(new)) < 4:
             raise AuthError("Use at least %d characters, not all alike." % MIN_LENGTH, 400)
+        if COMMON.match(new) or (new.isdigit() and len(new) < 12):
+            raise AuthError("That is too easy to guess. A few unrelated words work well.", 400)
         if self.configured():
             master = self._open(old or "")
             if master is None:
@@ -146,12 +152,18 @@ class Auth:
                     self.blocked_until = time.time() + min(900, 30 * 2 ** (self.failures - FREE_ATTEMPTS))
                 raise AuthError("Wrong passcode.")
             self.failures = 0
+            now = time.time()
+            self.sessions = {t: s for t, s in self.sessions.items() if now - s[2] <= IDLE_SECONDS}
             token = secrets.token_urlsafe(32)
             self.sessions[token] = [master, version, time.time()]
             return token
 
-    def key(self, token):
-        """The master key for a valid session, else None."""
+    def key(self, token, active=True):
+        """The master key for a valid session, else None.
+
+        `active` is False for the page's own background checks, so that a tab left open
+        does not keep the session alive for ever.
+        """
         with self.lock:
             session = self.sessions.get(token)
             if not session or not self.configured():
@@ -159,7 +171,8 @@ class Auth:
             if time.time() - session[2] > IDLE_SECONDS or session[1] != self._saved()[0]:
                 del self.sessions[token]
                 return None
-            session[2] = time.time()
+            if active:
+                session[2] = time.time()
             return session[0]
 
     def logout(self, token):

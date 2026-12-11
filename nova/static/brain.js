@@ -108,6 +108,10 @@ $("brain-search-form").onsubmit = async (event) => {
   if (!query) return;
   showError("");
   try {
+    const { folders } = await (await api("/api/brain")).json();
+    if (!folders.length) {
+      return $("brain-results").replaceChildren(node("div", "task-meta", "Add a folder above first, then search it."));
+    }
     const { results } = await (await send("POST", "/api/brain/search", { query })).json();
     $("brain-results").replaceChildren(...(results.length ? results.map((r) => {
       const item = node("div", "source");
