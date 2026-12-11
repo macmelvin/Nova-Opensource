@@ -5,6 +5,7 @@ disk or logged. Spoken replies pass through a private temporary file that is del
 straight away (`say` cannot write to a pipe).
 """
 import array
+import hashlib
 import io
 import os
 import re
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import wave
 from pathlib import Path
 
@@ -31,6 +33,11 @@ ENGLISH_VOICE, CHINESE_VOICE = "Daniel", "Tingting"
 # Command words Whisper may still write in Traditional characters.
 SIMPLIFY = (("記住", "记住"), ("記得", "记得"), ("記一下", "记一下"), ("忘記", "忘记"),
             ("記憶", "记忆"), ("別忘了", "别忘了"))
+
+
+MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+MODEL_SHA = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+MODEL_BYTES = 190085487
 
 
 class VoiceError(Exception):
@@ -95,14 +102,61 @@ class Voice:
         self.say = say or (shutil.which("say") if platforms.is_mac() else
                           platforms.powershell() if platforms.is_windows() else None)
         self.listening = threading.Lock()
+        self.fetching = threading.Lock()
+        self.download = {"active": False, "done": 0, "total": 0, "error": ""}
 
     def status(self):
-        can_listen = os.access(self.whisper, os.X_OK) and self.model.is_file()
-        return {"input": bool(can_listen), "output": bool(self.say),
-                "detail": "" if can_listen else
-                "Voice input is not set up. %s Typing works as usual." % (
-                    "Run tools/setup_voice.sh." if platforms.is_mac() else
-                    "It needs whisper.cpp and its model: see docs/PLATFORMS.md.")}
+        program, model = os.access(self.whisper, os.X_OK), self.model.is_file()
+        if program and model:
+            detail = ""
+        elif not model and config.INSTALLED:
+            detail = ("Voice input needs a speech model (190 MB, downloaded once). "
+                      "Open Setup & updates › Voice input and press Download.")
+        elif not program and platforms.is_mac():
+            detail = ("Voice input needs the free whisper.cpp program. In Terminal run: "
+                      "brew install whisper.cpp (Homebrew is at brew.sh), then press Check again "
+                      "in Setup & updates › Voice input.")
+        elif platforms.is_mac():
+            detail = "Voice input is not set up. Run tools/setup_voice.sh."
+        else:
+            detail = "Voice input needs whisper.cpp and its model: see docs/PLATFORMS.md."
+        return {"input": program and model, "output": bool(self.say), "program": program, "model": model,
+                "detail": "" if detail == "" else "%s Typing works as usual." % detail,
+                "download": dict(self.download)}
+
+    def get_model(self, url=MODEL_URL, sha=MODEL_SHA, size=MODEL_BYTES):
+        """Download the speech model once, check its fingerprint, then put it in place."""
+        with self.fetching:
+            if self.download["active"]:
+                raise VoiceError("The download is already running.", 409)
+            if self.model.is_file():
+                raise VoiceError("The speech model is already there.", 409)
+            self.download = {"active": True, "done": 0, "total": size, "error": ""}
+        threading.Thread(target=self._fetch, args=(url, sha), daemon=True).start()
+
+    def _fetch(self, url, sha):
+        part = self.model.with_name(self.model.name + ".part")
+        error = ""
+        try:
+            self.model.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            with urllib.request.urlopen(url, timeout=60) as reply, open(part, "wb") as out:
+                while True:
+                    block = reply.read(1 << 20)
+                    if not block:
+                        break
+                    digest.update(block)
+                    out.write(block)
+                    self.download["done"] += len(block)
+            if digest.hexdigest() != sha:
+                error = "The download was damaged (its fingerprint did not match). Try again."
+            else:
+                os.replace(part, self.model)
+        except OSError:
+            error = "The download stopped. Check your internet connection and try again."
+        if error and part.exists():
+            part.unlink()
+        self.download.update(active=False, error=error)
 
     def transcribe(self, data, language="auto"):
         if language not in LANGUAGES:

@@ -1,7 +1,7 @@
 """Which real accounts are connected, and what NOVA may do with them.
 
-Only the owner changes this, in a terminal:  python3 -m nova.connect
-The web page cannot connect an account or widen a permission.
+The owner changes this in Setup & updates (which asks for the passcode again each time) or
+in a terminal:  python3 -m nova.connect. Nothing else can connect an account or widen a permission.
 
 Passwords live in the macOS Keychain, or Windows Credential Manager. connections.json holds
 no secrets. On any other system they are not stored at all.

@@ -44,16 +44,25 @@ are worked out in code, not by Qwen. All times are Singapore time.
   Qwen sees them, HTML is reduced to text, and links are not clickable. This filter is pattern
   based and will not catch every wording; the confirmations are what prevent actions.
 
-## Connecting real accounts (your decision)
+## Connecting real accounts (your decision, NOVA-032)
 
-In a terminal, in the NOVA folder:
+In NOVA: **Setup & updates › Email and calendar**. No Terminal needed.
 
-```bash
-python3 -m nova.connect
-```
+1. Turn on FileVault and set your NOVA passcode first (NOVA says so if either is missing).
+2. **Email:** type the address and an *app password* (not your normal one; the card says how
+   for Gmail and iCloud), then your NOVA passcode. NOVA signs in once to check it. It starts
+   **read only**; the password goes to the Keychain.
+3. **Calendar:** press Connect Apple Calendar and allow the macOS prompt. Read only to start.
+4. Sending email and changing events are separate buttons with a tick box and the passcode.
+   **Make everything read only** and **Disconnect** need no passcode, since they only reduce access.
 
-That lists the commands. `email` and `calendar` connect read-only; `allow-sending ADDRESS` and
-`allow-calendar-changes` widen it; `read-only` and `remove` undo. Restart NOVA afterwards.
+Every connect or widen asks for the passcode again, works only from this computer, and takes
+effect at once. The Terminal route (`python3 -m nova.connect`) still works. Outlook.com and
+Microsoft 365 mail aren't supported; their calendars work through Apple Calendar.
+
+Tested with made-up servers and a made-up calendar (12 tests). **No real account has been
+connected by NOVA's developers.** Your first real connection is the first real test: connect
+read only and compare with your own apps.
 
 ## Not yet verified or built
 

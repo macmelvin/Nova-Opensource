@@ -81,9 +81,10 @@ function wavBlob(pcm) {
 
 function micProblem(err) {
   if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-    return "Microphone access was refused. Allow it for this page in your browser (and in your computer's microphone privacy settings). You can keep typing.";
+    return "Microphone access was refused. Allow it for this page in your browser's site settings, and allow your browser in System Settings › Privacy & Security › Microphone. Then reload this page. You can keep typing.";
   }
-  if (err.name === "NotFoundError") return "No microphone found. You can keep typing.";
+  if (err.name === "NotFoundError") return "No microphone found. Check that one is connected and chosen in System Settings › Sound › Input. You can keep typing.";
+  if (err.name === "NotReadableError") return "The microphone is in use by another app, or cannot be opened. Close the other app and try again. You can keep typing.";
   return "Could not use the microphone. You can keep typing.";
 }
 
@@ -192,8 +193,10 @@ $("voice-lang").onchange = () => localStorage.setItem("nova.voiceLang", $("voice
 (async () => {
   try { voiceReady = await (await api("/api/voice")).json(); } catch { return; }
   const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode);
-  voiceReady.input = voiceReady.input && canRecord;
+  const serverReady = voiceReady.input;
+  voiceReady.input = serverReady && canRecord;
   $("mic").disabled = !voiceReady.input;
   $("speak").disabled = !voiceReady.output;
-  if (!voiceReady.input) voiceStatus(voiceReady.detail || "This browser cannot record audio. Typing works as usual.");
+  if (serverReady && !canRecord) voiceStatus("This browser cannot record audio here. Use Safari or Chrome at the address NOVA shows. Typing works as usual.");
+  else if (!voiceReady.input) voiceStatus(voiceReady.detail || "Voice input is not set up. Typing works as usual.");
 })();

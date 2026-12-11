@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -148,7 +148,8 @@ def build_prompt(history, user_text, memories=()):
 
 # All a customer installation will do before it has a passcode.
 BEFORE_PASSCODE = {"/api/status", "/api/settings", "/api/setup/status", "/api/setup/passcode",
-                   "/api/setup/ollama", "/api/setup/model", "/api/setup/pull"}
+                   "/api/setup/ollama", "/api/setup/model", "/api/setup/pull",
+                   "/api/setup/voice", "/api/setup/getvoice"}
 
 
 class NovaServer(ThreadingHTTPServer):
@@ -179,6 +180,7 @@ class NovaServer(ThreadingHTTPServer):
             writable=apple.get("allow_changes") is True) if apple else None)
         self.mail = email or mail.Mail(store.directory, mail.ImapMail(
             saved["mail"], connections.read_password) if saved["mail"] else None)
+        self.accounts = accounts.Accounts(self)
         self.hub = hub or mcphub.Hub(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
@@ -310,6 +312,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True})
             if operation == "choose":
                 return self._json(200, {"path": choose_folder()})
+            if operation == "voice":
+                return self._json(200, self.server.voice.status())
+            if operation == "getvoice":
+                self.server.voice.get_model()
+                return self._json(200, {"ok": True})
             if operation == "update":
                 self._backup_before_update(body)
             if operation == "restart":
@@ -319,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True})
                 return threading.Thread(target=self.server.shutdown, daemon=True).start()
             return self._json(200, wizard.handle(self.server.setup, operation, body))
+        except VoiceError as err:
+            return self._error(err.code, str(err))
         except (wizard.SetupError, migrate.MigrationError, updates.UpdateError, knowledge.BrainError,
                 backup.BackupError) as err:
             return self._error(err.code, str(err))
@@ -386,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
         if key is None and kind == "notes":
             return self._error(403, "Notes need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
+        if key is None and kind == "accounts":
+            return self._error(403, "Connecting accounts needs a passcode: set one in Setup & updates.")
         if key is None and kind == "backup":
             return self._error(403, "Backups need a passcode. In a terminal, in the NOVA folder, "
                                     "run: python3 -m nova.auth")
@@ -408,6 +419,9 @@ class Handler(BaseHTTPRequestHandler):
                 result = studio.handle(self.server.studio, key, operation, body)
             elif kind == "mcp":
                 result = mcphub.handle(self.server.hub, self.server.engine, operation, body)
+            elif kind == "accounts":
+                result = accounts.handle(self.server.accounts, operation, body,
+                                         self.client_address[0] in accounts.LOCAL)
             elif kind == "cal":
                 result = calendars.handle(self.server.calendar, operation, body)
             else:
@@ -815,7 +829,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(body)
         if self.path == "/api/auth/logout":
             return self._logout()
-        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes|backup)/([a-z]+)", self.path)
+        service = re.fullmatch(r"/api/(cal|mail|mcp|auto|inbox|notes|backup|accounts)/([a-z]+)", self.path)
         if service:
             return self._connected(service.group(1), service.group(2), body)
         if self.path.startswith("/api/setup/"):

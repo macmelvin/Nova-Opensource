@@ -184,9 +184,94 @@ function suFinish(data) {
   return card;
 }
 
+const acCall = async (operation, body = {}) =>
+  (await send("POST", `/api/accounts/${operation}`, body)).json();
+
+async function suAccounts(data) {
+  const card = bkCard("Email and calendar", bkText("Optional. Until you connect something, those tabs show made-up demo data.", ""));
+  if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
+  let a;
+  try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
+  const run = (operation, body, done) => async () => {
+    try { await acCall(operation, body); await loadSetup(); if (done) showError(done); }
+    catch (err) { showError(err.message); }
+  };
+  if (a.blocked) card.append(bkText(a.blocked, "warn"));
+  for (const m of a.mail) {
+    const sendBox = bkCheck("I understand NOVA will then be able to send email from this account, one message at a time, only after I approve each one.", false);
+    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    card.append(bkRow(bkText(`${m.address}: ${m.can_send ? "can send, after you approve each message" : "read only"}`, ""),
+      waButton("Disconnect", run("remove", { target: m.address }, "Disconnected. The saved password was deleted."))));
+    if (!m.can_send) card.append(sendBox[1].parentNode ? sendBox[0] : sendBox[0], bkRow(code,
+      waButton("Allow sending", run("allowsending", { address: m.address, passcode: code.value, approved: sendBox[1].checked }))));
+  }
+  if (!a.mail.length) card.append(bkText("No email account connected.", ""));
+  if (a.calendar) {
+    const ok = bkCheck("I understand NOVA will then be able to add, edit and cancel events, only after I approve each change.", false);
+    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    card.append(bkRow(bkText(`Apple Calendar: ${a.calendar.can_change ? "can change events, after you approve each change" : "read only"}`, ""),
+      waButton("Disconnect", run("remove", { target: "calendar" }))));
+    if (!a.calendar.can_change) card.append(ok[0], bkRow(code,
+      waButton("Allow changes", run("allowchanges", { passcode: code.value, approved: ok[1].checked }))));
+  }
+  if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
+  const address = bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" });
+  const password = bkInput("password", "", { autocomplete: "off", placeholder: "App password, not your normal password" });
+  const pass = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+  const imap = bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, iCloud or Yahoo)" });
+  const smtp = bkInput("text", "", { placeholder: "smtp.example.com" });
+  card.append(node("h3", "", "Add an email account"),
+    bkText("Gmail: turn on 2-Step Verification, then make an app password at myaccount.google.com/apppasswords. iCloud: make an app-specific password at account.apple.com. NOVA reads the inbox only, and keeps the password in the macOS Keychain.", ""),
+    bkText(a.microsoft_note, ""),
+    bkField("Email address", address), bkField("App password", password),
+    bkField("Mail server (other providers)", imap), bkField("Sending server (other providers)", smtp),
+    bkField("Your NOVA passcode", pass),
+    bkRow(waButton("Connect email", async () => {
+      try {
+        await acCall("email", { address: address.value, password: password.value, passcode: pass.value,
+                                imap_host: imap.value, smtp_host: smtp.value });
+        password.value = "";
+        await loadSetup();
+        showError("Connected, read only.");
+      } catch (err) { password.value = ""; showError(err.message); }
+    })));
+  if (!a.calendar) {
+    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    card.append(node("h3", "", "Use Apple Calendar"),
+      bkText("Covers iCloud, Google and Exchange calendars already added to this Mac. macOS will ask you to allow it. Read only to start.", ""),
+      bkField("Your NOVA passcode", code),
+      bkRow(waButton("Connect Apple Calendar", run("calendar", { passcode: code.value }, "Connected, read only."))));
+  }
+  return card;
+}
+
+async function suVoice() {
+  const card = bkCard("Voice input (microphone)", bkText("Optional. Speech is turned into text on this computer; recordings are never saved.", ""));
+  let v;
+  try { v = await setupCall("voice"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
+  const state = (ok, label) => node("span", `state ${ok ? "operational" : "unavailable"}`, label);
+  card.append(bkRow(bkText("Speech program (whisper.cpp)", ""), state(v.program, v.program ? "Ready" : "Missing")),
+    bkRow(bkText("Speech model (190 MB)", ""), state(v.model, v.model ? "Ready" : "Missing")));
+  if (v.download.active) {
+    const bar = node("progress");
+    bar.max = v.download.total; bar.value = v.download.done;
+    card.append(bar, bkText(`Downloading ${(v.download.done / 1e6).toFixed(0)} of ${(v.download.total / 1e6).toFixed(0)} MB`));
+    setTimeout(() => { if (!$("setup-view").hidden) loadSetup().catch(() => {}); }, 1500);
+  }
+  if (v.download.error) card.append(bkText(v.download.error, "warn"));
+  if (!v.input && !v.download.active) card.append(bkText(v.detail, "warn"));
+  const actions = [waButton("Check again", loadSetup)];
+  if (!v.model && !v.download.active) actions.unshift(waButton("Download speech model", async () => {
+    try { await setupCall("getvoice"); await loadSetup(); } catch (err) { showError(err.message); }
+  }));
+  card.append(bkRow(...actions));
+  if (v.input) card.append(bkText("Ready. Hold the microphone button in Chat while you speak. Your browser asks once to allow the microphone; it must be allowed for this page, and your Mac's Privacy & Security › Microphone must allow the browser.", ""));
+  return card;
+}
+
 async function loadSetup() {
   const data = await setupCall("status");
-  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), suUpdates(data), suFinish(data)];
+  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suVoice(), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
   if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden) loadSetup().catch(() => {}); }, 2000);

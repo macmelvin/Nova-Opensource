@@ -90,3 +90,13 @@ free memory 46 %, memory pressure normal, no growth in swap.
 - Chinese output is occasionally Traditional, and names and places can be misheard.
 - Mixed replies are read by the Chinese voice, so English words sound accented.
 - Needs macOS for spoken replies. Tested in the app's built-in browser, not Safari or Firefox.
+
+## Installed app (NOVA-032)
+The installed app looks for the speech model in `~/Library/Application Support/NOVA/models/`.
+It was only ever in the source folder, so the microphone button stayed switched off and the
+message pointed at `tools/setup_voice.sh`, which the app doesn't contain. Now:
+**Setup & updates › Voice input** shows what is missing and downloads the 190 MB model
+(checked against its SHA-256). The speech program still comes from Homebrew
+(`brew install whisper.cpp`); the card says so. NOVA opens in your browser, so the microphone
+permission is the browser's: allow the page in the browser, and the browser in
+System Settings › Privacy & Security › Microphone. Errors now say which of these is missing.
