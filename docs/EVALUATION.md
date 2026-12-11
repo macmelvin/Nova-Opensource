@@ -1,5 +1,8 @@
 # Evaluation, 2026-12-11
 
+This records the first build on the 9B model. The default is now 4B: see
+[MODEL-COMPARISON.md](MODEL-COMPARISON.md).
+
 ## Hardware
 MacBook Air (Mac15,12), Apple M3, 8 CPU cores (4P+4E), 10 GPU cores, 16 GB unified memory,
 macOS 15.8.4.

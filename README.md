@@ -9,7 +9,9 @@ per-token charges.
 - macOS on Apple Silicon with 16 GB RAM (what it has been tested on)
 - Ollama 0.40 or later
 - Python 3.9 or later (standard library only)
-- The model, about 7.6 GB: `ollama pull qwen3.5:9b` (Apache 2.0)
+- The model, about 4 GB: `ollama pull qwen3.5:4b` (Apache 2.0)
+- Optional larger model, about 7.6 GB: `ollama pull qwen3.5:9b`, then
+  `NOVA_MODEL=qwen3.5:9b ./run.sh`. See [the comparison](docs/MODEL-COMPARISON.md)
 
 ## Run
 
@@ -24,7 +26,7 @@ model loads.
 | Setting | Default |
 |---|---|
 | `NOVA_PORT` | `8830` |
-| `NOVA_MODEL` | `qwen3.5:9b` |
+| `NOVA_MODEL` | `qwen3.5:4b` |
 | `NOVA_CONTEXT_TOKENS` | `8192` |
 | `NOVA_MAX_REPLY_TOKENS` | `1024` |
 | `NOVA_DATA_DIR` | `./data` |
@@ -51,7 +53,7 @@ model loads.
 ```bash
 python3 -m unittest discover -s tests -t .   # no model needed
 python3 tools/e2e.py                         # live model; stop Ollama first
-python3 tools/benchmark.py qwen3.5:9b        # Ollama must be running
+python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 
 ## Licence

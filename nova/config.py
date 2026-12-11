@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 HOST = "127.0.0.1"  # deliberately not configurable: NOVA is local-only
 PORT = int(os.environ.get("NOVA_PORT", "8830"))
-MODEL = os.environ.get("NOVA_MODEL", "qwen3.5:9b")
+MODEL = os.environ.get("NOVA_MODEL", "qwen3.5:4b")
 OLLAMA_URL = os.environ.get("NOVA_OLLAMA_URL", "http://127.0.0.1:11434")
 CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
 MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))

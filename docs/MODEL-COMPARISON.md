@@ -1,6 +1,6 @@
 # NOVA-002: Qwen 4B vs 9B on M3 MacBook Air (16 GB), 2026-12-11
 
-**Recommendation: make `qwen3.5:4b` the default; keep 9B installed as an option.**
+**Decision: `qwen3.5:4b` is the default; 9B stays installed as an option.**
 
 | | 4B | 9B |
 |---|---|---|
