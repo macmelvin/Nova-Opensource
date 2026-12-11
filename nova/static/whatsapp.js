@@ -21,7 +21,44 @@ const waName = (accountId, chatId) => {
   return { account, chat: account.chats.find((c) => c.id === chatId) };
 };
 
+async function drawBridge() {
+  const area = $("wa-bridge");
+  let b;
+  try { b = await send("POST", "/api/wa/bridgestatus", {}).then((r) => r.json()); }
+  catch (err) { area.replaceChildren(); return; }
+  const card = node("div", "wa-account");
+  card.append(node("h3", "", "Real WhatsApp accounts (optional, off until you add one)"),
+    node("p", "warn", `Risk: ${b.risk}`),
+    node("p", "task-meta", "NOVA does not pair for you. Set up the bridge yourself (steps in docs/WHATSAPP-BRIDGE.md), scan its QR code in WhatsApp › Linked devices, then add the account here. Never point NOVA at another program's bridge: NOVA only uses the folders below."));
+  for (const s of b.slots) {
+    const row = node("div", "wa-row");
+    row.append(node("b", "", s.label), node("span", "task-meta", s.restricted
+      ? " · privacy rule: NOVA does not read, store, summarise or send for this account" : ""));
+    card.append(row);
+    if (s.added) {
+      card.append(node("p", "task-meta", `Bridge folder: ${s.folder} · port ${s.port} · ${s.store_found ? "bridge store found" : "waiting for the bridge to create its store"}`),
+        waButton(`Remove ${s.label}`, async () => { await send("POST", "/api/wa/bridgeremove", { slot: s.id }); await loadWhatsApp(); }));
+      continue;
+    }
+    const port = suKeep(`wa-port:${s.id}`, bkInput("number", "", { placeholder: "Bridge port, e.g. 18081 (not 8080)" }));
+    const [ackWrap, ack] = suKeepBox(`wa-ack:${s.id}`, bkCheck("I accept that WhatsApp may suspend this number.", false));
+    const code = suKeep(`wa-code:${s.id}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+    const phrase = suKeep(`wa-phrase:${s.id}`, bkInput("text", "", { placeholder: `Type: ${s.phrase}`, autocomplete: "off" }));
+    card.append(node("p", "task-meta", `Folder for its bridge: ${s.folder}`), port, ackWrap, code, phrase,
+      waButton(`Add ${s.label}`, async () => {
+        try {
+          await send("POST", "/api/wa/bridgeadd", { slot: s.id, port: Number(port.value), risk_ack: ack.checked,
+                                                     passcode: code.value, confirm: phrase.value });
+          for (const k of ["port", "ack", "code", "phrase"]) delete suDraft[`wa-${k}:${s.id}`];
+          await loadWhatsApp();
+        } catch (err) { code.value = ""; delete suDraft[`wa-code:${s.id}`]; showError(err.message); }
+      }));
+  }
+  area.replaceChildren(card);
+}
+
 async function loadWhatsApp() {
+  drawBridge();
   let data;
   try { data = await (await api("/api/wa")).json(); }
   catch (err) {
@@ -32,6 +69,9 @@ async function loadWhatsApp() {
     return;
   }
   waAccounts = data.accounts;
+  $("wa-badge").hidden = !data.synthetic;
+  $("wa-note").textContent = data.synthetic ? "Made-up messages. No real number is connected and nothing is sent."
+    : "Real accounts through your own bridge. NOVA reads only the conversations you tick and sends only what you confirm.";
   $("wa-ready").hidden = false;
   $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
 }

@@ -1,0 +1,182 @@
+"""Real WhatsApp through a lharries/whatsapp-mcp bridge. Personal edition only; off until you add an account.
+
+NOVA never pairs by itself and never touches a bridge it did not set up for itself:
+- each account's bridge lives in its own folder under NOVA's own data (`whatsapp-bridges/`),
+  so an existing installation, such as BCOS's, can never be registered by mistake;
+- port 8080 (the bridge's default, and so possibly someone else's) is refused;
+- the bridge's database is opened read-only, and only for the chats you tick;
+- Account 2 is registered as restricted: NOVA does not read, store, summarise or send for it.
+The bridge is an unofficial WhatsApp client. WhatsApp can suspend accounts that use one.
+"""
+import json
+import re
+import socket
+import sqlite3
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import quote
+
+from . import whatsapp
+from .auth import write_private
+
+SLOTS = {"account_1": {"label": "Account 1", "restricted": False},
+         "account_2": {"label": "Account 2", "restricted": True}}
+RESERVED_PORTS = {8080}
+RISK = ("WhatsApp does not allow unofficial apps. Linking this account through the bridge can get the "
+        "number temporarily or permanently suspended, and a suspension also logs out every device on it. "
+        "Use a number you can afford to lose, never one your business depends on.")
+WHEN = re.compile(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)")
+
+
+class Registry:
+    """Which slots are set up. Holds no message text, numbers or passwords."""
+
+    def __init__(self, data_dir):
+        self.path = Path(data_dir) / "whatsapp-bridges.json"
+        self.root = Path(data_dir).parent / "whatsapp-bridges"
+
+    def load(self):
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))["accounts"]
+            return {k: v for k, v in saved.items() if k in SLOTS}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}
+
+    def save(self, accounts):
+        write_private(self.path, json.dumps({"accounts": accounts}, indent=2).encode())
+
+    def folder(self, slot):
+        return self.root / slot
+
+    def database(self, slot):
+        return self.folder(slot) / "store" / "messages.db"
+
+
+class BridgeConnector(whatsapp.Connector):
+    synthetic = False
+
+    def __init__(self, registry, urlopen=urllib.request.urlopen):
+        self.registry, self.urlopen = registry, urlopen
+
+    def _slots(self):
+        return self.registry.load()
+
+    def accounts(self):
+        return [{"id": slot, "label": info.get("label") or SLOTS[slot]["label"], "number": "linked in the bridge",
+                 "restricted": SLOTS[slot]["restricted"]} for slot, info in self._slots().items()]
+
+    def _open(self, account):
+        if account not in self._slots() or SLOTS[account]["restricted"]:
+            raise whatsapp.WhatsAppError("NOVA does not read this account.", 403)
+        path = self.registry.database(account)
+        if not path.is_file():
+            raise whatsapp.WhatsAppError("The bridge has not created its message store yet. Start it and "
+                                         "scan its QR code.", 409)
+        return sqlite3.connect("file:%s?mode=ro" % quote(str(path)), uri=True, timeout=5)
+
+    def chats(self, account):
+        if account not in self._slots() or SLOTS[account]["restricted"]:
+            return []  # Account 2: nothing is opened, read or listed
+        try:
+            db = self._open(account)
+        except whatsapp.WhatsAppError:
+            return []
+        with db:
+            rows = db.execute("SELECT jid, COALESCE(name, jid) FROM chats ORDER BY last_message_time DESC "
+                              "LIMIT 100").fetchall()
+        return [{"id": jid, "name": name, "group": jid.endswith("@g.us"), "unread": 0} for jid, name in rows]
+
+    def messages(self, account, chat):
+        db = self._open(account)
+        with db:
+            rows = db.execute("SELECT id, sender, content, timestamp, is_from_me FROM messages "
+                              "WHERE chat_jid = ? AND content IS NOT NULL AND content != '' "
+                              "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()
+        found = []
+        for ident, sender, content, stamp, mine in reversed(rows):
+            when = WHEN.search(str(stamp))
+            found.append({"id": str(ident), "sender": "Me" if mine else str(sender).split("@")[0],
+                          "mine": bool(mine), "time": "%s %s" % when.groups() if when else str(stamp)[:16],
+                          "text": content})
+        return found
+
+    def send(self, account, chat, text, key):
+        slot = self._slots().get(account)
+        if not slot or SLOTS[account]["restricted"]:
+            raise whatsapp.NotSent("NOVA never sends from this account.")
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/api/send" % slot["port"],
+            json.dumps({"recipient": chat, "message": text}).encode(), {"Content-Type": "application/json"})
+        try:
+            with self.urlopen(request, timeout=20) as reply:
+                answer = json.loads(reply.read() or b"{}")
+        except urllib.error.URLError as err:
+            if isinstance(err.reason, (ConnectionRefusedError, socket.gaierror)):
+                raise whatsapp.NotSent("The bridge is not running.")
+            raise  # the request may have gone: the caller records the outcome as unknown
+        if answer.get("success") is not True:
+            raise whatsapp.NotSent("The bridge refused it.")
+
+
+class Bridge:
+    """Setup from NOVA's window. Everything here is local, personal-edition only, and asks again for the passcode."""
+
+    def __init__(self, server):
+        self.server = server
+        self.registry = Registry(server.store.directory)
+
+    def apply(self):
+        """Use the real connector once an account is set up; otherwise the made-up demo."""
+        if self.server.customer:
+            return
+        self.server.wa.connector = BridgeConnector(self.registry) if self.registry.load() \
+            else whatsapp.SyntheticConnector()
+
+    def status(self):
+        saved = self.registry.load()
+        return {"risk": RISK, "slots": [
+            {"id": slot, "label": info["label"], "restricted": info["restricted"], "added": slot in saved,
+             "port": saved.get(slot, {}).get("port"), "folder": str(self.registry.folder(slot)),
+             "store_found": self.registry.database(slot).is_file(), "phrase": "PAIR " + info["label"].upper()}
+            for slot, info in SLOTS.items()]}
+
+    def add(self, body):
+        slot = body.get("slot")
+        if slot not in SLOTS:
+            raise whatsapp.WhatsAppError("Unknown account.", 400)
+        if body.get("risk_ack") is not True:
+            raise whatsapp.WhatsAppError("Tick the box to accept the suspension risk.", 400)
+        self.server.accounts._confirm(body.get("passcode"))
+        if str(body.get("confirm") or "").strip() != "PAIR " + SLOTS[slot]["label"].upper():
+            raise whatsapp.WhatsAppError("Type the confirmation words exactly to add this account.", 400)
+        port = body.get("port")
+        saved = self.registry.load()
+        if not isinstance(port, int) or isinstance(port, bool) or not 1024 <= port <= 65535 \
+                or port in RESERVED_PORTS or any(v["port"] == port for k, v in saved.items() if k != slot):
+            raise whatsapp.WhatsAppError("Use a free port between 1024 and 65535, not 8080 (another bridge "
+                                         "may be using it).", 400)
+        self.registry.folder(slot).mkdir(parents=True, exist_ok=True)
+        saved[slot] = {"label": SLOTS[slot]["label"], "port": port}
+        self.registry.save(saved)
+        self.apply()
+        return self.status()
+
+    def remove(self, body):
+        saved = self.registry.load()
+        saved.pop(body.get("slot"), None)
+        self.registry.save(saved)
+        self.apply()
+        return self.status()
+
+
+def handle(bridge, operation, body, local):
+    if operation == "bridgestatus":
+        return bridge.status()
+    if not local:
+        raise whatsapp.WhatsAppError("Accounts can only be changed from the computer NOVA runs on.", 403)
+    if operation == "bridgeadd":
+        return bridge.add(body)
+    if operation == "bridgeremove":
+        return bridge.remove(body)
+    raise whatsapp.WhatsAppError("Not found.", 404)

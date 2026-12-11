@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import accounts, backup, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, backup, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -54,6 +54,7 @@ FILES = {
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
     "/inbox.js": ("inbox.js", "text/javascript; charset=utf-8"),
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
+    "/intel.js": ("intel.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
@@ -181,6 +182,9 @@ class NovaServer(ThreadingHTTPServer):
         self.mail = email or mail.Mail(store.directory, mail.ImapMail(
             saved["mail"], connections.read_password) if saved["mail"] else None)
         self.accounts = accounts.Accounts(self)
+        self.bridge = wabridge.Bridge(self)
+        if wa is None:
+            self.bridge.apply()  # real accounts only when set up; never in a customer build
         self.hub = hub or mcphub.Hub(store.directory)
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
@@ -370,7 +374,11 @@ class Handler(BaseHTTPRequestHandler):
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            result = whatsapp.handle(self.server.wa, key, self.server.engine, operation, body)
+            if operation.startswith("bridge"):
+                result = wabridge.handle(self.server.bridge, operation, body,
+                                         self.client_address[0] in accounts.LOCAL)
+            else:
+                result = whatsapp.handle(self.server.wa, key, self.server.engine, operation, body)
         except (whatsapp.WhatsAppError, AuthError) as err:
             return self._error(err.code, str(err))
         except EngineError as err:

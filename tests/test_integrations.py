@@ -99,6 +99,22 @@ class AccountsTest(unittest.TestCase):
         self.assertNotIn("good-app-password", saved)
         self.assertNotIn("good-app-password", json.dumps(nova.call("/api/accounts/status")[1]))
 
+    def test_the_password_is_in_no_file_status_or_report(self):
+        nova = self.nova()
+        self.add(nova)
+        self.add(nova, password="bad-app-password-999")  # a refused one too
+        everything = b"".join(p.read_bytes() for p in nova.dir.rglob("*") if p.is_file())
+        reports = json.dumps([nova.call("/api/accounts/status")[1], nova.call("/api/health/report")[1],
+                              nova.call("/api/settings", method="GET")[1]]).encode()
+        for secret in (b"good-app-password", b"bad-app-password-999"):
+            self.assertNotIn(secret, everything + reports)
+
+    def test_a_gmail_refusal_explains_what_to_do(self):
+        nova = self.nova()
+        code, data = self.add(nova, password="wrong")
+        self.assertEqual(code, 502)
+        self.assertIn("16-letter app password", data["error"])
+
     def test_every_change_needs_the_passcode_again(self):
         nova = self.nova()
         for over in ({"passcode": "wrong wrong wrong"}, {"passcode": ""}):
@@ -231,3 +247,124 @@ class VoiceSetupTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- NOVA-032: WhatsApp through a bridge. A made-up bridge database and a made-up send endpoint. ----
+import sqlite3
+import urllib.error
+
+from nova import whatsapp, wabridge
+
+
+def make_store(registry, slot, rows):
+    path = registry.database(slot)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)")
+    db.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, sender TEXT, content TEXT, timestamp TIMESTAMP, "
+               "is_from_me BOOLEAN, PRIMARY KEY (id, chat_jid))")
+    db.execute("INSERT INTO chats VALUES ('6500000001@s.whatsapp.net', 'Alex Tan', '2026-12-11 09:16:00+08:00')")
+    db.execute("INSERT INTO chats VALUES ('120363@g.us', 'Family group', '2026-12-10 20:00:00+08:00')")
+    for n, (chat, sender, text, mine) in enumerate(rows):
+        db.execute("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?)",
+                   ("m%d" % n, chat, sender, text, "2026-12-11 09:%02d:00.123456789+08:00" % (10 + n), mine))
+    db.commit()
+    db.close()
+
+
+class BridgeTest(AccountsTest):
+    ROWS = [("6500000001@s.whatsapp.net", "6500000001", "Dinner on Saturday?", 0),
+            ("6500000001@s.whatsapp.net", "6500000001", "Yes, 7pm", 1)]
+
+    def add_slot(self, nova, slot="account_1", port=18081, **over):
+        label = wabridge.SLOTS[slot]["label"]
+        body = dict(slot=slot, port=port, risk_ack=True, passcode=PASS, confirm="PAIR " + label.upper())
+        return nova.call("/api/wa/bridgeadd", dict(body, **over))
+
+    def test_off_by_default_and_demo_until_an_account_is_added(self):
+        nova = self.nova()
+        self.assertTrue(nova.server.wa.connector.synthetic)
+        status = nova.call("/api/wa/bridgestatus", {})[1]
+        self.assertFalse(any(s["added"] for s in status["slots"]))
+        self.assertIn("suspend", status["risk"])
+
+    def test_each_account_needs_its_own_warning_passcode_and_phrase(self):
+        nova = self.nova()
+        self.assertEqual(self.add_slot(nova, risk_ack=False)[0], 400)
+        self.assertEqual(self.add_slot(nova, passcode="wrong wrong wrong")[0], 403)
+        self.assertEqual(self.add_slot(nova, confirm="PAIR ACCOUNT 2")[0], 400)  # the other account's words
+        self.assertEqual(self.add_slot(nova, port=8080)[0], 400)  # someone else's bridge may be there
+        self.assertEqual(self.add_slot(nova, port=80)[0], 400)
+        self.assertTrue(nova.server.wa.connector.synthetic)  # nothing was added by any of those
+        self.assertEqual(self.add_slot(nova)[0], 200)
+        self.assertEqual(self.add_slot(nova, "account_2", port=18081)[0], 400)  # port already used
+        self.assertEqual(self.add_slot(nova, "account_2", port=18082)[0], 200)
+
+    def test_reads_only_the_ticked_chat_from_the_bridge_database(self):
+        nova = self.nova()
+        self.add_slot(nova)
+        make_store(nova.server.bridge.registry, "account_1", self.ROWS)
+        overview = nova.call("/api/wa", method="GET")[1]
+        self.assertFalse(overview["synthetic"])
+        chats = {c["name"]: c for c in overview["accounts"][0]["chats"]}
+        self.assertTrue(chats["Family group"]["group"])
+        self.assertFalse(any(c["selected"] for c in chats.values()))  # nothing is read until you tick
+        chat = chats["Alex Tan"]["id"]
+        nova.call("/api/wa/select", {"account": "account_1", "chat": chat, "allowed": True})
+        texts = [m["text"] for m in nova.call("/api/wa/messages", {"account": "account_1", "chat": chat})[1]["messages"]]
+        self.assertEqual(texts, ["Dinner on Saturday?", "Yes, 7pm"])
+        self.assertEqual(nova.call("/api/wa/messages", {"account": "account_1", "chat": "120363@g.us"})[0], 403)
+
+    def test_account_2_is_never_opened_read_stored_summarised_or_sent_from(self):
+        nova = self.nova()
+        self.add_slot(nova, "account_2", port=18082)
+        make_store(nova.server.bridge.registry, "account_2", self.ROWS)
+        with mock.patch("sqlite3.connect", side_effect=AssertionError("Account 2's database was opened")):
+            overview = nova.call("/api/wa", method="GET")[1]
+            account = overview["accounts"][0]
+            self.assertEqual((account["restricted"], account["chats"]), (True, []))
+            self.assertEqual(nova.call("/api/wa/select", {"account": "account_2", "chat": "6500000001@s.whatsapp.net",
+                                                          "allowed": True})[0], 404)
+            self.assertNotIn("Dinner", json.dumps(nova.call("/api/wa/summary", {"account": "account_2"})))
+        with self.assertRaises(whatsapp.NotSent):
+            nova.server.wa.connector.send("account_2", "6500000001@s.whatsapp.net", "hi", "k")
+        self.assertFalse(list(nova.dir.rglob("account_2.vault")))  # nothing of it stored
+
+    def test_sending_goes_to_this_accounts_own_bridge_port_only_and_failures_are_clear(self):
+        nova = self.nova()
+        self.add_slot(nova)
+        seen = []
+
+        class Reply:
+            def __init__(self, ok): self.ok = ok
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps({"success": self.ok}).encode()
+
+        connector = wabridge.BridgeConnector(nova.server.bridge.registry,
+                                             lambda request, timeout: seen.append((request.full_url, request.data)) or Reply(True))
+        connector.send("account_1", "6500000001@s.whatsapp.net", "Yes, 7pm", "k")
+        self.assertEqual(seen[0][0], "http://127.0.0.1:18081/api/send")
+        self.assertEqual(json.loads(seen[0][1]), {"recipient": "6500000001@s.whatsapp.net", "message": "Yes, 7pm"})
+        refused = wabridge.BridgeConnector(nova.server.bridge.registry, lambda r, timeout: (_ for _ in ()).throw(
+            urllib.error.URLError(ConnectionRefusedError())))
+        with self.assertRaises(whatsapp.NotSent):
+            refused.send("account_1", "x", "hi", "k")
+        timeout = wabridge.BridgeConnector(nova.server.bridge.registry, lambda r, timeout: (_ for _ in ()).throw(
+            urllib.error.URLError(TimeoutError())))
+        with self.assertRaises(urllib.error.URLError):  # may have gone: never claimed as "not sent"
+            timeout.send("account_1", "x", "hi", "k")
+        no = wabridge.BridgeConnector(nova.server.bridge.registry, lambda r, timeout: Reply(False))
+        with self.assertRaises(whatsapp.NotSent):
+            no.send("account_1", "x", "hi", "k")
+
+    def test_customer_installations_cannot_use_it(self):
+        nova = self.nova(customer=True)
+        self.assertEqual(self.add_slot(nova)[0], 403)
+        self.assertTrue(nova.server.wa.connector.synthetic)
+
+    def test_removing_returns_to_the_demo(self):
+        nova = self.nova()
+        self.add_slot(nova)
+        nova.call("/api/wa/bridgeremove", {"slot": "account_1"})
+        self.assertTrue(nova.server.wa.connector.synthetic)

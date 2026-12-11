@@ -348,6 +348,8 @@ class WhatsApp:
         return state
 
     def _save(self, key, account, state):
+        if self._account(account).get("restricted"):
+            raise WhatsAppError("NOVA does not store anything for this account.", 403)
         context = "whatsapp:" + account
         write_private(self.directory / (account + ".vault"), seal(
             subkey(key, context), json.dumps(state, ensure_ascii=False).encode(), context))

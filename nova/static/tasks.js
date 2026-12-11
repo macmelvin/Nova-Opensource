@@ -104,7 +104,13 @@ function taskRow(task) {
   };
   row.append(box, body);
   if (task.priority !== "normal") row.append(node("span", `pri ${task.priority}`, task.priority));
-  if (task.status !== "done") row.append(...taskActions(task).filter((el) => el.textContent !== "Done"));
+  const status = node("select", "status");
+  status.setAttribute("aria-label", `Status: ${task.title}`);
+  for (const [value, label] of [["open", "Pending"], ["in_progress", "In Progress"], ["done", "Completed"]]) status.add(new Option(label, value));
+  status.value = task.status;
+  status.onchange = () => changeTask("PATCH", `/api/tasks/${task.id}`, { status: status.value });
+  row.append(status);
+  if (task.status !== "done") row.append(...taskActions(task).filter((el) => !["Done", "Start", "Pause"].includes(el.textContent)));
   row.append(edit, remove);
   return row;
 }
@@ -135,6 +141,7 @@ function renderTasks() {
     && (!words || `${t.title} ${t.notes}`.toLowerCase().includes(words)));
   const order = $("f-sort").value;
   shown.sort(SORTS[order]);
+  drawTaskHeader();
   const sections = [];
   const section = (name, members) => {
     if (!members.length) return;
@@ -256,3 +263,57 @@ $("tab-tasks").onclick = () => showView("tasks");
 
 loadTasks().catch((err) => showError(err.message));
 setInterval(() => loadTasks().catch(() => {}), 30000);
+
+
+// Counts and tabs, as in the Smart Tasks design. They use the same filter as before.
+const TABS = [["", "All Tasks"], ["Today", "Today"], ["Overdue", "Overdue"], ["Upcoming", "Upcoming"], ["Completed", "Completed"]];
+let taskTab = "";
+function drawTaskHeader() {
+  const count = (name) => tasks.filter((t) => groupOf(t) === name).length;
+  const stats = [["Today", "blue"], ["Overdue", "red"], ["Upcoming", "sky"], ["Completed", "green"]].map(([name, colour]) => {
+    const card = node("div", "stat");
+    card.append(node("span", "stat-label", name), node("b", "", String(count(name))));
+    card.firstChild.prepend(node("i", `dot ${colour}`));
+    return card;
+  });
+  $("task-stats").replaceChildren(...stats);
+  $("task-tabs").replaceChildren(...TABS.map(([value, label]) => {
+    const button = node("button", "", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(taskTab === value));
+    button.onclick = () => { taskTab = value; renderTasks(); };
+    return button;
+  }));
+}
+// The tab narrows whatever the other filters show.
+const baseShow = SHOW.all;
+SHOW.all = (t) => !taskTab || groupOf(t) === taskTab;
+$("new-task").onclick = () => openTaskDialog({});
+
+// Suggestions: Smart Inbox items that could become a task. Nothing is saved until you confirm.
+async function loadSuggestions() {
+  const box = $("task-suggest");
+  let data;
+  try { data = await inboxCall("list"); } catch { box.hidden = true; return; }
+  const items = data.items.filter((i) => i.place === "inbox" && i.actions.includes("task")
+    && i.category !== "security").slice(0, 3);
+  box.hidden = !items.length;
+  box.replaceChildren(node("h2", "", "Suggestions from Smart Inbox"), ...items.map((item) => {
+    const card = node("article", "suggest");
+    const row = node("div", "row");
+    const accept = waButton("Accept", async () => {
+      const done = () => markInbox([item.id], "read");
+      if (item.source === "email") {
+        const result = await mailCall("task", { account: item.ref.account, message: item.ref.message });
+        openTaskDialog(result.draft, { ...result, done });
+      } else openTaskDialog({ title: item.ref.task || item.title }, { done });
+    });
+    accept.classList.add("primary");
+    row.append(accept, waButton("Dismiss", async () => { await markInbox([item.id], "dismiss"); await loadSuggestions(); }));
+    card.append(node("p", "task-meta", [SOURCE_NAMES[item.source], item.from, item.time].filter(Boolean).join(" · ")),
+      node("h3", "", item.title), item.detail ? node("p", "", item.detail.slice(0, 160)) : node("span"), row);
+    return card;
+  }), node("p", "task-meta", "Suggestions come from your own inbox. A task is only created when you press Save in the form."));
+}
+const loadTasksBase = loadTasks;
+loadTasks = async function () { await loadTasksBase(); if (!$("tasks-view").hidden) loadSuggestions().catch(() => {}); };

@@ -47,6 +47,7 @@ $("messages").addEventListener("click", (event) => {
     $("input").value = "Give me today's briefing";
     $("form").requestSubmit();
   } else if (what === "tasks") showView("tasks");
+  else if (what === "replies") showView("inbox");
   else if (what === "documents") showView("brain");
   else {
     $("use-web").checked = true;

@@ -184,8 +184,41 @@ function suFinish(data) {
   return card;
 }
 
+// What you have typed stays when this screen is redrawn, until you submit or press Clear.
+// It lives only in this page's memory, never in storage, and a refresh never touches a field you are in.
+const suDraft = {};
+function suKeep(key, input) {
+  input.value = suDraft[key] || "";
+  input.addEventListener("input", () => { suDraft[key] = input.value; });
+  return input;
+}
+function suKeepBox(key, [wrap, box]) {
+  box.checked = suDraft[key] === true;
+  box.addEventListener("change", () => { suDraft[key] = box.checked; });
+  return [wrap, box];
+}
+const suTyping = () => $("setup-cards").contains(document.activeElement)
+  && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
+
 const acCall = async (operation, body = {}) =>
   (await send("POST", `/api/accounts/${operation}`, body)).json();
+
+function suGmailSteps() {
+  const box = node("div", "steps");
+  box.append(node("p", "", "Gmail app password (about 2 minutes):"));
+  const list = node("ol");
+  const link = node("a", "", "myaccount.google.com/apppasswords");
+  link.href = "https://myaccount.google.com/apppasswords";
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  const second = node("li", "", "Open ");
+  second.append(link, ", name it NOVA and press Create.");
+  list.append(node("li", "", "In your Google Account, turn on 2-Step Verification (Security › 2-Step Verification)."), second,
+    node("li", "", "Copy the 16-letter code. Spaces don't matter."),
+    node("li", "", "Paste it into App password below, with your Gmail address. Never use your normal Google password."));
+  box.append(list, node("p", "task-meta", "No App passwords page? 2-Step Verification is off, your Google Workspace admin has blocked it, or the account uses Advanced Protection."));
+  return box;
+}
 
 async function suAccounts(data) {
   const card = bkCard("Email and calendar", bkText("Optional. Until you connect something, those tabs show made-up demo data.", ""));
@@ -198,8 +231,8 @@ async function suAccounts(data) {
   };
   if (a.blocked) card.append(bkText(a.blocked, "warn"));
   for (const m of a.mail) {
-    const sendBox = bkCheck("I understand NOVA will then be able to send email from this account, one message at a time, only after I approve each one.", false);
-    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    const sendBox = suKeepBox(`send-ok:${m.address}`, bkCheck("I understand NOVA will then be able to send email from this account, one message at a time, only after I approve each one.", false));
+    const code = suKeep(`send-code:${m.address}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
     card.append(bkRow(bkText(`${m.address}: ${m.can_send ? "can send, after you approve each message" : "read only"}`, ""),
       waButton("Disconnect", run("remove", { target: m.address }, "Disconnected. The saved password was deleted."))));
     if (!m.can_send) card.append(sendBox[1].parentNode ? sendBox[0] : sendBox[0], bkRow(code,
@@ -207,21 +240,22 @@ async function suAccounts(data) {
   }
   if (!a.mail.length) card.append(bkText("No email account connected.", ""));
   if (a.calendar) {
-    const ok = bkCheck("I understand NOVA will then be able to add, edit and cancel events, only after I approve each change.", false);
-    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    const ok = suKeepBox("cal-ok", bkCheck("I understand NOVA will then be able to add, edit and cancel events, only after I approve each change.", false));
+    const code = suKeep("cal-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
     card.append(bkRow(bkText(`Apple Calendar: ${a.calendar.can_change ? "can change events, after you approve each change" : "read only"}`, ""),
       waButton("Disconnect", run("remove", { target: "calendar" }))));
     if (!a.calendar.can_change) card.append(ok[0], bkRow(code,
       waButton("Allow changes", run("allowchanges", { passcode: code.value, approved: ok[1].checked }))));
   }
   if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
-  const address = bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" });
-  const password = bkInput("password", "", { autocomplete: "off", placeholder: "App password, not your normal password" });
-  const pass = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
-  const imap = bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, iCloud or Yahoo)" });
-  const smtp = bkInput("text", "", { placeholder: "smtp.example.com" });
+  const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" }));
+  const password = suKeep("mail-password", bkInput("password", "", { autocomplete: "off", placeholder: "App password, not your normal password" }));
+  const pass = suKeep("mail-passcode", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+  const imap = suKeep("mail-imap", bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, iCloud or Yahoo)" }));
+  const smtp = suKeep("mail-smtp", bkInput("text", "", { placeholder: "smtp.example.com" }));
   card.append(node("h3", "", "Add an email account"),
-    bkText("Gmail: turn on 2-Step Verification, then make an app password at myaccount.google.com/apppasswords. iCloud: make an app-specific password at account.apple.com. NOVA reads the inbox only, and keeps the password in the macOS Keychain.", ""),
+    suGmailSteps(),
+    bkText("iCloud: make an app-specific password at account.apple.com (Sign-In and Security). NOVA reads the inbox only, and keeps the password in the macOS Keychain.", ""),
     bkText(a.microsoft_note, ""),
     bkField("Email address", address), bkField("App password", password),
     bkField("Mail server (other providers)", imap), bkField("Sending server (other providers)", smtp),
@@ -230,13 +264,16 @@ async function suAccounts(data) {
       try {
         await acCall("email", { address: address.value, password: password.value, passcode: pass.value,
                                 imap_host: imap.value, smtp_host: smtp.value });
-        password.value = "";
+        for (const key of ["mail-address", "mail-password", "mail-passcode", "mail-imap", "mail-smtp"]) delete suDraft[key];
         await loadSetup();
         showError("Connected, read only.");
-      } catch (err) { password.value = ""; showError(err.message); }
+      } catch (err) { password.value = ""; delete suDraft["mail-password"]; showError(err.message); }
+    }), waButton("Clear", () => {
+      for (const key of ["mail-address", "mail-password", "mail-passcode", "mail-imap", "mail-smtp"]) delete suDraft[key];
+      loadSetup();
     })));
   if (!a.calendar) {
-    const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+    const code = suKeep("cal-connect-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
     card.append(node("h3", "", "Use Apple Calendar"),
       bkText("Covers iCloud, Google and Exchange calendars already added to this Mac. macOS will ask you to allow it. Read only to start.", ""),
       bkField("Your NOVA passcode", code),
@@ -256,7 +293,7 @@ async function suVoice() {
     const bar = node("progress");
     bar.max = v.download.total; bar.value = v.download.done;
     card.append(bar, bkText(`Downloading ${(v.download.done / 1e6).toFixed(0)} of ${(v.download.total / 1e6).toFixed(0)} MB`));
-    setTimeout(() => { if (!$("setup-view").hidden) loadSetup().catch(() => {}); }, 1500);
+    setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 1500);
   }
   if (v.download.error) card.append(bkText(v.download.error, "warn"));
   if (!v.input && !v.download.active) card.append(bkText(v.detail, "warn"));
@@ -274,7 +311,7 @@ async function loadSetup() {
   const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suVoice(), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
-  if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden) loadSetup().catch(() => {}); }, 2000);
+  if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 2000);
 }
 $("tab-setup").onclick = () => showView("setup");
 

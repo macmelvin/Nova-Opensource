@@ -3,5 +3,5 @@ function applyTheme(choice) {
   if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
   else delete document.documentElement.dataset.theme; // follow the Mac
 }
-const savedTheme = () => localStorage.getItem("nova.theme") || "auto";
+const savedTheme = () => localStorage.getItem("nova.theme") || "dark";
 applyTheme(savedTheme());

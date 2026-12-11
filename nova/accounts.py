@@ -101,7 +101,13 @@ class Accounts:
             raise mail.MailError("Enter the app password (not your normal password).", 400)
         account = {"address": address, "label": address, "imap_host": imap_host, "imap_port": 993,
                    "smtp_host": smtp_host, "smtp_port": 465, "allow_send": False}
-        mail._imap(account, password, self.imap).logout()  # raises a clear MailError if refused
+        try:
+            mail._imap(account, password, self.imap).logout()
+        except mail.MailError as err:
+            if known and known[2] == "Gmail" and err.code == 502 and "refused" in str(err):
+                raise mail.MailError("Google refused the sign-in. Use a 16-letter app password, not your Google "
+                                     "password, and check that 2-Step Verification is on.", 502)
+            raise
         try:
             connections.store_password(address, password)
         except connections.ConnectionsError as err:

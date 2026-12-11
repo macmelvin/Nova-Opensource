@@ -61,7 +61,7 @@ harmless with made-up data. Before any real connection, decide which rule applie
 | NOVA-025–027 | Customer edition, signed in-app updates with backup and rollback, guided setup ([CUSTOMER.md](CUSTOMER.md)) |
 | NOVA-028–030 | Deterministic drafting checks, web disagreement notes, Windows installer config, licence/privacy/support documents, distribution test |
 | NOVA-031 | Final acceptance: restore stays encrypted, owner release command, [checklist](ACCEPTANCE.md) |
-| NOVA-032 | Email and calendar set up in the app; microphone fix (speech model download, clearer errors); [WhatsApp MCP assessment](WHATSAPP-MCP-ASSESSMENT.md) |
+| NOVA-032 | Form-state fix; [BCOS UI parity](UI-PARITY.md); [WhatsApp bridge connector](WHATSAPP-BRIDGE.md) (untested against a real bridge); email and calendar set up in the app; microphone fix (speech model download, clearer errors); [WhatsApp MCP assessment](WHATSAPP-MCP-ASSESSMENT.md) |
 
 Security and release readiness is not yet scheduled.
 
