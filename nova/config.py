@@ -12,6 +12,10 @@ CONTEXT_TOKENS = int(os.environ.get("NOVA_CONTEXT_TOKENS", "8192"))
 MAX_REPLY_TOKENS = int(os.environ.get("NOVA_MAX_REPLY_TOKENS", "1024"))
 DATA_DIR = Path(os.environ.get("NOVA_DATA_DIR", str(ROOT / "data")))
 
+# Speech recognition (see tools/setup_voice.sh).
+WHISPER_BIN = os.environ.get("NOVA_WHISPER_BIN", "")
+WHISPER_MODEL = os.environ.get("NOVA_WHISPER_MODEL", str(ROOT / "models" / "ggml-small-q5_1.bin"))
+
 MAX_MESSAGE_CHARS = 8000
 # Tokens kept free for the system prompt and saved memories when trimming history.
 RESERVED_TOKENS = 700

@@ -36,6 +36,11 @@ model loads.
 Type `Remind me to call Ali tomorrow at 3pm` or `提醒我明天下午三点开会`, check the form and save.
 Reminders work only while NOVA is running. Details: [Smart Tasks](docs/SMART-TASKS.md).
 
+## Voice
+
+Run `tools/setup_voice.sh` once, restart NOVA, then hold 🎤 to talk. Tick **Speak replies**
+to hear answers. Everything runs on this Mac. Details: [Voice](docs/VOICE.md).
+
 ## Memory
 
 Say `Remember that I prefer short answers` or `记住我住在淡滨尼`, or open the Memory tab.
@@ -57,6 +62,7 @@ Details: [Memory](docs/MEMORY.md).
 | `nova/store.py` | Conversation files |
 | `nova/tasks.py`, `when.py`, `extract.py` | Tasks, date rules, reading a task from a sentence |
 | `nova/memory.py` | Personal memory |
+| `nova/voice.py` | Speech recognition and spoken replies |
 | `nova/static/` | Interface |
 | `docs/EVALUATION.md` | Measured performance, test evidence, known limitations |
 
@@ -68,6 +74,7 @@ node tests/markdown_test.js                  # Markdown formatting and safety
 python3 tools/e2e.py                         # live chat; stop Ollama first
 python3 tools/e2e_tasks.py                   # live tasks; stop Ollama first
 python3 tools/e2e_memory.py                  # live memory; stop Ollama first
+python3 tools/e2e_voice.py                   # live voice; stop Ollama first
 python3 tools/benchmark.py qwen3.5:4b        # Ollama must be running
 ```
 

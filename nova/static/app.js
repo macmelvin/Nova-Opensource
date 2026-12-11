@@ -71,6 +71,7 @@ async function refreshList() {
 async function openChat(id) {
   const chat = await (await api(`/api/conversations/${id}`)).json();
   currentId = id;
+  hush();
   showView("chat");
   showEmpty();
   for (const m of chat.messages) {
@@ -80,6 +81,7 @@ async function openChat(id) {
 }
 
 function newChat() {
+  hush();
   showView("chat");
   currentId = null;
   showError("");
@@ -99,6 +101,7 @@ function setBusy(busy) {
 async function ask(text) {
   showError("");
   controller = new AbortController();
+  voiceNewReply();
   setBusy(true);
   let question = null;
   let answer = null;
@@ -124,6 +127,7 @@ async function ask(text) {
         if (event.type === "error") throw new Error(event.message);
         if (event.type === "done") {
           finished = true;
+          voiceFeed(received, true);
           if (event.truncated) answer.classList.add("truncated");
         }
         if (event.type === "info") {
@@ -140,12 +144,14 @@ async function ask(text) {
           answer.classList.remove("waiting");
           setText(answer, "assistant", received);
           answer.scrollIntoView({ block: "end" });
+          voiceFeed(received);
         }
       }
     }
     if (!finished) throw new Error("The reply was cut off.");
   } catch (err) {
     if (err.name !== "AbortError") showError(err.message);
+    hush();
     if (received) {
       answer.classList.add("partial");
     } else {
@@ -178,6 +184,8 @@ $("form").onsubmit = (event) => {
   event.preventDefault();
   const text = $("input").value.trim();
   if (!text || controller) return;
+  hush();
+  voiceStatus("");
   if (TASK_TRIGGER.test(text)) addTaskFromChat(text);
   else handleMessage(text);
 };
@@ -201,7 +209,10 @@ async function handleMessage(text) {
   if (result.action) {
     $("input").value = "";
     addMessage("user", text);
-    return showMemoryResult(result);
+    showMemoryResult(result);
+    voiceNewReply();
+    say($("messages").lastElementChild.querySelector("p")?.textContent || "");
+    return;
   }
   await ask(text);
   if (result.suggestion) offerToRemember(result.suggestion);
@@ -215,7 +226,10 @@ async function addTaskFromChat(text) {
   $("send").textContent = "Reading…";
   try {
     await draftFromText(text, (task) => {
-      addMessage("assistant", "", "saved").textContent = `✓ Task saved: ${task.title} (${dueText(task)})`;
+      const saved = `Task saved: ${task.title} (${dueText(task)})`;
+      addMessage("assistant", "", "saved").textContent = `✓ ${saved}`;
+      voiceNewReply();
+      say(saved);
     });
     $("input").value = "";
   } catch (err) { showError(err.message); }
@@ -229,7 +243,7 @@ $("input").onkeydown = (event) => {
     $("form").requestSubmit();
   }
 };
-$("stop").onclick = () => controller?.abort();
+$("stop").onclick = () => { controller?.abort(); hush(); };
 $("new").onclick = newChat;
 $("rename").onclick = async () => {
   const title = prompt("New name for this chat", $("title").textContent)?.trim();

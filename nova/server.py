@@ -4,6 +4,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from . import config
 from .extract import draft_task
@@ -11,6 +12,7 @@ from .memory import MemoryError_, MemoryStore, context_block, handle_command
 from .engine import TRUNCATED, EngineError, OllamaEngine
 from .store import Store
 from .tasks import TaskError, TaskStore, start_reminders
+from .voice import MAX_AUDIO_BYTES, Voice, VoiceError
 from .when import now_sg
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -20,6 +22,9 @@ FILES = {
     "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
     "/tasks.js": ("tasks.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
+    "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
+    "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
+    "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
@@ -62,12 +67,13 @@ def build_prompt(history, user_text, memories=()):
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, engine, store, tasks=None, memory=None):
+    def __init__(self, address, engine, store, tasks=None, memory=None, voice=None):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
         self.tasks = tasks or TaskStore(store.directory / "tasks")
         self.memory = memory or MemoryStore(store.directory / "memory")
+        self.voice = voice or Voice()
         # One reply at a time: a 16 GB machine cannot usefully run two.
         self.generating = threading.Lock()
 
@@ -98,7 +104,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                         "default-src 'self'; media-src blob:; "
+                         "frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
         self.end_headers()
 
     def _json(self, code, payload):
@@ -186,6 +194,36 @@ class Handler(BaseHTTPRequestHandler):
             return 200, result
         self._tasks(action)
 
+    def _transcribe(self):
+        """Raw WAV in, text out. The audio is not saved anywhere."""
+        if self.headers.get_content_type() != "audio/wav":
+            return self._error(415, "Expected audio/wav.")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if not 0 < length <= MAX_AUDIO_BYTES:
+            self.close_connection = True
+            return self._error(413, "Recording is empty or too long.")
+        data = self.rfile.read(length)
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            result = self.server.voice.transcribe(data, query.get("language", ["auto"])[0])
+        except VoiceError as err:
+            return self._error(err.code, str(err))
+        self._json(200, result)
+
+    def _speak(self, body):
+        try:
+            audio = self.server.voice.speak(body.get("text"))
+        except VoiceError as err:
+            return self._error(err.code, str(err))
+        try:
+            self._headers(200, "audio/wav", len(audio))
+            self.wfile.write(audio)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     # --- routes ---
     def do_GET(self):
         if not self._local_request():
@@ -195,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
             data = (STATIC / name).read_bytes()
             self._headers(200, ctype, len(data))
             return self.wfile.write(data)
+        if self.path == "/api/voice":
+            return self._json(200, self.server.voice.status())
         if self.path == "/api/status":
             return self._json(200, self.server.engine.status())
         if self.path == "/api/conversations":
@@ -214,9 +254,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._local_request():
             return self._error(403, "Local requests only.")
+        if urlsplit(self.path).path == "/api/voice/transcribe":
+            return self._transcribe()
         body = self._body()
         if body is None:
             return
+        if self.path == "/api/voice/speak":
+            return self._speak(body)
         if self.path == "/api/conversations":
             return self._json(201, self.server.store.create())
         if self.path == "/api/chat":

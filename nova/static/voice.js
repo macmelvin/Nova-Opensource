@@ -1,0 +1,199 @@
+/* Push-to-talk and spoken replies. The microphone is open only while the button is held.
+   The transcript goes into the message box for you to check: nothing is sent by itself. */
+const MAX_RECORD_MS = 60000;
+let wanted = false;     // button is currently held
+let recording = null;   // { stream, context, frames, timer } while the mic is open
+let voiceReady = { input: false, output: false };
+
+const voiceStatus = (text) => { $("voice-status").textContent = text || ""; };
+
+/* ---------- spoken replies ---------- */
+let speech = { turn: 0, queue: Promise.resolve(), audio: null, pending: 0, read: 0 };
+
+function stopSpeaking() {
+  speech.turn += 1;                 // anything queued for an older turn is skipped
+  speech.audio?.pause();
+  speech.audio?.onended?.();
+  speech.queue = Promise.resolve();
+  speech.pending = 0;
+  $("hush").hidden = true;
+}
+
+function say(text) {
+  if (!$("speak").checked || !voiceReady.output || wanted || recording || !/[\p{L}\p{N}]/u.test(text)) return;
+  const turn = speech.turn;
+  const clip = send("POST", "/api/voice/speak", { text: text.slice(0, 4000) })
+    .then((r) => r.blob()).catch((err) => { showError(err.message); return null; });
+  speech.pending += 1;
+  $("hush").hidden = false;
+  speech.queue = speech.queue.then(async () => {
+    const blob = await clip;
+    if (blob && turn === speech.turn) {
+      const url = URL.createObjectURL(blob);
+      await new Promise((done) => {
+        speech.audio = new Audio(url);
+        speech.audio.onended = speech.audio.onerror = done;
+        speech.audio.play().catch(done);   // browser may block sound before any click
+      });
+      URL.revokeObjectURL(url);
+    }
+    if (turn === speech.turn && --speech.pending === 0) $("hush").hidden = true;
+  });
+}
+
+// A new reply is starting.
+function voiceNewReply() {
+  stopSpeaking();
+  speech.read = 0;
+}
+
+// Reads the reply a sentence at a time while it is still being written.
+function voiceFeed(text, finished) {
+  if (speech.read < 0) return;      // you stopped this reply
+  const rest = text.slice(speech.read);
+  let cut = rest.length;
+  if (!finished) {
+    if ((text.split("```").length - 1) % 2) return;   // inside a code block
+    const ends = [...rest.matchAll(/[.!?](?=\s)|[。！？]|\n/g)];
+    cut = ends.length ? ends.at(-1).index + 1 : 0;
+    if (cut < 12) return;
+  }
+  speech.read += cut;
+  say(rest.slice(0, cut));
+}
+
+function hush() {
+  speech.read = -1;
+  stopSpeaking();
+}
+
+/* ---------- push-to-talk ---------- */
+function wavBlob(pcm) {
+  const header = new DataView(new ArrayBuffer(44));
+  const text = (at, s) => [...s].forEach((c, i) => header.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); header.setUint32(4, 36 + pcm.byteLength, true); text(8, "WAVE");
+  text(12, "fmt "); header.setUint32(16, 16, true); header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true); header.setUint32(24, 16000, true);
+  header.setUint32(28, 32000, true); header.setUint16(32, 2, true); header.setUint16(34, 16, true);
+  text(36, "data"); header.setUint32(40, pcm.byteLength, true);
+  return new Blob([header, pcm], { type: "audio/wav" });
+}
+
+function micProblem(err) {
+  if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+    return "Microphone access was refused. Allow it for this page in your browser (and in macOS System Settings → Privacy & Security → Microphone). You can keep typing.";
+  }
+  if (err.name === "NotFoundError") return "No microphone found. You can keep typing.";
+  return "Could not use the microphone. You can keep typing.";
+}
+
+function release(session) {
+  clearTimeout(session.timer);
+  session.stream.getTracks().forEach((t) => t.stop());
+  session.context.close().catch(() => {});
+  $("mic").classList.remove("live");
+}
+
+async function startRecording() {
+  if (wanted || recording || !voiceReady.input) return;
+  wanted = true;
+  hush();                           // never record NOVA's own voice
+  showError("");
+  voiceStatus("Starting microphone…");
+  let session = null;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(
+      { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    session = { stream, context: new AudioContext(), frames: [] };
+    await session.context.audioWorklet.addModule("/capture-worklet.js");
+    if (!wanted) { release(session); voiceStatus("Hold the button while you speak."); return; }
+    const node = new AudioWorkletNode(session.context, "capture");
+    node.port.onmessage = (event) => session.frames.push(event.data);
+    session.context.createMediaStreamSource(stream).connect(node);
+    session.timer = setTimeout(stopRecording, MAX_RECORD_MS);
+    recording = session;
+    $("mic").classList.add("live");
+    voiceStatus("Listening… release to finish, Esc to cancel.");
+  } catch (err) {
+    if (session) release(session);
+    wanted = false;
+    voiceStatus("");
+    showError(micProblem(err));
+  }
+}
+
+function cancelRecording() {
+  wanted = false;
+  if (!recording) return;
+  release(recording);
+  recording = null;                 // audio is discarded
+  voiceStatus("Cancelled.");
+}
+
+async function stopRecording() {
+  wanted = false;
+  const session = recording;
+  if (!session) return;
+  recording = null;
+  const rate = session.context.sampleRate;
+  release(session);
+  const pcm = NovaResampler.toPcm16(session.frames, rate);
+  session.frames.length = 0;
+  if (pcm.byteLength < 16000 * 2 * 0.3) { voiceStatus("Too short. Hold the button while you speak."); return; }
+  voiceStatus("Transcribing…");
+  $("mic").disabled = true;
+  try {
+    const result = await (await api(`/api/voice/transcribe?language=${$("voice-lang").value}`,
+      { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wavBlob(pcm) })).json();
+    if (!result.text) {
+      voiceStatus("I didn't hear anything. Check the microphone and try again.");
+    } else {
+      const box = $("input");
+      box.value = box.value.trim() ? `${box.value.trim()} ${result.text}` : result.text;
+      box.focus();
+      voiceStatus("Check the text, then press Send.");
+    }
+  } catch (err) {
+    voiceStatus("");
+    showError(err.message);
+  }
+  $("mic").disabled = false;
+}
+
+$("mic").onpointerdown = (event) => {
+  if (event.button !== 0) return;
+  $("mic").setPointerCapture?.(event.pointerId);
+  startRecording();
+};
+$("mic").onpointerup = stopRecording;
+$("mic").onpointercancel = cancelRecording;
+$("mic").oncontextmenu = (event) => event.preventDefault();
+$("mic").onkeydown = (event) => {
+  if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); startRecording(); }
+};
+$("mic").onkeyup = (event) => {
+  if (event.key === " " || event.key === "Enter") { event.preventDefault(); stopRecording(); }
+};
+$("hush").onclick = hush;
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { cancelRecording(); hush(); }
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) cancelRecording(); });
+window.addEventListener("pagehide", () => { cancelRecording(); stopSpeaking(); });
+
+$("speak").checked = localStorage.getItem("nova.speak") === "yes";
+$("speak").onchange = () => {
+  localStorage.setItem("nova.speak", $("speak").checked ? "yes" : "no");
+  if (!$("speak").checked) hush();
+};
+$("voice-lang").value = localStorage.getItem("nova.voiceLang") || "auto";
+$("voice-lang").onchange = () => localStorage.setItem("nova.voiceLang", $("voice-lang").value);
+
+(async () => {
+  try { voiceReady = await (await api("/api/voice")).json(); } catch { return; }
+  const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode);
+  voiceReady.input = voiceReady.input && canRecord;
+  $("mic").disabled = !voiceReady.input;
+  $("speak").disabled = !voiceReady.output;
+  if (!voiceReady.input) voiceStatus(voiceReady.detail || "This browser cannot record audio. Typing works as usual.");
+})();

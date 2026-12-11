@@ -1,20 +1,20 @@
 PASS  launcher starts Ollama and NOVA, model ready  qwen3.5:4b
       > Hi. My project is called Bluebird and the deadline is Friday. Reply in one sentence.
-      < Hello, I am ready to help you with your 'Bluebird' project deadline this Friday; please remind me that I cannot access files or take actions beyond chatting.  [first 1.5s, total 2.9s]
+      < I can't check your project progress or file status as I don't have access to your computer, so please review your tasks directly before Friday if you'd like me   [first 1.5s, total 3.3s]
 PASS  basic conversation, streamed to completion  
 PASS  no connections leave this computer during inference  9 local sockets
       > What is my project called, and when is it due?
-      < Your project is called Bluebird and it is due on Friday.  [first 0.7s, total 1.3s]
+      < Your project is called Bluebird, and the deadline is Friday.  [first 1.1s, total 1.6s]
 PASS  multi-turn context  
       > 请用中文回答：我的项目叫什么名字？
-      < 你的项目叫 Bluebird。  [first 0.3s, total 0.6s]
+      < 您的项目叫 Bluebird。  [first 0.3s, total 0.6s]
 PASS  Chinese reply with context  
       > Now in English: what is 17 + 25? Just the number.
       < 42  [first 0.3s, total 0.4s]
 PASS  switches back to English  
 PASS  Stop keeps the partial reply  
       > Say OK.
-      < OK  [first 0.4s, total 0.4s]
+      < OK. Shall I continue the story, or would you like me to focus on something else?  [first 0.4s, total 1.2s]
 PASS  accepts a new message after Stop  
 PASS  Ctrl+C stops NOVA and the Ollama it started  
 PASS  history survives restart  8 messages

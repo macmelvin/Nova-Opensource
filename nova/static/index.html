@@ -28,10 +28,17 @@
     </header>
     <section id="messages" aria-live="polite"></section>
     <form id="form">
+      <button id="mic" type="button" disabled title="Hold to talk" aria-label="Hold to talk">🎤</button>
       <textarea id="input" rows="2" maxlength="8000" placeholder="Message NOVA" aria-label="Message NOVA"></textarea>
       <button id="send" type="submit">Send</button>
       <button id="stop" type="button" hidden>Stop</button>
     </form>
+    <div id="voice-bar">
+      <label class="inline"><input id="speak" type="checkbox" disabled> Speak replies</label>
+      <select id="voice-lang" aria-label="Speech language"><option value="auto">Auto language</option><option value="en">English</option><option value="zh">中文</option></select>
+      <button id="hush" type="button" hidden>Stop speaking</button>
+      <span id="voice-status" aria-live="polite"></span>
+    </div>
   </main>
   <main id="tasks-view" hidden>
     <header><span class="heading">Tasks</span><span class="note">Singapore time · reminders only while NOVA is running</span></header>
@@ -71,5 +78,7 @@
   <script src="/app.js"></script>
   <script src="/tasks.js"></script>
   <script src="/memory.js"></script>
+  <script src="/resampler.js"></script>
+  <script src="/voice.js"></script>
 </body>
 </html>
