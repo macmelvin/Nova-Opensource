@@ -24,7 +24,8 @@ PROVIDERS = {
     "me.com": ("imap.mail.me.com", "smtp.mail.me.com"),
     "yahoo.com": ("imap.mail.yahoo.com", "smtp.mail.yahoo.com"),
 }
-MICROSOFT = ("outlook.com", "hotmail.com", "live.com", "msn.com")
+for _domain in ("outlook.com", "hotmail.com", "live.com", "msn.com"):
+    PROVIDERS[_domain] = ("outlook.office365.com", "smtp-mail.outlook.com")
 
 
 def require_protection():
@@ -50,15 +51,13 @@ def add_email(saved):
     if not re.fullmatch(r"[^@\s\"\\]+@[^@\s\"\\]+\.[^@\s\"\\]+", address):
         raise SystemExit("That doesn't look like an email address.")
     domain = address.rsplit("@", 1)[1].lower()
-    if domain in MICROSOFT:
-        raise SystemExit("Outlook.com accounts need Microsoft sign-in, which NOVA doesn't support yet.")
     hosts = PROVIDERS.get(domain) or (input("IMAP server: ").strip(), input("SMTP server: ").strip())
     print("Use an app password, not your normal password. Gmail: turn on 2-Step Verification, "
           "then https://myaccount.google.com/apppasswords")
     password = getpass.getpass("App password (hidden): ").replace(" ", "")
     confirm("NOVA will read the inbox of %s on this Mac. It will not send." % address)
     account = {"address": address, "label": address, "imap_host": hosts[0], "imap_port": 993,
-               "smtp_host": hosts[1], "smtp_port": 465, "allow_send": False}
+               "smtp_host": hosts[1], "smtp_port": 587 if hosts[1] == "smtp-mail.outlook.com" else 465, "allow_send": False}
     try:
         mail.check_login(account, password)
     except mail.MailError as err:

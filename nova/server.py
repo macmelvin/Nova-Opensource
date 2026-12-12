@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import accounts, backup, dashboard, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -63,6 +63,10 @@ FILES = {
 }
 
 
+# "Do I have any new emails?": answered from the connected inbox (read-only), without the model.
+EMAIL_ASK = re.compile(
+    r"\b(?:any|new|unread|latest|recent|check|show|list)\b.{0,30}\b(?:e-?mails?|inbox|mail)\b"
+    r"|\b(?:e-?mails?|inbox)\b.{0,20}\b(?:new|unread|today|waiting)\b|(?:新|未读).{0,6}邮件|邮件.{0,6}(?:新|未读)", re.I)
 TASK_TALK = re.compile(r"\btasks?\b|\breminders?\b|to-?do|任务|待办|提醒事项|设.{0,4}提醒", re.I)
 # The model has no clock. It is told the time only when the message is about time.
 TIME_TALK = re.compile(
@@ -120,7 +124,7 @@ def history_budget():
     return config.CONTEXT_TOKENS - config.MAX_REPLY_TOKENS - config.RESERVED_TOKENS
 
 
-def build_prompt(history, user_text, memories=()):
+def build_prompt(history, user_text, memories=(), style_note=""):
     """System prompt, relevant memories, as much recent history as fits, then the message.
 
     Returns (messages, number of older messages left out).
@@ -141,6 +145,7 @@ def build_prompt(history, user_text, memories=()):
         system += config.TASK_NOTE
     if TIME_TALK.search(user_text):
         system += clock_note(now_sg())
+    system += style_note
     system += context_block(list(memories))
     system += language_note(user_text, memories)
     messages = ([{"role": "system", "content": system}] + kept
@@ -184,6 +189,8 @@ class NovaServer(ThreadingHTTPServer):
             saved["mail"], connections.read_password) if saved["mail"] else None)
         self.accounts = accounts.Accounts(self)
         self.bridge = wabridge.Bridge(self)
+        self.preferences = modes.Preferences(store.directory)
+        self.notifier = modes.Notifier(self, notify or (lambda *a: False))
         if wa is None:
             self.bridge.apply()  # real accounts only when set up; never in a customer build
         self.hub = hub or mcphub.Hub(store.directory)
@@ -375,7 +382,9 @@ class Handler(BaseHTTPRequestHandler):
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
         try:
-            if operation.startswith("bridge"):
+            if operation in ("notifystatus", "notifyset", "stylestatus", "styleset"):
+                result = modes.handle(self.server, operation, body)
+            elif operation.startswith("bridge"):
                 result = wabridge.handle(self.server.bridge, operation, body,
                                          self.client_address[0] in accounts.LOCAL)
             else:
@@ -469,6 +478,36 @@ class Handler(BaseHTTPRequestHandler):
         except EngineError as err:
             return self._error(502, str(err))
         self._error(404, "Not found.")
+
+    def _email_answer(self, chinese):
+        """Unread emails from the connected inbox: sender, subject and time only. Never sends or changes anything."""
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
+        if key is None:
+            return "Unlock NOVA first, then ask again." if not chinese else "请先解锁 NOVA，然后再问一次。"
+        try:
+            overview = self.server.mail.overview()
+        except (mail.MailError, AuthError) as err:
+            return str(err)
+        lines, unread_total = [], 0
+        for account in overview["accounts"]:
+            if account["error"]:
+                lines.append("%s: %s" % (account["address"], account["error"]))
+                continue
+            unread = [m for m in account["messages"] if m["unread"]]
+            unread_total += len(unread)
+            head = ("%s：%d 封未读" if chinese else "%s: %d unread") % (account.get("address") or account["id"], len(unread))
+            lines.append(head)
+            for m in unread[:5]:
+                lines.append("  • %s — %s (%s)" % (m["from_name"] or m["from_address"], m["subject"] or "(no subject)", m["time"]))
+            if len(unread) > 5:
+                lines.append("  … +%d more in Smart Inbox" % (len(unread) - 5))
+        if not lines:
+            return "No email account is connected. Add one in Setup & updates."
+        if overview["synthetic"]:
+            lines.append("(Demo mail: connect your own account in Setup & updates for real emails.)")
+        if not unread_total and not overview["synthetic"]:
+            lines.append("Nothing unread." if not chinese else "没有未读邮件。")
+        return "\n".join(lines)
 
     def _inbox_line(self, chinese):
         """Counts from Smart Inbox for the briefing, only in an unlocked session."""
@@ -955,6 +994,10 @@ class Handler(BaseHTTPRequestHandler):
                     reply += self._inbox_line(chinese)
                 return self._stream_reply(cid, None, text, sources=[], fixed=reply,
                                           origin="briefing")
+            if EMAIL_ASK.search(text) and not body.get("brain") is True:
+                chinese = bool(re.search(r"[\u4e00-\u9fff]", text))
+                return self._stream_reply(cid, None, text, sources=[], fixed=self._email_answer(chinese),
+                                          origin="mail")
             if body.get("brain") is True:
                 return self._brain_answer(cid, text, body.get("workspace") or "personal",
                                           conversation["messages"])
@@ -962,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
                 memories = self.server.memory.relevant(text)
             except MemoryError_:
                 memories = []  # a damaged memory file must not stop chat
-            prompt, dropped = build_prompt(conversation["messages"], text, memories)
+            prompt, dropped = build_prompt(conversation["messages"], text, memories, self.server.preferences.style_note())
             self._stream_reply(cid, prompt, text, dropped, len(memories), used=memories)
         finally:
             self.server.generating.release()
@@ -1088,6 +1131,7 @@ def main():
         if server.installation.may_schedule():
             show_notification("NOVA", "Locked", "Unlock NOVA to get your reminders")
     server.studio.start()
+    server.notifier.start()
     server.backups.start(lambda: server.studio.key)
     scheduling, why = server.installation.scheduling()
     if scheduling:

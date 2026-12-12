@@ -248,12 +248,13 @@ async function suAccounts(data) {
       waButton("Allow changes", run("allowchanges", () => ({ passcode: code.value, approved: ok[1].checked })))));
   }
   if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
-  const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" }));
+  const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com or you@outlook.com", autocomplete: "off" }));
   const password = suKeep("mail-password", bkInput("password", "", { autocomplete: "off", placeholder: "App password, not your normal password" }));
   const pass = suKeep("mail-passcode", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
-  const imap = suKeep("mail-imap", bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, iCloud or Yahoo)" }));
+  const imap = suKeep("mail-imap", bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, Outlook, iCloud or Yahoo)" }));
   const smtp = suKeep("mail-smtp", bkInput("text", "", { placeholder: "smtp.example.com" }));
-  card.append(node("h3", "", "Add an email account"),
+  card.append(node("h3", "", a.mail.length ? "Add another email account" : "Add an email account"),
+    bkText("Connect as many accounts as you like: Gmail, Outlook / Hotmail / Live, iCloud, Yahoo or any IMAP provider. Each starts read-only.", ""),
     suGmailSteps(),
     bkText("iCloud: make an app-specific password at account.apple.com (Sign-In and Security). NOVA reads the inbox only, and keeps the password in the macOS Keychain.", ""),
     bkText(a.microsoft_note, ""),

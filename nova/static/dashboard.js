@@ -49,7 +49,7 @@ async function loadDashboard() {
   const devices = dashPanel("Connected devices", ...d.devices.map((x) => dashRow(x.name, dashDot(x.state), x.role)));
   const quick = node("div", "dash-quick");
   const go = (label, view, off) => { const b = node("button", "", label); b.type = "button"; if (off) { b.disabled = true; b.title = off; } else b.onclick = () => showView(view); quick.append(b); };
-  go("Pause notifications", "", "Not built: NOVA does not notify on WhatsApp messages yet");
+  go("Notification settings", "whatsapp", c.accounts.customer ? "Off in customer installations" : "");
   go("Manage devices", "settings"); go("Register new device", "settings"); go("View system health", "health");
   go("Add WhatsApp account", "whatsapp", c.accounts.customer ? "Off in customer installations" : "");
   const actions = dashPanel("Quick actions", quick);
@@ -62,7 +62,14 @@ async function loadDashboard() {
 
   const security = dashPanel("Security & control", ...d.security.map((s) => dashRow(s.name, dashDot(s.state, s.detail))));
   const services = dashPanel("System health", ...d.services.map((s) => dashRow(s.name, dashDot(s.state))));
-  const modes = dashPanel("AI second brain (local Qwen)", ...d.modes.map((m) => dashRow(`${m.name} · ${m.text}`, dashDot(m.state), m.detail)));
+  const modes = dashPanel("AI second brain (local Qwen)", node("p", "task-meta", "Pick a style for Chat. It changes how Qwen writes; the engine stays the same."),
+    ...d.modes.map((m) => {
+      const row = dashRow(`${m.name} · ${m.text}`, dashDot(d.style === m.id ? "ok" : "off", d.style === m.id ? "Active" : "Not active"), m.detail);
+      const b = node("button", "", d.style === m.id ? "Turn off" : "Use"); b.type = "button";
+      b.onclick = async () => { try { await send("POST", "/api/wa/styleset", { style: d.style === m.id ? "" : m.id }); await loadDashboard(); } catch (err) { showError(err.message); } };
+      if (m.id && !c.accounts.customer) row.append(b);
+      return row;
+    }));
   const can = dashPanel("What NOVA can do", ...d.capabilities.map((x) => dashRow(x.text, dashDot(x.state))));
   const limits = dashPanel("Restrictions", ...d.restrictions.map((x) => dashRow(x.text, dashDot(x.enforced ? "ok" : "off", x.enforced ? "Enforced" : "Off"))));
   const flowBox = (title, sub, state) => { const b = node("div", "flow-box"); b.append(node("b", "", title), node("small", "task-meta", sub), dashDot(state)); return b; };
@@ -77,8 +84,14 @@ async function loadDashboard() {
   row.append(col, arrow(), flowBox("NOVA", `${d.edition} edition · this computer`, "ok"), arrow(),
     flowBox("Local Qwen", `${c.engine.model || "no model"} · Chat · Smart Inbox · AI Brain`, c.engine.ready ? "ok" : "warn"));
   flow.append(row);
-  const modesPanel = dashPanel("Notification modes", node("p", "task-meta", "Full, Private and Off modes need native notifications, which are not built yet."),
-    ...[["Full mode", "Sender and message in the notification"], ["Private mode", "No message content shown"], ["Off", "No notifications"]].map(([n, t]) => dashRow(n, dashDot("not_built"), t)));
+  const modesPanel = dashPanel("Notification modes", node("p", "task-meta", c.accounts.customer ? "Off in this edition." : "Shown on this Mac for chats you ticked, while NOVA is open and unlocked. Account 2 is never included."),
+    ...(c.accounts.customer ? [] : [["full", "Full mode", "Chat name and the start of the message"], ["private", "Private mode", "Chat name only, no message text"], ["off", "Off", "No notifications"]].map(([id, n, t]) => {
+      const row = dashRow(n, dashDot(d.notify === id ? "ok" : "off", d.notify === id ? "Selected" : ""), t);
+      if (d.notify !== id) { const b = node("button", "", "Choose"); b.type = "button";
+        b.onclick = async () => { try { await send("POST", "/api/wa/notifyset", { mode: id }); await loadDashboard(); } catch (err) { showError(err.message); } };
+        row.append(b); }
+      return row;
+    })));
   const release = node("p", "warn", d.release.text);
   const grid = node("div", "dash-grid");
   grid.append(devices, actions, accounts, security, services, modes, modesPanel, can, limits);

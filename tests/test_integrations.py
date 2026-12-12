@@ -129,9 +129,24 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(code, 502)
         self.assertIn("app password", data["error"])
         self.assertEqual(self.stored, {})
-        code, data = self.add(nova, address="me@outlook.com")
-        self.assertEqual(code, 400)
-        self.assertIn("Microsoft", data["error"])
+        code, data = self.add(nova, address="me@outlook.com", password="bad")
+        self.assertEqual(code, 502)  # Outlook is tried like Gmail, and a refusal is explained
+        self.assertIn("Microsoft refused", data["error"])
+        self.assertEqual(self.stored, {})
+
+    def test_outlook_and_a_second_account_connect_with_app_passwords(self):
+        nova = self.nova()
+        self.assertEqual(self.add(nova)[0], 200)
+        self.assertEqual(self.add(nova, address="me@outlook.com")[0], 200)
+        self.assertEqual(self.add(nova, address="me@hotmail.com")[0], 200)
+        mail = nova.call("/api/accounts/status")[1]["mail"]
+        self.assertEqual(sorted(a["address"] for a in mail), ["demo@gmail.com", "me@hotmail.com", "me@outlook.com"])
+        saved = connections.load(nova.server.store.directory)["mail"]
+        outlook = [a for a in saved if a["address"] == "me@outlook.com"][0]
+        self.assertEqual((outlook["imap_host"], outlook["smtp_host"], outlook["smtp_port"]),
+                         ("outlook.office365.com", "smtp-mail.outlook.com", 587))
+        self.assertTrue(all(a["can_send"] is False for a in mail))  # all start read-only
+        self.assertEqual(nova.call("/api/accounts/remove", {"target": "me@outlook.com", "passcode": PASS})[0], 200)
 
     def test_sending_needs_its_own_approval_and_read_only_undoes_it(self):
         nova = self.nova()
@@ -382,8 +397,9 @@ class DashboardTest(AccountsTest):
         self.assertEqual(d["cards"]["accounts"]["added"], 0)
         self.assertTrue(d["cards"]["accounts"]["demo"])
         states = {c["text"]: c["state"] for c in d["capabilities"]}
-        self.assertEqual(states["Notifications for new WhatsApp messages"], "not_built")
-        self.assertNotIn("working", [m["state"] for m in d["modes"] if m["name"] in ("DORA", "JARVIS")])
+        self.assertEqual(states["Notifications for new WhatsApp messages (Off, Private or Full)"], "partial")  # never tried on a real account
+        self.assertEqual(states["Reply directly from a notification banner"], "not_built")
+        self.assertEqual((d["style"], d["notify"]), (None, "off"))  # nothing is switched on until you choose
         self.assertFalse(d["release"]["ready"])
         slots = {s["id"]: s for s in d["cards"]["accounts"]["slots"]}
         self.assertTrue(slots["account_2"]["restricted"])
@@ -490,3 +506,85 @@ class UnreadProxyTest(AccountsTest):
         db.close()
         unread = {c["id"].split("@")[0]: c["unread"] for c in nova.server.wa.connector.chats("account_1")}
         self.assertEqual((unread["waiting"], unread["answered"], unread["old"]), (2, 0, 0))
+
+
+class ModesAndNotifierTest(AccountsTest):
+    class Stub(whatsapp.Connector):
+        synthetic = False
+
+        def __init__(self):
+            self.rows = [{"id": "m1", "sender": "Sam", "mine": False, "time": "t", "text": "Old one"}]
+
+        def accounts(self):
+            return [{"id": "account_1", "label": "Account 1", "number": "x", "restricted": False},
+                    {"id": "account_2", "label": "Account 2", "number": "x", "restricted": True}]
+
+        def chats(self, account):
+            return [{"id": "c1", "name": "Sam", "group": False, "unread": 0}] if account == "account_1" else []
+
+        def messages(self, account, chat):
+            if account != "account_1":
+                raise AssertionError("Account 2 must never be read")
+            return list(self.rows)
+
+    def test_notifier_is_off_by_default_quiet_about_history_and_never_reads_account_2(self):
+        nova = self.nova()
+        stub = self.Stub()
+        nova.server.wa.connector = stub
+        shown = []
+        nova.server.notifier.notify = lambda *args: shown.append(args)
+        with mock.patch.object(nova.server.wa, "_load", return_value={"selected": {"c1": []}}):
+            self.assertEqual(nova.server.notifier.poll(b"k"), 0)  # off by default
+            self.assertEqual(nova.call("/api/wa/notifyset", {"mode": "loud"})[0], 400)
+            nova.call("/api/wa/notifyset", {"mode": "private"})
+            nova.server.notifier.poll(b"k")  # first look only remembers where it is
+            self.assertEqual(shown, [])
+            stub.rows += [{"id": "m2", "sender": "Sam", "mine": False, "time": "t", "text": "Secret plan at 7"},
+                          {"id": "m3", "sender": "Me", "mine": True, "time": "t", "text": "ok"}]
+            nova.server.notifier.poll(b"k")
+            self.assertEqual(len(shown), 1)
+            self.assertNotIn("Secret", " ".join(shown[0]))  # private mode shows no text
+            nova.call("/api/wa/notifyset", {"mode": "full"})
+            stub.rows.append({"id": "m4", "sender": "Sam", "mine": False, "time": "t", "text": "Secret plan at 7"})
+            nova.server.notifier.poll(b"k")
+            self.assertIn("Secret plan", " ".join(shown[1]))
+            nova.server.notifier.poll(b"k")
+            self.assertEqual(len(shown), 2)  # nothing new, nothing shown
+
+    def test_notifier_does_nothing_for_the_demo_connector(self):
+        nova = self.nova()
+        nova.call("/api/wa/notifyset", {"mode": "full"})
+        shown = []
+        nova.server.notifier.notify = lambda *args: shown.append(args)
+        self.assertEqual(nova.server.notifier.poll(b"k"), 0)
+        self.assertEqual(shown, [])
+
+    def test_style_changes_the_prompt_only_when_chosen(self):
+        from nova.server import build_prompt
+        nova = self.nova()
+        self.assertEqual(nova.server.preferences.style_note(), "")
+        self.assertEqual(nova.call("/api/wa/styleset", {"style": "work"})[0], 400)
+        status, state = nova.call("/api/wa/styleset", {"style": "business"})
+        self.assertEqual((status, state["style"]), (200, "business"))
+        messages, _ = build_prompt([], "hello", (), nova.server.preferences.style_note())
+        self.assertIn("decision, deadline or next action", messages[0]["content"])
+        nova.call("/api/wa/styleset", {"style": ""})
+        self.assertEqual(nova.server.preferences.style_note(), "")
+
+    def test_chat_answers_new_email_questions_from_the_inbox_without_the_model(self):
+        import re as _re
+        from nova.server import EMAIL_ASK
+        for yes in ("Do I have any new emails?", "check my inbox", "show unread mail", "有新邮件吗"):
+            self.assertTrue(EMAIL_ASK.search(yes), yes)
+        for no in ("What time is it now?", "Remind me to email Sam", "write an email to Sam"):
+            self.assertFalse(EMAIL_ASK.search(no), no)
+        nova = self.nova()
+        cid = nova.call("/api/conversations", {})[1]["id"]
+        link = HTTPConnection("127.0.0.1", nova.server.server_address[1], timeout=20)
+        self.addCleanup(link.close)
+        link.request("POST", "/api/chat", json.dumps({"conversation_id": cid, "message": "Do I have any new emails?"}),
+                     {"Content-Type": "application/json", "Cookie": nova.cookie})
+        reply = link.getresponse()
+        text = "".join(json.loads(line).get("text", "") for line in reply.read().decode().splitlines() if line)
+        self.assertIn("unread", text)
+        self.assertIn("Demo mail", text)  # honest about being the demo inbox

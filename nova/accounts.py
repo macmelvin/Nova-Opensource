@@ -25,7 +25,11 @@ PROVIDERS = {
     "yahoo.com": ("imap.mail.yahoo.com", "smtp.mail.yahoo.com", "Yahoo",
                   "Make an app password in Yahoo Account Security."),
 }
-MICROSOFT = ("outlook.com", "hotmail.com", "live.com", "msn.com")
+OUTLOOK = ("outlook.office365.com", "smtp-mail.outlook.com", "Outlook",
+           "Turn on two-step verification on your Microsoft account, then make an app password at "
+           "https://account.live.com/proofs/AppPassword")
+for _domain in ("outlook.com", "hotmail.com", "live.com", "msn.com"):
+    PROVIDERS[_domain] = OUTLOOK
 ADDRESS = re.compile(r"[^@\s\"\\]+@[^@\s\"\\]+\.[^@\s\"\\]+")
 HOST = re.compile(r"[A-Za-z0-9.-]{3,100}")
 
@@ -59,8 +63,10 @@ class Accounts:
                 "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True}
                          for a in saved["mail"]],
                 "calendar": {"can_change": apple.get("allow_changes") is True} if apple else None,
-                "microsoft_note": "Outlook.com and Microsoft 365 mail need Microsoft sign-in, which NOVA "
-                                  "doesn't support yet. Their calendars work through Apple Calendar."}
+                "microsoft_note": "Outlook.com, Hotmail and Live work with an app password (two-step verification "
+                                  "on, then account.live.com/proofs/AppPassword). Microsoft 365 work or "
+                                  "school mail usually blocks app passwords: that is set by the organisation, "
+                                  "and NOVA's Microsoft sign-in is not built yet."}
 
     def _confirm(self, passcode):
         """Ask for the passcode again, with the same slow-down on wrong guesses as signing in."""
@@ -92,8 +98,6 @@ class Accounts:
         if not ADDRESS.fullmatch(address):
             raise mail.MailError("That doesn't look like an email address.", 400)
         domain = address.rsplit("@", 1)[1].lower()
-        if domain in MICROSOFT:
-            raise mail.MailError(self.status()["microsoft_note"], 400)
         known = PROVIDERS.get(domain)
         imap_host = known[0] if known else str(body.get("imap_host") or "").strip()
         smtp_host = known[1] if known else str(body.get("smtp_host") or "").strip()
@@ -103,13 +107,18 @@ class Accounts:
         if not password:
             raise mail.MailError("Enter the app password (not your normal password).", 400)
         account = {"address": address, "label": address, "imap_host": imap_host, "imap_port": 993,
-                   "smtp_host": smtp_host, "smtp_port": 465, "allow_send": False}
+                   "smtp_host": smtp_host, "smtp_port": 587 if smtp_host == OUTLOOK[1] else 465,
+                   "allow_send": False}
         try:
             mail._imap(account, password, self.imap).logout()
         except mail.MailError as err:
             if known and known[2] == "Gmail" and err.code == 502 and "refused" in str(err):
                 raise mail.MailError("Google refused the sign-in. Use a 16-letter app password, not your Google "
                                      "password, and check that 2-Step Verification is on.", 502)
+            if known and known[2] == "Outlook" and err.code == 502 and "refused" in str(err):
+                raise mail.MailError("Microsoft refused the sign-in. Use an app password (not your Microsoft "
+                                     "password) with two-step verification on. Work or school accounts "
+                                     "usually block app passwords.", 502)
             raise
         try:
             connections.store_password(address, password)

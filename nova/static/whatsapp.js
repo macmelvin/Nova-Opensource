@@ -54,7 +54,19 @@ async function drawBridge() {
         } catch (err) { code.value = ""; delete suDraft[`wa-code:${s.id}`]; showError(err.message); }
       }));
   }
-  area.replaceChildren(card);
+  const note = node("div", "wa-account");
+  let n = {};
+  try { n = await waCall("notifystatus"); } catch (err) { n = {}; }
+  note.append(node("h3", "", "Notifications"),
+    node("p", "task-meta", "A macOS notification when a chat you ticked gets a new message, while NOVA is open and unlocked. Account 2 is never included. A notification banner cannot take a reply: use Quick reply below, which drafts for you to check and confirm."));
+  const row = node("div", "row");
+  for (const [id, label] of [["off", "Off"], ["private", "Private (chat name only)"], ["full", "Full (shows the start of the message)"]]) {
+    const b = waButton(label + (n.notify === id ? " ✓" : ""), async () => { await waCall("notifyset", { mode: id }); await drawBridge(); });
+    if (n.notify === id) b.disabled = true;
+    row.append(b);
+  }
+  note.append(row);
+  area.replaceChildren(card, note);
 }
 
 async function loadWhatsApp() {
@@ -117,6 +129,10 @@ function accountBox(account) {
     const open = waButton(chat.name + (chat.group ? " (group)" : ""), () => openWaChat(account.id, chat.id));
     open.disabled = !chat.selected;
     row.append(allow, open, node("span", "note", chat.unread ? `${chat.unread} unread` : ""));
+    if (chat.selected && chat.unread) row.append(waButton("Quick reply", async () => {
+      await waCall("suggest", { account: account.id, chat: chat.id, wish: "" });
+      await openWaChat(account.id, chat.id);
+    }));
     box.append(row);
   }
   return box;

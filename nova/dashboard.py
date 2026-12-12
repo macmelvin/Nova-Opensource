@@ -24,8 +24,9 @@ def _probe(port):
 def capabilities(real_whatsapp):
     tried = PARTIAL if real_whatsapp else PARTIAL  # never "working" for WhatsApp until a real bridge is tried
     return [
-        ("Notifications for new WhatsApp messages", NOT_BUILT),
-        ("Reply directly from a notification", NOT_BUILT),
+        ("Notifications for new WhatsApp messages (Off, Private or Full)", tried),
+        ("Quick Reply: draft, edit and confirm in NOVA", tried),
+        ("Reply directly from a notification banner", NOT_BUILT),
         ("Filter and prioritise important messages (Smart Inbox)", tried),
         ("Summarise conversations with local Qwen", tried),
         ("Suggest tasks and reminders from messages and email", tried),
@@ -41,6 +42,7 @@ def overview(server):
     customer = server.customer
     data = server.store.directory
     wa = server.wa.connector
+    prefs = server.preferences
     slots = []
     if not customer:
         registry = server.bridge.registry
@@ -102,13 +104,14 @@ def overview(server):
             {"text": "Nothing is sent without your confirmation of the exact text", "enforced": True},
             {"text": "No cloud AI: every answer comes from Qwen on this computer", "enforced": True},
             {"text": "WhatsApp is off in customer installations", "enforced": True},
-            {"text": "Quick Reply from a notification", "enforced": False},
+            {"text": "Reply from the notification banner itself (macOS banners cannot take a reply)", "enforced": False},
         ],
-        "modes": [  # the two assistant styles from the reference: described honestly, not built as separate engines
-            {"name": "DORA", "text": "Business operations", "state": PARTIAL,
-             "detail": "Smart Inbox, Tasks, Automation Studio and trackers; no separate DORA mode yet"},
-            {"name": "JARVIS", "text": "Personal assistant", "state": PARTIAL,
-             "detail": "Chat, Today, Calendar, Email and memory; no separate JARVIS mode yet"},
+        "style": prefs.style(), "notify": prefs.notify_mode(),
+        "modes": [  # two writing styles on the same local Qwen engine, plus the shortcuts the Dashboard puts first
+            {"name": "DORA", "id": "business", "text": "Business operations", "state": WORKING,
+             "detail": ("Active. " if prefs.style() == "business" else "") + "Concise, action-first answers; Smart Inbox, Tasks and Automation up front"},
+            {"name": "JARVIS", "id": "personal", "text": "Personal assistant", "state": WORKING,
+             "detail": ("Active. " if prefs.style() == "personal" else "") + "Warm, proactive answers; Today, Calendar and Memory up front"},
             {"name": "AI Brain", "text": "Knowledge & memory", "state": WORKING,
              "detail": "Documents and memory stay on this computer"}],
         "release": {"ready": False,

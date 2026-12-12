@@ -170,6 +170,7 @@ class ImapMail:
                            for a in accounts}
         self.password = password  # a function: read from the Keychain only when needed
         self.imap, self.smtp = imap, smtp
+        self.smtp_starttls = smtplib.SMTP
 
     def accounts(self):
         return [{"id": k, "label": a["label"], "address": a["address"],
@@ -226,8 +227,12 @@ class ImapMail:
             message["References"] = outgoing["in_reply_to"]
         message.set_content(outgoing["body"])
         try:
-            server = self.smtp(settings["smtp_host"], settings["smtp_port"],
-                               context=ssl.create_default_context(), timeout=30)
+            if settings["smtp_port"] == 587:  # Outlook: start plain, then switch to TLS before signing in
+                server = self.smtp_starttls(settings["smtp_host"], 587, timeout=30)
+                server.starttls(context=ssl.create_default_context())
+            else:
+                server = self.smtp(settings["smtp_host"], settings["smtp_port"],
+                                   context=ssl.create_default_context(), timeout=30)
             server.login(settings["address"], self._password(settings))
         except (smtplib.SMTPException, OSError, MailError):
             raise NotSent("could not sign in to the mail server.")
