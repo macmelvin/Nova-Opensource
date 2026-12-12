@@ -1,5 +1,6 @@
 """Local web server: static UI, conversation API and streaming chat."""
 import hashlib
+import html
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import cloudai, briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import accounts, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, gtasks, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -267,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if self.server.customer:
             refusal = None
-            if re.match(r"/api/(wa|remote|chatgpt)(/|$)", path):
+            if re.match(r"/api/(wa|remote|chatgpt|gtasks)(/|$)", path):
                 refusal = "This is not part of this edition of NOVA."
             elif not self.server.auth.configured() and path not in BEFORE_PASSCODE:
                 refusal = "Set your passcode first, in Setup."
@@ -275,6 +276,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 self._error(403, refusal)
                 return True
+        if path == "/api/gtasks/callback":
+            return False  # Google sends you back here from another site; the one-time state proves it is yours
         # Only requests made while you are using NOVA keep you signed in. This is the one place
         # that renews a session; everything else looks up the key without renewing it.
         # The page marks requests made when you haven't touched it, and the timed checks
@@ -799,6 +802,20 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"web": True, "query": query, "provider": provider.label,
                          "warning": websearch.query_warning(query, saved)})
 
+    def _gtasks_callback(self):
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            if query.get("error"):
+                raise gtasks.GTasksError("Google did not allow it. Nothing was connected.", 400)
+            gtasks.finish(self.server.store.directory, (query.get("state") or [""])[0], (query.get("code") or [""])[0])
+            message = "Google Tasks is connected. You can close this tab and go back to NOVA."
+        except gtasks.GTasksError as err:
+            message = str(err)
+        page = ("<!doctype html><meta charset=utf-8><title>NOVA</title><body style='font:18px system-ui;"
+                "padding:48px'><p>%s</p>" % html.escape(message)).encode()
+        self._headers(200, "text/html; charset=utf-8", len(page))
+        self.wfile.write(page)
+
     def _web_answer(self, cid, text, query):
         """Search with exactly the approved query. No history or memories are added."""
         provider = self.server.web.provider()
@@ -843,6 +860,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/version":
             return self._json(200, {"build": self.server.build, "customer": self.server.customer,
                                     "restart_required": source_build() != self.server.build})
+        if urlsplit(self.path).path == "/api/gtasks/callback":
+            return self._gtasks_callback()
+        if self.path == "/api/gtasks/tasks":
+            try:
+                return self._json(200, gtasks.tasks(self.server.store.directory, now_sg().strftime("%Y-%m-%d")))
+            except gtasks.GTasksError as err:
+                return self._error(err.code, str(err))
         if self.path == "/api/chatgpt":
             return self._json(200, dict(cloudai.status(self.server.store.directory), customer=bool(self.server.customer)))
         if self.path == "/api/web":
@@ -903,6 +927,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._whatsapp(self.path[len("/api/wa/"):], body)
         if self.path == "/api/web/prepare":
             return self._web_prepare(body)
+        if self.path == "/api/gtasks/start":
+            try:
+                return self._json(200, {"url": gtasks.start(self.server.store.directory, self.server.server_address[1])})
+            except gtasks.GTasksError as err:
+                return self._error(err.code, str(err))
         if self.path == "/api/chatgpt":
             try:
                 return self._json(200, {"reply": cloudai.ask(self.server.store.directory, body.get("message"))})

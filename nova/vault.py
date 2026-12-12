@@ -19,7 +19,7 @@ from .auth import MAGIC, seal, subkey, unseal, write_private
 
 FLAG = "encryption.json"
 CHAT = re.compile(r"[0-9a-f]{32}\.json")
-FILES = ("tasks/tasks.json", "memory/memory.json", "inbox.json", "tavily.key", "openai.key", "mcp-history.json",
+FILES = ("tasks/tasks.json", "memory/memory.json", "inbox.json", "tavily.key", "openai.key", "gtasks.json", "mcp-history.json",
          "brain/workspaces.json", "automations/workflows.json")
 _keys = {}  # data folder -> master key. In memory only.
 _lock = threading.RLock()

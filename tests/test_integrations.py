@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-from nova import auth as a, calendars, cloudai, connections, mail, voice
+from nova import auth as a, calendars, cloudai, connections, gtasks, mail, voice
 from nova.engine import Engine
 from nova.server import NovaServer
 from nova.store import Store
@@ -826,6 +826,84 @@ class ChatGPTKeyTest(AccountsTest):
         nova = self.nova(customer=True)
         self.assertEqual(nova.call("/api/chatgpt", {"message": "hi"})[0], 403)
         self.assertEqual(nova.call("/api/accounts/openaikey", {"key": self.KEY, "passcode": PASS})[0], 403)
+
+
+from datetime import timedelta
+from nova.calendars import now_sg
+TOMORROW = (now_sg() + timedelta(days=1)).strftime("%Y-%m-%d")
+FAR = (now_sg() + timedelta(days=60)).strftime("%Y-%m-%d")
+
+
+class GoogleTasksTest(AccountsTest):
+    CLIENT = "1234567890-abcdefg.apps.googleusercontent.com"
+
+    def _fake(self, seen):
+        class Reply:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n): return self.body
+        def fake(request, timeout=0):
+            url = request.full_url
+            seen.append((url, request.get_header("Authorization")))
+            if url.startswith(gtasks.TOKEN_URL):
+                fields = dict(x.split("=") for x in request.data.decode().split("&"))
+                if fields["grant_type"] == "authorization_code":
+                    return Reply(json.dumps({"refresh_token": "RT-secret-1", "access_token": "A1"}).encode())
+                return Reply(json.dumps({"access_token": "A2"}).encode())
+            if url.endswith("/users/@me/lists?maxResults=100"):
+                return Reply(json.dumps({"items": [{"id": "L1", "title": "Home"}]}).encode())
+            return Reply(json.dumps({"items": [
+                {"id": "t1", "title": "Renew passport", "due": TOMORROW + "T00:00:00.000Z", "status": "needsAction"},
+                {"id": "t2", "title": "Done thing", "due": TOMORROW + "T00:00:00.000Z", "status": "completed"},
+                {"id": "t3", "title": "Far away", "due": FAR + "T00:00:00.000Z"},
+                {"id": "t4", "title": "No date"}]}).encode())
+        return fake
+
+    def test_sign_in_flow_reads_open_tasks_only_and_stores_secrets_encrypted(self):
+        nova = self.nova()
+        self.assertEqual(nova.call("/api/gtasks/tasks", method="GET")[0], 409)  # not connected
+        self.assertEqual(nova.call("/api/gtasks/start", {})[0], 409)  # no client yet
+        self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": "x", "client_secret": "y", "passcode": PASS})[0], 400)
+        self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": "wrong"})[0], 403)
+        status, data = nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": PASS})
+        self.assertEqual((status, data["gtasks"]), (200, {"has_client": True, "connected": False}))
+        raw = (nova.server.store.directory / "gtasks.json").read_bytes()
+        self.assertNotIn(b"sekret-value", raw)
+        url = nova.call("/api/gtasks/start", {})[1]["url"]
+        self.assertIn("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Ftasks.readonly", url)  # read-only, nothing wider
+        state = url.split("state=")[1].split("&")[0]
+        seen = []
+        with mock.patch.object(gtasks._opener, "open", side_effect=self._fake(seen)):
+            self.assertIn("expired", gtasks_callback(nova, "bogus", "code"))  # unknown state is refused
+            self.assertIn("connected", gtasks_callback(nova, state, "code"))
+            self.assertIn("expired", gtasks_callback(nova, state, "code"))  # one use only
+            self.assertTrue(nova.call("/api/accounts/status", {})[1]["gtasks"]["connected"])
+            self.assertNotIn(b"RT-secret-1", (nova.server.store.directory / "gtasks.json").read_bytes())
+            status, data = nova.call("/api/gtasks/tasks", method="GET")
+        self.assertEqual(status, 200)
+        titles = {t["title"]: t["due"] for t in data["tasks"]}
+        self.assertEqual(titles.get("Renew passport"), TOMORROW)
+        self.assertNotIn("Done thing", titles)  # completed
+        self.assertNotIn("Far away", titles)  # outside 14 days
+        self.assertIn("No date", titles)
+        self.assertTrue(all(u.startswith(("https://oauth2.googleapis.com/", "https://tasks.googleapis.com/")) for u, _ in seen))
+        self.assertTrue(all(auth is None or auth.startswith("Bearer ") for _, auth in seen))
+        self.assertEqual(nova.call("/api/accounts/gtasksremove", {})[1]["gtasks"], {"has_client": False, "connected": False})
+
+    def test_customer_edition_has_no_google_tasks(self):
+        nova = self.nova(customer=True)
+        self.assertEqual(nova.call("/api/gtasks/tasks", method="GET")[0], 403)
+        self.assertEqual(nova.call("/api/gtasks/start", {})[0], 403)
+        self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": PASS})[0], 403)
+
+
+def gtasks_callback(nova, state, code):
+    """Google sends you back with a plain GET and no NOVA session cookie."""
+    import urllib.request
+    port = nova.server.server_address[1]
+    with urllib.request.urlopen("http://127.0.0.1:%d/api/gtasks/callback?state=%s&code=%s" % (port, state, code)) as r:
+        return r.read().decode()
 
 
 class ComposeTest(AccountsTest):

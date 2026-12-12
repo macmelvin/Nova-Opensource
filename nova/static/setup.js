@@ -309,7 +309,7 @@ async function suVoice() {
 
 async function loadSetup() {
   const data = await setupCall("status");
-  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suSearch(data), ...(data.customer ? [] : [await suChatGPT(data)]), await suVoice(), suUpdates(data), suFinish(data)];
+  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suSearch(data), ...(data.customer ? [] : [await suChatGPT(data), await suGoogleTasks(data)]), await suVoice(), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
   if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 2000);
@@ -379,6 +379,42 @@ async function suChatGPT(data) {
         await loadSetup();
         showError("Saved. Ask ChatGPT now answers inside NOVA.");
       } catch (err) { key.value = ""; delete suDraft["openai-key"]; showError(err.message); }
+    })));
+  return card;
+}
+
+// Google Tasks (read-only). You make a free Google client ID yourself, so NOVA never holds anyone else's keys.
+async function suGoogleTasks(data) {
+  const card = bkCard("Google Tasks (optional, read-only)",
+    bkText("Shows your Google tasks in Calendar. NOVA can only read them, never change or complete them. You sign in on Google's own page; NOVA stores the sign-in encrypted on this computer.", ""));
+  if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
+  let a;
+  try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
+  const g = a.gtasks;
+  if (g.connected) {
+    card.append(bkText("Connected. Your Google tasks now show in Calendar.", ""),
+      bkRow(waButton("Disconnect", async () => { try { await acCall("gtasksremove"); await loadSetup(); } catch (err) { showError(err.message); } })));
+    return card;
+  }
+  if (g.has_client) {
+    card.append(bkText("Client saved. Now sign in with Google (read-only Tasks).", ""),
+      bkRow(waButton("Sign in with Google", async () => {
+        try { const { url } = await (await send("POST", "/api/gtasks/start", {})).json(); window.open(url, "_blank", "noopener"); }
+        catch (err) { showError(err.message); }
+      }), waButton("I have signed in", () => loadSetup()), waButton("Remove client", async () => { try { await acCall("gtasksremove"); await loadSetup(); } catch (err) { showError(err.message); } })));
+    return card;
+  }
+  const id = suKeep("gt-id", bkInput("text", "", { autocomplete: "off", placeholder: "Client ID (…apps.googleusercontent.com)" }));
+  const secret = suKeep("gt-secret", bkInput("password", "", { autocomplete: "off", placeholder: "Client secret" }));
+  const code = suKeep("gt-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+  card.append(bkText("One-time setup on console.cloud.google.com (free): create a project, turn on the Google Tasks API, set up the consent screen with yourself as a test user, then create an OAuth client ID of type Desktop app. Paste its ID and secret here.", ""),
+    bkField("Client ID", id), bkField("Client secret", secret), bkField("Your NOVA passcode", code),
+    bkRow(waButton("Save client", async () => {
+      try {
+        await acCall("gtasksclient", { client_id: id.value, client_secret: secret.value, passcode: code.value });
+        for (const k of ["gt-id", "gt-secret", "gt-code"]) delete suDraft[k];
+        await loadSetup();
+      } catch (err) { secret.value = ""; delete suDraft["gt-secret"]; showError(err.message); }
     })));
   return card;
 }

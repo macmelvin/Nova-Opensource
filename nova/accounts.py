@@ -10,7 +10,7 @@ import imaplib
 import re
 import smtplib
 
-from . import calendars, cloudai, connections, mail, platforms, websearch
+from . import calendars, cloudai, connections, gtasks, mail, platforms, websearch
 from .auth import AuthError
 
 LOCAL = ("127.0.0.1", "::1")
@@ -61,6 +61,7 @@ class Accounts:
                 "search": {"provider": provider.label if provider else "off",
                            "has_key": bool(websearch.tavily_key(self.data))},
                 "openai": cloudai.status(self.data),
+                "gtasks": gtasks.status(self.data),
                 "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True}
                          for a in saved["mail"]],
                 "calendar": {"can_change": apple.get("allow_changes") is True} if apple else None,
@@ -197,6 +198,18 @@ def handle(accounts, operation, body, local):
     if operation == "searchkey":
         accounts._confirm(body.get("passcode"))
         websearch.save_key(accounts.data, body.get("key"))
+        return accounts.status()
+    if operation in ("gtasksclient", "gtasksremove") and accounts.server.customer:
+        raise mail.MailError("This is not part of this edition of NOVA.", 403)
+    if operation == "gtasksclient":
+        accounts._confirm(body.get("passcode"))
+        try:
+            gtasks.save_client(accounts.data, body.get("client_id"), body.get("client_secret"))
+        except gtasks.GTasksError as err:
+            raise mail.MailError(str(err), err.code)
+        return accounts.status()
+    if operation == "gtasksremove":
+        gtasks.remove(accounts.data)
         return accounts.status()
     if operation in ("openaikey", "openaikeyremove") and accounts.server.customer:
         raise mail.MailError("This is not part of this edition of NOVA.", 403)
