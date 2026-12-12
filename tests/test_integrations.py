@@ -637,3 +637,51 @@ class Account2AccessTest(AccountsTest):
                                             confirm="PAIR ACCOUNT 1"))
         self.assertEqual(self.access(nova, slot="account_1")[0], 400)
         self.assertEqual(self.access(nova)[0], 400)  # account 2 not added yet
+
+
+class MarkReadTest(AccountsTest):
+    def test_opening_a_chat_marks_it_read_until_something_newer_arrives(self):
+        import datetime
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        registry = nova.server.bridge.registry
+        make_store(registry, "account_1", [])
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        chat = "waiting@s.whatsapp.net"
+
+        def add(n, when, text="hello"):
+            db = sqlite3.connect(registry.database("account_1"))
+            db.execute("INSERT OR IGNORE INTO chats VALUES (?, 'Pat', ?)", (chat, "%s 09:00:00.1+08:00" % day))
+            db.execute("INSERT INTO messages VALUES (?, ?, 'Pat', ?, ?, 0)", (n, chat, text, "%s %s.1+08:00" % (day, when)))
+            db.commit()
+            db.close()
+
+        def unread():
+            overview = nova.call("/api/wa", method="GET")[1]
+            return {c["id"]: c for c in overview["accounts"][0]["chats"]}[chat]["unread"]
+
+        add("a", "09:01:00")
+        add("b", "09:02:00")
+        self.assertEqual(unread(), 2)
+        nova.call("/api/wa/select", {"account": "account_1", "chat": chat, "allowed": True})
+        nova.call("/api/wa/messages", {"account": "account_1", "chat": chat})  # opening it
+        self.assertEqual(unread(), 0)
+        add("c", "09:30:00", "are you there?")
+        self.assertEqual(unread(), 1)  # only the new one counts
+
+
+class RenameAccountTest(AccountsTest):
+    def test_an_account_can_be_named_and_reset_and_the_rules_follow_the_slot_not_the_name(self):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_2", port=18082, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 2"))
+        self.assertEqual(nova.call("/api/wa/bridgerename", {"slot": "account_1", "name": "x"})[0], 400)  # not added
+        self.assertEqual(nova.call("/api/wa/bridgerename", {"slot": "account_2", "name": "<b>x</b>"})[0], 400)
+        status, data = nova.call("/api/wa/bridgerename", {"slot": "account_2", "name": "6500000002"})
+        self.assertEqual(status, 200)
+        names = {a["id"]: a["label"] for a in nova.server.wa.connector.accounts()}
+        self.assertEqual(names["account_2"], "6500000002")
+        self.assertTrue(nova.server.wa.connector.accounts()[0]["restricted"])  # renamed, still view only
+        nova.call("/api/wa/bridgerename", {"slot": "account_2", "name": ""})
+        self.assertEqual({a["id"]: a["label"] for a in nova.server.wa.connector.accounts()}["account_2"], "Account 2")

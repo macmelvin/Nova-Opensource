@@ -62,6 +62,14 @@ class Connector:
         """Send once. Raise NotSent only if it definitely did not go."""
         raise NotImplementedError
 
+    def latest(self, account, chat):
+        """A marker for the newest message in a chat, or None if this connector has no such thing."""
+        return None
+
+    def unread_since(self, account, chat, marker):
+        """How many messages from others arrived after you last opened the chat; None if unknown."""
+        return None
+
 
 def _chat(name, lines, group=False, unread=0):
     messages = [{"id": "m%d" % n, "sender": sender or "Me", "mine": not sender,
@@ -385,6 +393,12 @@ class WhatsApp:
                 state = self._load(key, account["id"])
                 chats = [dict(c, selected=c["id"] in state["selected"])
                          for c in self.connector.chats(account["id"])]
+                for c in chats:
+                    marker = state.get("seen", {}).get(c["id"])
+                    if marker:
+                        left = self.connector.unread_since(account["id"], c["id"], marker)
+                        if left is not None:
+                            c["unread"] = left
                 accounts.append(dict(account, chats=chats))
             return {"synthetic": self.connector.synthetic, "accounts": accounts}
 
@@ -405,6 +419,10 @@ class WhatsApp:
         with self.lock:
             self._selected(self._load(key, account), account, chat)
             state = self._sync(key, account)
+            marker = self.connector.latest(account, chat)
+            if marker:  # opening a chat marks it read here, until something newer arrives
+                state.setdefault("seen", {})[chat] = marker
+                self._save(key, account, state)
             messages = [dict(m, hidden_from_ai=untrusted.REMOVED in untrusted.scrub(m["text"]))
                         for m in state["selected"][chat]]
             drafts = [d for d in state["drafts"].values() if d["chat"] == chat]

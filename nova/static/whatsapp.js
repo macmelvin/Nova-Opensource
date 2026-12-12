@@ -32,12 +32,17 @@ async function drawBridge() {
     node("p", "task-meta", "NOVA does not pair for you. Set up the bridge yourself (steps in docs/WHATSAPP-BRIDGE.md), scan its QR code in WhatsApp › Linked devices, then add the account here. Never point NOVA at another program's bridge: NOVA only uses the folders below."));
   for (const s of b.slots) {
     const row = node("div", "wa-row");
-    row.append(node("b", "", s.label), node("span", "task-meta", s.restricted
+    row.append(node("b", "", s.name || s.label), node("span", "task-meta", s.restricted
       ? " · view only: NOVA does not read, store, summarise or send for this account" : (s.restricted_by_default ? " · read and reply switched on by you" : "")));
     card.append(row);
     if (s.added) {
       card.append(node("p", "task-meta", `Bridge folder: ${s.folder} · port ${s.port} · ${s.store_found ? "bridge store found" : "waiting for the bridge to create its store"}`),
         waButton(`Remove ${s.label}`, async () => { await send("POST", "/api/wa/bridgeremove", { slot: s.id }); await loadWhatsApp(); }));
+      const nameBox = suKeep(`wa-name:${s.id}`, bkInput("text", s.name || "", { placeholder: `Name for ${s.label}, e.g. its number`, maxLength: 40, autocomplete: "off" }));
+      card.append(nameBox, waButton("Rename", async () => {
+        try { await send("POST", "/api/wa/bridgerename", { slot: s.id, name: nameBox.value }); delete suDraft[`wa-name:${s.id}`]; await loadWhatsApp(); }
+        catch (err) { showError(err.message); }
+      }));
       if (s.restricted_by_default) {
         const code2 = suKeep(`wa-acode:${s.id}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
         if (s.access) {
@@ -125,11 +130,11 @@ function accountBox(account) {
     try { out.textContent = (await waCall("summary", { account: account.id })).summary; }
     catch (err) { out.textContent = ""; throw err; }
   }), out);
-  const quiet = (c) => !account.restricted && !c.unread && !c.selected;
+  const quiet = (c) => !account.restricted && !c.unread;
   const hidden = account.chats.filter(quiet).length;
   if (hidden) {
     const more = waButton(waShowAll ? "Show only unread" : `Show ${hidden} quiet chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
-    box.append(node("p", "task-meta", "Showing chats with unread messages and the ones you ticked. Click a chat to read its thread: that also lets NOVA read it, and unticking stops it."), more);
+    box.append(node("p", "task-meta", "Showing chats with unread messages. Click one to read its thread: it is marked read and leaves this list, and NOVA may read it from then on (untick to stop)."), more);
   }
   if (!waShowAll && account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "Nothing unread."));
   for (const chat of account.chats) {
@@ -153,7 +158,8 @@ function accountBox(account) {
         await waCall("select", { account: account.id, chat: chat.id, allowed: true });
         await loadWhatsApp();
       }
-      await openWaChat(account.id, chat.id);
+      await openWaChat(account.id, chat.id);  // opening marks it read
+      await loadWhatsApp();
       $("wa-chat").scrollIntoView({ block: "start", behavior: "smooth" });
     });
     open.title = chat.selected ? "Open this conversation" : "Open this conversation (this also lets NOVA read it; untick to stop)";

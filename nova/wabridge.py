@@ -68,7 +68,7 @@ class BridgeConnector(whatsapp.Connector):
         return self.registry.load()
 
     def accounts(self):
-        return [{"id": slot, "label": info.get("label") or SLOTS[slot]["label"], "number": "bridge found" if self.registry.database(slot).is_file() else "bridge not started",
+        return [{"id": slot, "label": info.get("name") or info.get("label") or SLOTS[slot]["label"], "number": "bridge found" if self.registry.database(slot).is_file() else "bridge not started",
                  "restricted": self.registry.restricted(slot)} for slot, info in self._slots().items()]
 
     def _open(self, account):
@@ -136,6 +136,22 @@ class BridgeConnector(whatsapp.Connector):
                 return known["names"][key]
         return "Unknown contact (…%s)" % user[-4:]
 
+    def latest(self, account, chat):
+        db = self._open(account)
+        with db:
+            row = db.execute("SELECT MAX(timestamp) FROM messages WHERE chat_jid = ?", (chat,)).fetchone()
+        return row[0] if row and row[0] else None
+
+    def unread_since(self, account, chat, marker):
+        db = self._open(account)
+        with db:
+            row = db.execute(
+                "SELECT COUNT(*) FROM messages m WHERE m.chat_jid = ? AND m.is_from_me = 0 "
+                "AND m.content IS NOT NULL AND m.content != '' AND m.timestamp > ? "
+                "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = m.chat_jid "
+                "AND x.is_from_me = 1), '')", (chat, marker)).fetchone()
+        return min(row[0], 99)
+
     def messages(self, account, chat):
         db = self._open(account)
         with db:
@@ -186,7 +202,7 @@ class Bridge:
         saved = self.registry.load()
         return {"risk": RISK, "slots": [
             {"id": slot, "label": info["label"], "restricted": self.registry.restricted(slot),
-             "restricted_by_default": info["restricted"], "access": saved.get(slot, {}).get("access") is True,
+             "restricted_by_default": info["restricted"], "name": saved.get(slot, {}).get("name") or "", "access": saved.get(slot, {}).get("access") is True,
              "access_phrase": "READ AND REPLY ON " + info["label"].upper(), "added": slot in saved,
              "port": saved.get(slot, {}).get("port"), "folder": str(self.registry.folder(slot)),
              "store_found": self.registry.database(slot).is_file(), "phrase": "PAIR " + info["label"].upper()}
@@ -236,6 +252,23 @@ class Bridge:
         self.apply()
         return self.status()
 
+    def rename(self, body):
+        """A name you choose for an account, such as its number. Empty puts the default name back."""
+        slot = body.get("slot")
+        saved = self.registry.load()
+        if slot not in saved:
+            raise whatsapp.WhatsAppError("Add this account first.", 400)
+        name = str(body.get("name") or "").strip()
+        if name and not re.fullmatch(r"[\w +().-]{1,40}", name):
+            raise whatsapp.WhatsAppError("Use up to 40 letters, digits, spaces or + ( ) . -", 400)
+        if name:
+            saved[slot]["name"] = name
+        else:
+            saved[slot].pop("name", None)
+        self.registry.save(saved)
+        self.apply()
+        return self.status()
+
     def remove(self, body):
         saved = self.registry.load()
         saved.pop(body.get("slot"), None)
@@ -251,6 +284,8 @@ def handle(bridge, operation, body, local):
         raise whatsapp.WhatsAppError("Accounts can only be changed from the computer NOVA runs on.", 403)
     if operation == "bridgeadd":
         return bridge.add(body)
+    if operation == "bridgerename":
+        return bridge.rename(body)
     if operation == "bridgeaccess":
         return bridge.access(body)
     if operation == "bridgeremove":

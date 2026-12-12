@@ -49,7 +49,7 @@ def overview(server):
         saved = registry.load()
         for slot, info in wabridge.SLOTS.items():
             port = saved.get(slot, {}).get("port")
-            slots.append({"id": slot, "label": info["label"], "restricted": server.bridge.registry.restricted(slot),
+            slots.append({"id": slot, "label": saved.get(slot, {}).get("name") or info["label"], "restricted": server.bridge.registry.restricted(slot),
                           "added": slot in saved, "port": port,
                           "bridge_running": bool(port) and _probe(port),
                           "store_found": registry.database(slot).is_file()})
