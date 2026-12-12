@@ -589,3 +589,5 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .hub-node[data-hub="calendar"] { left:11.9%; top:54%; }
 .hub-node[data-hub="whatsapp"] { left:88.1%; top:54%; }
 @media (max-height:700px) { .orb-hub .hero-orb { margin:-46px 0 0 -46px; } }
+.orb-hub .hero-orb { width:104px; height:104px; margin:-52px 0 0 -52px; }
+@media (max-height:700px) { .orb-hub .hero-orb { width:84px; height:84px; margin:-42px 0 0 -42px; } }
