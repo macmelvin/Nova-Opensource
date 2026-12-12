@@ -534,7 +534,7 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 
 /* The orb hub: a breathing orb with Email, Calendar and WhatsApp nodes joined to it. */
 .orb-hub { position:relative; width:min(520px, 94%); aspect-ratio:520 / 250; margin:0 auto; }
-.orb-hub .hero-orb { position:absolute; left:50%; top:54%; transform:translate(-50%,-50%); animation:orb-breathe 3.4s ease-in-out infinite; }
+.orb-hub .hero-orb { position:absolute; left:50%; top:54%; margin:-66px 0 0 -66px; animation:orb-breathe 3.4s ease-in-out infinite; }  /* margins, not transform: the breathing animation owns transform */
 .hub-lines { position:absolute; inset:0; width:100%; height:100%; }
 .hub-lines line { stroke:var(--line2); stroke-width:1.5; stroke-dasharray:5 6; vector-effect:non-scaling-stroke; }
 .hub-lines line[data-state="on"] { stroke:var(--ok); animation:hub-flow 1.4s linear infinite; }
@@ -588,3 +588,4 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .hub-node[data-hub="email"] { left:50%; top:12.8%; }
 .hub-node[data-hub="calendar"] { left:11.9%; top:54%; }
 .hub-node[data-hub="whatsapp"] { left:88.1%; top:54%; }
+@media (max-height:700px) { .orb-hub .hero-orb { margin:-46px 0 0 -46px; } }
