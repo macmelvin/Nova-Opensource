@@ -352,9 +352,22 @@ setInterval(checkStatus, 15000);
 
 // "Ask ChatGPT": your own click (or the "Always ask ChatGPT" tick) opens chatgpt.com in the browser with the typed
 // message. NOVA sends nothing itself, adds no memory or documents, and needs no key. Hidden in customer installations.
-function openChatGPT(text) {
+let chatgptKey = false;  // true once you have saved an OpenAI key: answers then appear here instead of in your browser
+async function openChatGPT(text) {
   showError("");
-  window.open("https://chatgpt.com/?q=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+  try { chatgptKey = !!(await (await fetch("/api/chatgpt")).json()).has_key; } catch { /* keep the last answer */ }
+  if (!chatgptKey) {
+    window.open("https://chatgpt.com/?q=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+    return;
+  }
+  $("input").value = "";
+  addMessage("user", text);
+  const pending = addMessage("assistant", "ChatGPT is answering…");
+  try {
+    const reply = await (await send("POST", "/api/chatgpt", { message: text })).json();
+    setText(pending, "assistant", reply.reply);
+    pending.append(node("div", "task-meta", "Answered by ChatGPT (OpenAI). Not saved in NOVA's history."));
+  } catch (err) { pending.remove(); showError(err.message); }
 }
 (() => {
   const button = $("ask-chatgpt"), always = $("always-chatgpt");
@@ -368,6 +381,10 @@ function openChatGPT(text) {
     if (!text) { showError("Type your message first, then press Ask ChatGPT."); return; }
     openChatGPT(text);
   };
+  const learn = () => fetch("/api/chatgpt").then((r) => r.ok ? r.json() : {}).then((v) => { chatgptKey = !!v.has_key; }).catch(() => {});
+  learn();
+  window.addEventListener("hashchange", learn);
+  button.addEventListener("mouseenter", learn);
   fetch("/api/version").then((r) => r.json()).then((v) => {
     if (v.customer) { button.hidden = true; always.checked = false; always.closest("label").hidden = true; refresh(); }
   }).catch(() => {});

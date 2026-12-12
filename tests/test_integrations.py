@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-from nova import auth as a, calendars, connections, mail, voice
+from nova import auth as a, calendars, cloudai, connections, mail, voice
 from nova.engine import Engine
 from nova.server import NovaServer
 from nova.store import Store
@@ -789,3 +789,40 @@ class ProofTest(ModesAndNotifierTest):
         self.assertEqual(self.states(nova)[key_r], "partial")
         nova.server.wa.proof("reply")  # what a real confirmed send reports
         self.assertEqual(self.states(nova)[key_r], "working")
+
+
+class ChatGPTKeyTest(AccountsTest):
+    KEY = "sk-" + "a" * 30
+
+    def test_key_saved_encrypted_never_shown_and_reply_comes_back(self):
+        nova = self.nova()
+        self.assertEqual(nova.call("/api/chatgpt", method="GET")[1]["has_key"], False)
+        self.assertEqual(nova.call("/api/chatgpt", {"message": "hi"})[0], 409)  # no key yet
+        self.assertEqual(nova.call("/api/accounts/openaikey", {"key": "nope", "passcode": PASS})[0], 400)
+        self.assertEqual(nova.call("/api/accounts/openaikey", {"key": self.KEY, "passcode": "wrong"})[0], 403)
+        status, data = nova.call("/api/accounts/openaikey", {"key": self.KEY, "model": "gpt-4o-mini", "passcode": PASS})
+        self.assertEqual((status, data["openai"]), (200, {"has_key": True, "model": "gpt-4o-mini"}))
+        self.assertNotIn(self.KEY, json.dumps(data))
+        raw = (nova.server.store.directory / "openai.key").read_bytes()
+        self.assertNotIn(self.KEY.encode(), raw)  # encrypted at rest
+        seen = {}
+        class Reply:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n): return self.body
+        def fake(request, timeout=0):
+            seen["url"], seen["auth"] = request.full_url, request.get_header("Authorization")
+            seen["body"] = json.loads(request.data)
+            return Reply(json.dumps({"choices": [{"message": {"content": "Hello from the cloud"}}]}).encode())
+        with mock.patch.object(cloudai._opener, "open", side_effect=fake):
+            status, data = nova.call("/api/chatgpt", {"message": "hi there"})
+        self.assertEqual((status, data["reply"]), (200, "Hello from the cloud"))
+        self.assertEqual(seen["url"], "https://api.openai.com/v1/chat/completions")
+        self.assertEqual(seen["body"]["messages"], [{"role": "user", "content": "hi there"}])  # only what you typed
+        self.assertEqual(nova.call("/api/accounts/openaikeyremove", {})[1]["openai"]["has_key"], False)
+
+    def test_customer_edition_has_no_chatgpt(self):
+        nova = self.nova(customer=True)
+        self.assertEqual(nova.call("/api/chatgpt", {"message": "hi"})[0], 403)
+        self.assertEqual(nova.call("/api/accounts/openaikey", {"key": self.KEY, "passcode": PASS})[0], 403)

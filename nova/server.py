@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import briefing, config, platforms
+from . import cloudai, briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
 from . import accounts, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
@@ -266,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if self.server.customer:
             refusal = None
-            if re.match(r"/api/(wa|remote)(/|$)", path):
+            if re.match(r"/api/(wa|remote|chatgpt)(/|$)", path):
                 refusal = "This is not part of this edition of NOVA."
             elif not self.server.auth.configured() and path not in BEFORE_PASSCODE:
                 refusal = "Set your passcode first, in Setup."
@@ -840,6 +840,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/version":
             return self._json(200, {"build": self.server.build, "customer": self.server.customer,
                                     "restart_required": source_build() != self.server.build})
+        if self.path == "/api/chatgpt":
+            return self._json(200, dict(cloudai.status(self.server.store.directory), customer=bool(self.server.customer)))
         if self.path == "/api/web":
             provider = self.server.web.provider()
             return self._json(200, {"provider": provider.label if provider else None,
@@ -898,6 +900,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._whatsapp(self.path[len("/api/wa/"):], body)
         if self.path == "/api/web/prepare":
             return self._web_prepare(body)
+        if self.path == "/api/chatgpt":
+            try:
+                return self._json(200, {"reply": cloudai.ask(self.server.store.directory, body.get("message"))})
+            except cloudai.CloudError as err:
+                return self._error(err.code, str(err))
         if self.path.startswith("/api/brain/"):
             return self._brain_post(body)
         if self.path == "/api/voice/speak":

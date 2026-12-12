@@ -309,7 +309,7 @@ async function suVoice() {
 
 async function loadSetup() {
   const data = await setupCall("status");
-  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suSearch(data), await suVoice(), suUpdates(data), suFinish(data)];
+  const cards = [suComputer(data), suModel(data), suPasscode(data), suData(data), suBackup(data), suStartup(data), await suAccounts(data), await suSearch(data), ...(data.customer ? [] : [await suChatGPT(data)]), await suVoice(), suUpdates(data), suFinish(data)];
   $("setup-cards").replaceChildren(...cards);
   clearTimeout(setupTimer);
   if (data.download.active) setupTimer = setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 2000);
@@ -350,6 +350,35 @@ async function suSearch(data) {
         await loadSetup();
         showError("Saved. Tick the web search box in Chat to use it.");
       } catch (err) { key.value = ""; delete suDraft["search-key"]; showError(err.message); }
+    })));
+  return card;
+}
+
+
+// Optional: ChatGPT answers inside NOVA, with your own OpenAI API key. Paid per use by OpenAI; off until you add a key.
+async function suChatGPT(data) {
+  const card = bkCard("ChatGPT inside NOVA (optional, paid by OpenAI)",
+    bkText("Without a key, Ask ChatGPT opens chatgpt.com in your browser. With your own OpenAI API key, the answer appears in NOVA instead. OpenAI charges per use, separately from a ChatGPT subscription. Only the single message you type is sent: never your memory, documents, chats, email or WhatsApp.", ""));
+  if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
+  let a;
+  try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
+  if (a.openai.has_key) {
+    card.append(bkText(`A key is saved on this computer. Model: ${a.openai.model}.`, ""),
+      bkRow(waButton("Remove key", async () => { try { await acCall("openaikeyremove"); await loadSetup(); showError("Key removed. Ask ChatGPT opens your browser again."); } catch (err) { showError(err.message); } })));
+    return card;
+  }
+  const key = suKeep("openai-key", bkInput("password", "", { autocomplete: "off", placeholder: "OpenAI key (starts with sk-)" }));
+  const model = suKeep("openai-model", bkInput("text", "", { autocomplete: "off", placeholder: "Model (blank = gpt-4o-mini)" }));
+  const code = suKeep("openai-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+  card.append(bkText("Make a key yourself at platform.openai.com (API keys). Paste it here once. NOVA never shows it again.", ""),
+    bkField("OpenAI key", key), bkField("Model (optional)", model), bkField("Your NOVA passcode", code),
+    bkRow(waButton("Save key", async () => {
+      try {
+        await acCall("openaikey", { key: key.value, model: model.value, passcode: code.value });
+        for (const k of ["openai-key", "openai-model", "openai-code"]) delete suDraft[k];
+        await loadSetup();
+        showError("Saved. Ask ChatGPT now answers inside NOVA.");
+      } catch (err) { key.value = ""; delete suDraft["openai-key"]; showError(err.message); }
     })));
   return card;
 }
