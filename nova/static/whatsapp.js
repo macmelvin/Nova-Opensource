@@ -129,7 +129,7 @@ function accountBox(account) {
   const hidden = account.chats.filter(quiet).length;
   if (hidden) {
     const more = waButton(waShowAll ? "Show only unread" : `Show ${hidden} quiet chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
-    box.append(node("p", "task-meta", "Showing chats with unread messages and the ones you ticked."), more);
+    box.append(node("p", "task-meta", "Showing chats with unread messages and the ones you ticked. Click a chat to read its thread: that also lets NOVA read it, and unticking stops it."), more);
   }
   if (!waShowAll && account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "Nothing unread."));
   for (const chat of account.chats) {
@@ -147,8 +147,16 @@ function accountBox(account) {
       }
       await loadWhatsApp();
     });
-    const open = waButton(chat.name + (chat.group ? " (group)" : ""), () => openWaChat(account.id, chat.id));
-    open.disabled = !chat.selected;
+    // Clicking a chat is your decision to let NOVA read it: it ticks the chat and opens the thread.
+    const open = waButton(chat.name + (chat.group ? " (group)" : ""), async () => {
+      if (!chat.selected) {
+        await waCall("select", { account: account.id, chat: chat.id, allowed: true });
+        await loadWhatsApp();
+      }
+      await openWaChat(account.id, chat.id);
+      $("wa-chat").scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+    open.title = chat.selected ? "Open this conversation" : "Open this conversation (this also lets NOVA read it; untick to stop)";
     row.append(allow, open, node("span", "note", chat.unread ? `${chat.unread} unread` : ""));
     if (chat.selected && chat.unread) row.append(waButton("Quick reply", async () => {
       await waCall("suggest", { account: account.id, chat: chat.id, wish: "" });
