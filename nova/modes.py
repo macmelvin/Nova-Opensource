@@ -1,4 +1,4 @@
-"""Assistant style (Business or Personal) and WhatsApp notification mode (Off, Private, Full).
+"""Assistant style (Personal) and WhatsApp notification mode (Off, Private, Full).
 
 Both are small switches kept in one plain file in NOVA's data folder: neither holds anything secret.
 The style only changes how Qwen writes and which shortcuts the Dashboard puts first. It is not a
@@ -14,10 +14,6 @@ from pathlib import Path
 from .auth import write_private
 
 STYLES = {
-    "business": ("Business (DORA-style)",
-                 " Work style: lead with the decision, deadline or next action. Be concise and structured; "
-                 "use short bullets when there are several items; name owners and dates when you know them; "
-                 "keep a professional tone."),
     "personal": ("Personal (JARVIS-style)",
                  " Personal style: be warm and proactive. Offer one helpful next step, such as a reminder or "
                  "a calendar check you can suggest, and keep the tone friendly and conversational."),
@@ -47,7 +43,7 @@ class Preferences:
 
     def set_style(self, value):
         if value not in STYLES and value != "":
-            raise ValueError("Choose business or personal.")
+            raise ValueError("Choose personal.")
         with self.lock:
             data = self._read()
             data["style"] = value

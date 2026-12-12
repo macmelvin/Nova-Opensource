@@ -112,8 +112,6 @@ def overview(server):
         ],
         "style": prefs.style(), "notify": prefs.notify_mode(),
         "modes": [  # two writing styles on the same local Qwen engine, plus the shortcuts the Dashboard puts first
-            {"name": "DORA", "id": "business", "text": "Business operations", "state": WORKING,
-             "detail": ("Active. " if prefs.style() == "business" else "") + "Concise, action-first answers; Smart Inbox, Tasks and Automation up front"},
             {"name": "JARVIS", "id": "personal", "text": "Personal assistant", "state": WORKING,
              "detail": ("Active. " if prefs.style() == "personal" else "") + "Warm, proactive answers; Today, Calendar and Memory up front"},
             {"name": "AI Brain", "text": "Knowledge & memory", "state": WORKING,
