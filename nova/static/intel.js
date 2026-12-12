@@ -12,7 +12,7 @@ async function drawIntel() {
     const [settings, setup] = await Promise.all([
       api("/api/settings").then((r) => r.json()), send("POST", "/api/setup/status", {}).then((r) => r.json())]);
     let brain = null;
-    try { brain = await send("POST", "/api/brain/status", { workspace: "personal" }).then((r) => r.json()); } catch { /* locked */ }
+    try { if (!settings.customer) brain = await send("POST", "/api/brain/status", { workspace: "personal" }).then((r) => r.json()); } catch { /* locked */ }
     $("engine-pill").textContent = `Local · ${settings.model}`;
     const section = (title, ...rows) => { const s = node("section"); s.append(node("h3", "", title), ...rows); return s; };
     const engine = node("div", "intel-engine");
@@ -20,11 +20,11 @@ async function drawIntel() {
       node("p", "task-meta", `${settings.model} answers every request. No cloud AI, no per-use charges.`));
     body.replaceChildren(
       section("AI engine", engine),
-      section("AI Brain diagnostics",
+      ...(settings.customer ? [] : [section("AI Brain diagnostics",
         intelRow("mode", "read-only"),
         intelRow("documents", brain ? `${brain.files} files` : "sign in to see"),
         intelRow("passages", brain ? String(brain.passages) : "—"),
-        intelRow("search", "keywords, with sources")),
+        intelRow("search", "keywords, with sources"))]),
       section("Privacy & accounts",
         intelRow("external_ai", "never", "ok"),
         intelRow("encryption", setup.encrypted ? "on" : "off", setup.encrypted ? "ok" : "warn"),

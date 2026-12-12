@@ -83,7 +83,7 @@ async function loadSettings() {
     ...deviceRows(s),
     group("Features"),
     settingRow("Daily briefing, tasks and memory", "Stored on this computer.", "", "ok"),
-    settingRow("AI Brain", "Reads only the folders you add.", "", "ok"),
+    ...(s.customer ? [] : [settingRow("AI Brain", "Reads only the folders you add.", "", "ok")]),
     settingRow("Web search", s.search || "Off",
       wiki ? "Encyclopaedia only. For wider search, add a free Tavily key: tools/setup_search.sh" : "You approve each search before it is sent.",
       s.search ? "ok" : "off"),

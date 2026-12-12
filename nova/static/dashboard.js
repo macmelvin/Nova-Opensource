@@ -86,7 +86,7 @@ async function loadDashboard() {
   const flow = dashPanel("How it works", node("p", "task-meta", "Messages reach NOVA only through accounts you add. The AI is Qwen on this computer; nothing goes to a cloud AI."));
   const row = node("div", "flow");
   row.append(col, arrow(), flowBox("NOVA", `${d.edition} edition · this computer`, "ok"), arrow(),
-    flowBox("Local Qwen", `${c.engine.model || "no model"} · Chat · Smart Inbox · AI Brain`, c.engine.ready ? "ok" : "warn"));
+    flowBox("Local Qwen", `${c.engine.model || "no model"} · Chat · Smart Inbox${c.accounts.customer ? "" : " · AI Brain"}`, c.engine.ready ? "ok" : "warn"));
   flow.append(row);
   const modesPanel = dashPanel("Notification modes", node("p", "task-meta", c.accounts.customer ? "Off in this edition." : "Shown on this Mac for chats you ticked, while NOVA is open and unlocked. Account 2 is never included."),
     ...(c.accounts.customer ? [] : [["full", "Full mode", "Chat name and the start of the message"], ["private", "Private mode", "Chat name only, no message text"], ["off", "Off", "No notifications"]].map(([id, n, t]) => {

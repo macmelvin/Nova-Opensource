@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if self.server.customer:
             refusal = None
-            if re.match(r"/api/(wa|remote|chatgpt|gtasks)(/|$)", path):
+            if re.match(r"/api/(wa|remote|chatgpt|gtasks|brain)(/|$)", path):
                 refusal = "This is not part of this edition of NOVA."
             elif not self.server.auth.configured() and path not in BEFORE_PASSCODE:
                 refusal = "Set your passcode first, in Setup."
@@ -528,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
         """What is switched on. Read-only, and holds no secrets."""
         provider = self.server.web.provider()
         self._json(200, {
-            "model": config.MODEL, "build": self.server.build,
+            "model": config.MODEL, "build": self.server.build, "customer": bool(self.server.customer),
             "passcode": self.server.auth.configured(), "filevault": filevault_status(),
             "system": platforms.system(),
             "limits": [{"feature": f, "why": w} for f, w in platforms.limits()],
@@ -1043,7 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
                 chinese = bool(re.search(r"[\u4e00-\u9fff]", text))
                 return self._stream_reply(cid, None, text, sources=[], fixed=self._email_answer(chinese),
                                           origin="mail")
-            if body.get("brain") is True:
+            if body.get("brain") is True and not self.server.customer:
                 return self._brain_answer(cid, text, body.get("workspace") or "personal",
                                           conversation["messages"])
             try:

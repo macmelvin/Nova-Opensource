@@ -898,6 +898,24 @@ class GoogleTasksTest(AccountsTest):
         self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": PASS})[0], 403)
 
 
+class CustomerHasNoBrainTest(AccountsTest):
+    def test_customer_edition_has_no_ai_brain(self):
+        nova = self.nova(customer=True)
+        for path in ("/api/brain/status", "/api/brain/search", "/api/brain/folders", "/api/brain/workspaces"):
+            self.assertEqual(nova.call(path, {"workspace": "personal"})[0], 403, path)
+        self.assertEqual(nova.call("/api/brain", method="GET")[0], 403)
+        self.assertTrue(nova.call("/api/settings", method="GET")[1]["customer"])
+        services = [x["id"] for x in nova.call("/api/health", method="GET")[1]["services"]]
+        self.assertNotIn("brain", services)
+        modes = [m["name"] for m in nova.call("/api/dashboard", method="GET")[1]["modes"]]
+        self.assertNotIn("AI Brain", modes)
+
+    def test_personal_edition_keeps_the_ai_brain(self):
+        nova = self.nova()
+        self.assertEqual(nova.call("/api/brain/status", {"workspace": "personal"})[0], 200)
+        self.assertFalse(nova.call("/api/settings", method="GET")[1]["customer"])
+
+
 def gtasks_callback(nova, state, code):
     """Google sends you back with a plain GET and no NOVA session cookie."""
     import urllib.request

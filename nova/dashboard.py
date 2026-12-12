@@ -114,8 +114,8 @@ def overview(server):
         "modes": [  # two writing styles on the same local Qwen engine, plus the shortcuts the Dashboard puts first
             {"name": "JARVIS", "id": "personal", "text": "Personal assistant", "state": WORKING,
              "detail": ("Active. " if prefs.style() == "personal" else "") + "Warm, proactive answers; Today, Calendar and Memory up front"},
-            {"name": "AI Brain", "text": "Knowledge & memory", "state": WORKING,
-             "detail": "Documents and memory stay on this computer"}],
+            *([] if server.customer else [{"name": "AI Brain", "text": "Knowledge & memory", "state": WORKING,
+                                            "detail": "Documents and memory stay on this computer"}])],
         "release": {"ready": False,
                     "text": "Not stable or production-ready: see docs/ACCEPTANCE.md for the open blockers."},
     }

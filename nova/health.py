@@ -325,7 +325,6 @@ class Health:
             ("tasks", "Tasks", self._tasks),
             ("reminders", "Reminders", self._reminders),
             ("automations", "Automations", self._automations),
-            ("brain", "AI Brain", self._brain),
             ("mcp", "MCP tools", self._mcp),
             ("email", "Email", lambda: self._connected("email", "Email", self.server.mail.connector)),
             ("calendar", "Calendar", lambda: self._connected("calendar", "Calendar",
@@ -338,6 +337,8 @@ class Health:
             ("remote", "Remote access", self._remote),
             ("backup", "Backup", self._backup),
         ]
+        if not self.server.customer:  # the AI Brain is not part of the customer edition
+            checks.insert(4, ("brain", "AI Brain", self._brain))
         found = []
         for identifier, name, check in checks:
             try:

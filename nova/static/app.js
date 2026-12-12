@@ -135,6 +135,12 @@ function applyHub() {
       line.style.display = state[key] === "off" ? "none" : "";
     }
   }
+  if (s.customer) {  // the AI Brain is not part of the customer edition
+    $("tab-brain").hidden = true;
+    $("use-brain").checked = false;
+    $("use-brain").closest("label").hidden = true;
+    for (const tile of document.querySelectorAll('[data-do="documents"]')) tile.hidden = true;
+  }
   const label = document.querySelector(".nav-label");
   const group = ["whatsapp", "email", "calendar"].map((k) => $(`tab-${k}`));
   if (label && label.textContent.includes("Accounts")) label.hidden = group.every((b) => b.hidden);
