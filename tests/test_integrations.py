@@ -568,7 +568,7 @@ class ModesAndNotifierTest(AccountsTest):
         self.assertEqual((status, state["style"]), (200, "personal"))
         self.assertEqual(nova.call("/api/wa/styleset", {"style": "business"})[0], 400)  # DORA was removed
         messages, _ = build_prompt([], "hello", (), nova.server.preferences.style_note())
-        self.assertIn("decision, deadline or next action", messages[0]["content"])
+        self.assertIn("warm and proactive", messages[0]["content"])
         nova.call("/api/wa/styleset", {"style": ""})
         self.assertEqual(nova.server.preferences.style_note(), "")
 
