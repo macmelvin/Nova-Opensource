@@ -82,7 +82,13 @@ async function loadCalendar() {
 // Google tasks (read-only). Shown only once Google Tasks is connected in Setup; failures show nothing here.
 async function googleTasksCard(today) {
   let data;
-  try { data = await (await api("/api/gtasks/tasks")).json(); } catch { return null; }
+  try { data = await (await api("/api/gtasks/tasks")).json(); }
+  catch (err) {
+    if (/not connected/i.test(err.message)) return null;  // never set up: show nothing
+    const card = node("section", "brief-card overdue");
+    card.append(node("h2", "", "Google Tasks"), node("p", "task-meta", `Could not read your Google tasks. ${err.message}`));
+    return card;
+  }
   const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
   const card = node("section", "brief-card");
   card.append(node("h2", "", `Google Tasks (${data.tasks.length})`));

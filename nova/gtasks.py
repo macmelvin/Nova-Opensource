@@ -110,7 +110,13 @@ def _send(request):
     except urllib.error.HTTPError as err:
         if err.code in (400, 401):
             raise GTasksError("Google refused the sign-in. Connect again in Setup.", 401)
-        raise GTasksError("Google answered with an error (%d)." % err.code)
+        reason = ""
+        try:  # Google says why (for example the Tasks API is not turned on); show only its short text
+            detail = json.loads(err.read(20000)).get("error", {})
+            reason = str(detail.get("message") if isinstance(detail, dict) else detail)[:200]
+        except Exception:
+            pass
+        raise GTasksError("Google answered with an error (%d)%s" % (err.code, ": " + reason if reason else "."))
     except (urllib.error.URLError, OSError):
         raise GTasksError("Could not reach Google. Check your internet connection.")
     if len(raw) > MAX_BYTES:
