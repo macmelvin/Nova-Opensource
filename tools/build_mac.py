@@ -25,6 +25,23 @@ def run(*command):
     subprocess.run([str(c) for c in command], check=True)
 
 
+INSTALL_COMMAND = """#!/bin/bash
+# Installs NOVA into Applications and opens it. Your data (in Library/Application Support/NOVA) is never touched.
+cd "$(dirname "$0")" || exit 1
+SRC="$PWD/NOVA.app"
+DEST="${NOVA_INSTALL_DEST:-/Applications}/NOVA.app"
+if [ ! -d "$SRC" ]; then echo "NOVA.app was not found next to this installer."; exit 1; fi
+echo "Installing NOVA..."
+if [ -z "$NOVA_INSTALL_DEST" ]; then osascript -e 'tell application "NOVA" to quit' >/dev/null 2>&1; sleep 2; fi
+rm -rf "$DEST"
+ditto "$SRC" "$DEST" || { echo "Could not copy NOVA. Drag NOVA.app onto Applications instead."; exit 1; }
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null
+echo "NOVA is installed. Opening it now."
+if [ -z "$NOVA_INSTALL_DEST" ]; then open "$DEST"; fi
+exit 0
+"""
+
+
 def build(output, update_key=None, dmg=True, customer=False):
     output = Path(output)
     app = output / "NOVA.app"
@@ -66,6 +83,10 @@ def build(output, update_key=None, dmg=True, customer=False):
     with tempfile.TemporaryDirectory() as folder:
         shutil.copytree(str(app), str(Path(folder) / "NOVA.app"), symlinks=True)
         (Path(folder) / "Applications").symlink_to("/Applications")
+        if not customer:  # one double-click for the Personal edition; customer installs stay drag-and-drop
+            command = Path(folder) / "Install NOVA.command"
+            command.write_text(INSTALL_COMMAND, encoding="utf-8")
+            command.chmod(0o755)
         run("hdiutil", "create", "-quiet", "-volname", "NOVA", "-srcfolder", folder, "-ov",
             "-format", "UDZO", image)
     run("hdiutil", "verify", "-quiet", image)
