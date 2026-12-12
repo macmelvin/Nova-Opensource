@@ -418,23 +418,17 @@ async function openChatGPT(text) {
   finally { document.body.classList.remove("replying"); }
 }
 (() => {
-  const button = $("ask-chatgpt"), always = $("always-chatgpt");
+  const always = $("always-chatgpt");
   always.checked = localStorage.getItem("nova-always-chatgpt") === "1";
   const refresh = () => { $("input").placeholder = always.checked
     ? "Messages go to ChatGPT (ticked). Untick to use local Qwen." : "Message NOVA · 给 NOVA 发消息"; };
   always.onchange = () => { localStorage.setItem("nova-always-chatgpt", always.checked ? "1" : "0"); refresh(); };
   refresh();
-  button.onclick = () => {
-    const text = $("input").value.trim();
-    if (!text) { showError("Type your message first, then press Ask ChatGPT."); return; }
-    openChatGPT(text);
-  };
   const learn = () => fetch("/api/chatgpt").then((r) => r.ok ? r.json() : {}).then((v) => { chatgptKey = !!v.has_key; }).catch(() => {});
   learn();
   window.addEventListener("hashchange", learn);
-  button.addEventListener("mouseenter", learn);
   fetch("/api/version").then((r) => r.json()).then((v) => {
-    if (v.customer) { button.hidden = true; always.checked = false; always.closest("label").hidden = true; refresh(); }
+    if (v.customer) { always.checked = false; always.closest("label").hidden = true; refresh(); }
   }).catch(() => {});
 })();
 
