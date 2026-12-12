@@ -33,11 +33,32 @@ async function drawBridge() {
   for (const s of b.slots) {
     const row = node("div", "wa-row");
     row.append(node("b", "", s.label), node("span", "task-meta", s.restricted
-      ? " · privacy rule: NOVA does not read, store, summarise or send for this account" : ""));
+      ? " · view only: NOVA does not read, store, summarise or send for this account" : (s.restricted_by_default ? " · read and reply switched on by you" : "")));
     card.append(row);
     if (s.added) {
       card.append(node("p", "task-meta", `Bridge folder: ${s.folder} · port ${s.port} · ${s.store_found ? "bridge store found" : "waiting for the bridge to create its store"}`),
         waButton(`Remove ${s.label}`, async () => { await send("POST", "/api/wa/bridgeremove", { slot: s.id }); await loadWhatsApp(); }));
+      if (s.restricted_by_default) {
+        const code2 = suKeep(`wa-acode:${s.id}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+        if (s.access) {
+          card.append(node("p", "task-meta", "NOVA can read the chats you tick on this account, summarise them with local Qwen, and send replies you confirm."),
+            code2, waButton(`Return ${s.label} to view only`, async () => {
+              try { await send("POST", "/api/wa/bridgeaccess", { slot: s.id, allow: false, passcode: code2.value }); delete suDraft[`wa-acode:${s.id}`]; await loadWhatsApp(); }
+              catch (err) { code2.value = ""; showError(err.message); }
+            }));
+        } else {
+          const [ackWrap2, ack2] = suKeepBox(`wa-aack:${s.id}`, bkCheck("I want NOVA to read the chats I tick on this account and draft replies I confirm. Its chats are processed by local Qwen only.", false));
+          const phrase2 = suKeep(`wa-aphrase:${s.id}`, bkInput("text", "", { placeholder: `Type: ${s.access_phrase}`, autocomplete: "off" }));
+          card.append(node("p", "task-meta", `${s.label} is view only until you switch this on. Switching it off again deletes what NOVA kept for it.`),
+            ackWrap2, code2, phrase2, waButton(`Allow NOVA to read and reply on ${s.label}`, async () => {
+              try {
+                await send("POST", "/api/wa/bridgeaccess", { slot: s.id, allow: true, risk_ack: ack2.checked, passcode: code2.value, confirm: phrase2.value });
+                for (const k of ["acode", "aack", "aphrase"]) delete suDraft[`wa-${k}:${s.id}`];
+                await loadWhatsApp();
+              } catch (err) { code2.value = ""; delete suDraft[`wa-acode:${s.id}`]; showError(err.message); }
+            }));
+        }
+      }
       continue;
     }
     const port = suKeep(`wa-port:${s.id}`, bkInput("number", "", { placeholder: "Bridge port, e.g. 18081 (not 8080)" }));

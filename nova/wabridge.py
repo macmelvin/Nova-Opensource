@@ -5,7 +5,8 @@ NOVA never pairs by itself and never touches a bridge it did not set up for itse
   so an existing installation, such as BCOS's, can never be registered by mistake;
 - port 8080 (the bridge's default, and so possibly someone else's) is refused;
 - the bridge's database is opened read-only, and only for the chats you tick;
-- Account 2 is registered as restricted: NOVA does not read, store, summarise or send for it.
+- Account 2 is registered as restricted: NOVA does not read, store, summarise or send for it, unless the
+  owner switches read-and-reply on (passcode plus typed words); switching it off again deletes what NOVA kept.
 The bridge is an unofficial WhatsApp client. WhatsApp can suspend accounts that use one.
 """
 import json
@@ -43,6 +44,10 @@ class Registry:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {}
 
+    def restricted(self, slot):
+        """Account 2 is view only unless the owner switched read-and-reply on (passcode and typed words)."""
+        return SLOTS[slot]["restricted"] and self.load().get(slot, {}).get("access") is not True
+
     def save(self, accounts):
         write_private(self.path, json.dumps({"accounts": accounts}, indent=2).encode())
 
@@ -64,10 +69,10 @@ class BridgeConnector(whatsapp.Connector):
 
     def accounts(self):
         return [{"id": slot, "label": info.get("label") or SLOTS[slot]["label"], "number": "bridge found" if self.registry.database(slot).is_file() else "bridge not started",
-                 "restricted": SLOTS[slot]["restricted"]} for slot, info in self._slots().items()]
+                 "restricted": self.registry.restricted(slot)} for slot, info in self._slots().items()]
 
     def _open(self, account):
-        if account not in self._slots() or SLOTS[account]["restricted"]:
+        if account not in self._slots() or self.registry.restricted(account):
             raise whatsapp.WhatsAppError("NOVA does not read this account.", 403)
         path = self.registry.database(account)
         if not path.is_file():
@@ -76,7 +81,7 @@ class BridgeConnector(whatsapp.Connector):
         return sqlite3.connect("file:%s?mode=ro" % quote(str(path)), uri=True, timeout=5)
 
     def chats(self, account):
-        if account not in self._slots() or SLOTS[account]["restricted"]:
+        if account not in self._slots() or self.registry.restricted(account):
             return []  # Account 2: nothing is opened, read or listed
         try:
             db = self._open(account)
@@ -147,7 +152,7 @@ class BridgeConnector(whatsapp.Connector):
 
     def send(self, account, chat, text, key):
         slot = self._slots().get(account)
-        if not slot or SLOTS[account]["restricted"]:
+        if not slot or self.registry.restricted(account):
             raise whatsapp.NotSent("NOVA never sends from this account.")
         request = urllib.request.Request(
             "http://127.0.0.1:%d/api/send" % slot["port"],
@@ -180,7 +185,9 @@ class Bridge:
     def status(self):
         saved = self.registry.load()
         return {"risk": RISK, "slots": [
-            {"id": slot, "label": info["label"], "restricted": info["restricted"], "added": slot in saved,
+            {"id": slot, "label": info["label"], "restricted": self.registry.restricted(slot),
+             "restricted_by_default": info["restricted"], "access": saved.get(slot, {}).get("access") is True,
+             "access_phrase": "READ AND REPLY ON " + info["label"].upper(), "added": slot in saved,
              "port": saved.get(slot, {}).get("port"), "folder": str(self.registry.folder(slot)),
              "store_found": self.registry.database(slot).is_file(), "phrase": "PAIR " + info["label"].upper()}
             for slot, info in SLOTS.items()]}
@@ -206,6 +213,29 @@ class Bridge:
         self.apply()
         return self.status()
 
+    def access(self, body):
+        """Switch read-and-reply on or off for the account that starts view only (Account 2)."""
+        slot = body.get("slot")
+        saved = self.registry.load()
+        if slot not in SLOTS or not SLOTS[slot]["restricted"] or slot not in saved:
+            raise whatsapp.WhatsAppError("Add this account first.", 400)
+        self.server.accounts._confirm(body.get("passcode"))
+        if body.get("allow") is True:
+            if body.get("risk_ack") is not True:
+                raise whatsapp.WhatsAppError("Tick the box to confirm you want NOVA to read this account.", 400)
+            if str(body.get("confirm") or "").strip() != "READ AND REPLY ON " + SLOTS[slot]["label"].upper():
+                raise whatsapp.WhatsAppError("Type the confirmation words exactly.", 400)
+            saved[slot]["access"] = True
+        else:
+            saved[slot].pop("access", None)
+            try:  # what NOVA kept for it (ticked chats, drafts) is deleted when it goes back to view only
+                (self.server.wa.directory / (slot + ".vault")).unlink()
+            except OSError:
+                pass
+        self.registry.save(saved)
+        self.apply()
+        return self.status()
+
     def remove(self, body):
         saved = self.registry.load()
         saved.pop(body.get("slot"), None)
@@ -221,6 +251,8 @@ def handle(bridge, operation, body, local):
         raise whatsapp.WhatsAppError("Accounts can only be changed from the computer NOVA runs on.", 403)
     if operation == "bridgeadd":
         return bridge.add(body)
+    if operation == "bridgeaccess":
+        return bridge.access(body)
     if operation == "bridgeremove":
         return bridge.remove(body)
     raise whatsapp.WhatsAppError("Not found.", 404)

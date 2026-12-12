@@ -49,7 +49,7 @@ def overview(server):
         saved = registry.load()
         for slot, info in wabridge.SLOTS.items():
             port = saved.get(slot, {}).get("port")
-            slots.append({"id": slot, "label": info["label"], "restricted": info["restricted"],
+            slots.append({"id": slot, "label": info["label"], "restricted": server.bridge.registry.restricted(slot),
                           "added": slot in saved, "port": port,
                           "bridge_running": bool(port) and _probe(port),
                           "store_found": registry.database(slot).is_file()})
@@ -100,7 +100,8 @@ def overview(server):
                      for s in snap["services"]],
         "capabilities": [{"text": t, "state": s} for t, s in capabilities(bool(added))],
         "restrictions": [
-            {"text": "Account 2 is never read, stored, summarised or sent from (enforced in code)", "enforced": True},
+            {"text": "Account 2 is view only unless you switch read-and-reply on yourself (enforced in code)" ,
+             "enforced": True},
             {"text": "Nothing is sent without your confirmation of the exact text", "enforced": True},
             {"text": "No cloud AI: every answer comes from Qwen on this computer", "enforced": True},
             {"text": "WhatsApp is off in customer installations", "enforced": True},

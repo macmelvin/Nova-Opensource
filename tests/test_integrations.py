@@ -588,3 +588,52 @@ class ModesAndNotifierTest(AccountsTest):
         text = "".join(json.loads(line).get("text", "") for line in reply.read().decode().splitlines() if line)
         self.assertIn("unread", text)
         self.assertIn("Demo mail", text)  # honest about being the demo inbox
+
+
+class Account2AccessTest(AccountsTest):
+    PHRASE = "READ AND REPLY ON ACCOUNT 2"
+
+    def setup_slot(self, nova):
+        nova.call("/api/wa/bridgeadd", dict(slot="account_2", port=18082, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 2"))
+        make_store(nova.server.bridge.registry, "account_2", [("6500000001@s.whatsapp.net", "6500000001", "Hi", 0)])
+
+    def access(self, nova, **over):
+        body = dict(slot="account_2", allow=True, risk_ack=True, passcode=PASS, confirm=self.PHRASE)
+        return nova.call("/api/wa/bridgeaccess", dict(body, **over))
+
+    def test_account_2_stays_view_only_until_the_owner_switches_it_on_with_passcode_and_words(self):
+        nova = self.nova()
+        self.setup_slot(nova)
+        connector = nova.server.wa.connector
+        self.assertEqual(connector.chats("account_2"), [])
+        self.assertEqual(self.access(nova, passcode="wrong wrong wrong")[0], 403)
+        self.assertEqual(self.access(nova, confirm="yes")[0], 400)
+        self.assertEqual(self.access(nova, risk_ack=False)[0], 400)
+        self.assertEqual(connector.chats("account_2"), [])  # none of those opened it
+        self.assertEqual(self.access(nova)[0], 200)
+        self.assertTrue(connector.chats("account_2"))
+        chat = "6500000001@s.whatsapp.net"
+        nova.call("/api/wa/select", {"account": "account_2", "chat": chat, "allowed": True})
+        texts = [m["text"] for m in nova.call("/api/wa/messages", {"account": "account_2", "chat": chat})[1]["messages"]]
+        self.assertEqual(texts, ["Hi"])
+        self.assertTrue((nova.server.wa.directory / "account_2.vault").exists())
+
+    def test_switching_it_off_again_closes_it_and_deletes_what_nova_kept(self):
+        nova = self.nova()
+        self.setup_slot(nova)
+        self.access(nova)
+        chat = "6500000001@s.whatsapp.net"
+        nova.call("/api/wa/select", {"account": "account_2", "chat": chat, "allowed": True})
+        status, _ = nova.call("/api/wa/bridgeaccess", {"slot": "account_2", "allow": False, "passcode": PASS})
+        self.assertEqual(status, 200)
+        self.assertEqual(nova.server.wa.connector.chats("account_2"), [])
+        self.assertFalse((nova.server.wa.directory / "account_2.vault").exists())
+        self.assertIn(nova.call("/api/wa/messages", {"account": "account_2", "chat": chat})[0], (403, 404))  # refused
+
+    def test_only_the_owner_account_slot_that_starts_restricted_has_this_switch(self):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        self.assertEqual(self.access(nova, slot="account_1")[0], 400)
+        self.assertEqual(self.access(nova)[0], 400)  # account 2 not added yet
