@@ -133,32 +133,20 @@ function placeWaChat() {
   if (box) box.after(pane); else $("wa-accounts").after(pane);
 }
 
-let waShowAll = false;
 function accountBox(account) {
   const box = node("div", "wa-account");
   box.dataset.waAccount = account.id;
   box.append(node("h3", "", account.label));
   if (account.number === "bridge not started") box.append(node("p", "warn", "Bridge not running. Start it in its Terminal tab."));
-  const out = node("div", "wa-summary");
   if (account.restricted) {
     box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
     return box;
   }
   if (!account.chats.length) box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first."));
-  box.append(waButton("Summarise unread", async () => {
-    out.textContent = "Thinking…";
-    try { out.textContent = (await waCall("summary", { account: account.id })).summary; }
-    catch (err) { out.textContent = ""; throw err; }
-  }), out);
-  const quiet = (c) => !account.restricted && !c.unread;
-  const hidden = account.chats.filter(quiet).length;
-  if (hidden) {
-    const more = waButton(waShowAll ? "Show only unread" : `All ${hidden} other chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
-    box.append(node("p", "task-meta", "Click a chat to read it. It is marked read and leaves this list."), more);
-  }
-  if (!waShowAll && account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "Nothing unread."));
+  const quiet = (c) => !c.unread;  // only unread chats are listed
+  if (account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "No new messages."));
   for (const chat of account.chats) {
-    if (!waShowAll && quiet(chat)) continue;
+    if (quiet(chat)) continue;
     const row = node("div", "wa-row");
     const allow = node("input");
     allow.type = "checkbox";
@@ -201,12 +189,6 @@ async function openWaChat(accountId, chatId) {
   const ids = { account: accountId, chat: chatId };
   const pane = $("wa-chat");
   pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label}`));
-  const summary = node("div", "wa-summary");
-  pane.append(waButton("Summarise this conversation", async () => {
-    summary.textContent = "Thinking…";
-    try { summary.textContent = (await waCall("summary", ids)).summary; }
-    catch (err) { summary.textContent = ""; throw err; }
-  }), summary);
   for (const m of data.messages) {
     const el = node("div", `wa-msg${m.mine ? " mine" : ""}`);
     el.append(node("div", "note", `${m.sender} · ${m.time}`), node("div", "", m.text));

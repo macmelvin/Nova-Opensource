@@ -534,6 +534,11 @@ class Handler(BaseHTTPRequestHandler):
             "email": {"demo": self.server.mail.connector.synthetic,
                       "accounts": len(self.server.mail.connector.accounts()),
                       "can_send": any(a["can_send"] for a in self.server.mail.connector.accounts())},
+            "whatsapp": {"demo": self.server.wa.connector.synthetic, "customer": bool(self.server.customer),
+                         "accounts": 0 if self.server.wa.connector.synthetic else
+                         len([a for a in self.server.wa.connector.accounts() if not a.get("restricted")]),
+                         "view_only": 0 if self.server.wa.connector.synthetic else
+                         len([a for a in self.server.wa.connector.accounts() if a.get("restricted")])},
             "data": str(self.server.store.directory),
             "on_this_computer": not getattr(self, "paired", None),
             "device": self._device_status(), "remote": self.server.remote.status()})

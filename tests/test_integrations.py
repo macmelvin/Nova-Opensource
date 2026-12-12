@@ -746,3 +746,20 @@ class DeleteMessagesTest(AccountsTest):
         status, data = nova.call("/api/wa/delete", dict(ask, confirm=True))
         self.assertEqual(status, 200)
         self.assertGreater(data["deleted"], 0)
+
+
+class SettingsWhatsAppTest(AccountsTest):
+    def test_settings_tell_the_truth_about_whatsapp(self):
+        nova = self.nova()
+        self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"],
+                         {"demo": True, "customer": False, "accounts": 0, "view_only": 0})
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        nova.call("/api/wa/bridgeadd", dict(slot="account_2", port=18082, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 2"))
+        self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"],
+                         {"demo": False, "customer": False, "accounts": 1, "view_only": 1})
+        nova.call("/api/wa/bridgeaccess", {"slot": "account_2", "allow": True, "risk_ack": True, "passcode": PASS,
+                                           "confirm": "READ AND REPLY ON ACCOUNT 2"})
+        self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"]["accounts"], 2)
+        self.assertTrue(self.nova(customer=True).call("/api/settings", method="GET")[1]["whatsapp"]["customer"])

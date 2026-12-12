@@ -28,12 +28,15 @@ async function drawIntel() {
       section("Privacy & accounts",
         intelRow("external_ai", "never", "ok"),
         intelRow("encryption", setup.encrypted ? "on" : "off", setup.encrypted ? "ok" : "warn"),
-        intelRow("account_1", "demo until connected"),
-        intelRow("account_2", "view only · no AI", "warn"),
+        intelRow("whatsapp", settings.whatsapp.customer ? "off" : settings.whatsapp.demo ? "demo until connected"
+          : `${settings.whatsapp.accounts} linked${settings.whatsapp.view_only ? ` · ${settings.whatsapp.view_only} view only, no AI` : ""}`,
+          settings.whatsapp.demo || settings.whatsapp.customer ? "" : "ok"),
         intelRow("web_search", settings.search ? "asks first" : "off"),
         intelRow("auto_send", "off", "ok"),
         intelRow("whatsapp_send", "you approve each one")),
-      node("p", "task-meta", "Real WhatsApp is not connected. When it is, Account 2 stays view only: NOVA does not read, store or summarise it, and never sends from it."));
+      node("p", "task-meta", settings.whatsapp.demo || settings.whatsapp.customer
+        ? "Real WhatsApp is not connected. An account left view only is never read, stored or summarised, and nothing is ever sent from it."
+        : "WhatsApp accounts are linked through your own bridge. NOVA reads only chats you open, sends only what you confirm, and never touches an account left view only."));
   } catch (err) {
     body.replaceChildren(node("p", "task-meta", err.message));
   }
