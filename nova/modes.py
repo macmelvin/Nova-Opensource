@@ -75,6 +75,10 @@ class Preferences:
                 proof[name] = time.strftime("%Y-%m-%d")
                 self._write(data)
 
+    def proof_on(self, name):
+        proof = self._read().get("proof")
+        return proof.get(name) if isinstance(proof, dict) else None
+
     def proven(self, name):
         proof = self._read().get("proof")
         return isinstance(proof, dict) and name in proof

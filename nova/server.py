@@ -806,6 +806,8 @@ class Handler(BaseHTTPRequestHandler):
             results = self.server.web.search(query)
         except websearch.WebError as err:
             return self._error(err.code, str(err))
+        if results:
+            self.server.preferences.prove("web")  # a real search worked (a date, nothing else)
         if not results:
             fixed = (websearch.NO_RESULTS_ZH if re.search(r"[\u4e00-\u9fff]", text)
                      else websearch.NO_RESULTS)

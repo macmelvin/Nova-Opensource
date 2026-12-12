@@ -826,3 +826,20 @@ class ChatGPTKeyTest(AccountsTest):
         nova = self.nova(customer=True)
         self.assertEqual(nova.call("/api/chatgpt", {"message": "hi"})[0], 403)
         self.assertEqual(nova.call("/api/accounts/openaikey", {"key": self.KEY, "passcode": PASS})[0], 403)
+
+
+class ComposeTest(AccountsTest):
+    def test_typed_reply_is_a_draft_that_still_needs_the_normal_approval_to_send(self):
+        nova = self.nova()
+        ov = nova.call("/api/wa", method="GET")[1]["accounts"][0]
+        ask = {"account": ov["id"], "chat": ov["chats"][0]["id"]}
+        self.assertEqual(nova.call("/api/wa/compose", dict(ask, text="Yes, 7pm"))[0], 403)  # chat not ticked
+        nova.call("/api/wa/select", dict(ask, allowed=True))
+        self.assertEqual(nova.call("/api/wa/compose", dict(ask, text="  "))[0], 400)
+        status, draft = nova.call("/api/wa/compose", dict(ask, text="  Yes, 7pm  "))
+        self.assertEqual((status, draft["text"], draft["by_owner"], draft["status"]), (200, "Yes, 7pm", True, "draft"))
+        target = dict(ask, draft=draft["id"])
+        self.assertEqual(nova.call("/api/wa/send", dict(target, text="Yes, 7pm", approval="forged"))[0], 403)
+        preview = nova.call("/api/wa/approve", dict(target, text="Yes, 7pm"))[1]
+        status, sent = nova.call("/api/wa/send", dict(target, text=preview["text"], approval=preview["approval"]))
+        self.assertEqual((status, sent["status"]), (200, "sent"))

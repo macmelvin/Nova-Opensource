@@ -96,6 +96,7 @@ async function loadHealth() {
   ]);
 
   $("health-cards").replaceChildren(services, devices, computer, model, app, history);
+  healthAutoTest(data);
 
   // Don't overwrite a number while it is being typed.
   if (!$("health-limits").contains(document.activeElement)) {
@@ -110,6 +111,16 @@ async function loadHealth() {
       return label;
     }));
   }
+}
+
+// Email and calendar are read once, read-only, the first time this page opens in a session (nothing is sent or kept).
+let healthAutoTested = false;
+async function healthAutoTest(data) {
+  if (healthAutoTested) return;
+  const waiting = (data.services || []).some((s) => ["email", "calendar"].includes(s.id) && s.state === "untested");
+  if (!waiting) return;
+  healthAutoTested = true;
+  try { await healthCall("connections"); await loadHealth(); } catch { /* the button still works */ }
 }
 
 $("health-refresh").onclick = () => waRun($("health-refresh"), loadHealth);

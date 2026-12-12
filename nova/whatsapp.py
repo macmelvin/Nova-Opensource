@@ -404,6 +404,8 @@ class WhatsApp:
                 state = self._load(key, account["id"])
                 chats = [dict(c, selected=c["id"] in state["selected"])
                          for c in self.connector.chats(account["id"])]
+                if chats and not self.connector.synthetic and not account.get("restricted"):
+                    self.proof("whatsapp")  # a real account answered with its chats
                 for c in chats:
                     marker = state.get("seen", {}).get(c["id"])
                     if marker:
@@ -498,6 +500,20 @@ class WhatsApp:
             self._selected(state, account, chat)
             draft.update(text=text, note=note, wish=wish, by_owner=False,
                          checks=checks.unsupported(text, messages, wish))
+            state["drafts"][draft["id"]] = draft
+            self._save(key, account, state)
+            return draft
+
+    def compose(self, key, account, chat, text):
+        """A message you typed yourself. It is a draft like any other, so every send check still applies."""
+        if not isinstance(text, str) or not 0 < len(text.strip()) <= MAX_TEXT:
+            raise WhatsAppError("A message must be 1 to %d characters." % MAX_TEXT)
+        with self.lock:
+            state = self._load(key, account)
+            self._selected(state, account, chat)
+            draft = {"id": secrets.token_hex(8), "account": account, "chat": chat, "status": "draft",
+                     "created": time.time(), "text": text.strip(), "note": "", "wish": "",
+                     "by_owner": True, "checks": []}
             state["drafts"][draft["id"]] = draft
             self._save(key, account, state)
             return draft
@@ -651,6 +667,8 @@ def handle(service, key, engine, operation, body):
         return {"summary": service.summary(key, engine, account, chat or None)}
     if operation == "suggest":
         return service.suggest(key, engine, account, chat, body.get("wish", ""), draft or None)
+    if operation == "compose":
+        return service.compose(key, account, chat, body.get("text"))
     if operation == "edit":
         return service.edit(key, account, chat, draft, body.get("text"))
     if operation == "delete":

@@ -1,6 +1,7 @@
 /* WhatsApp tab. Message text is only ever inserted with textContent: no HTML, no links. */
 let waAccounts = [];
 let waSettingsOpen; // undefined until the first draw
+let waAllOpen = false;
 let waOpen = null; // {account, chat} of the conversation on screen
 
 const waCall = async (operation, body = {}) =>
@@ -145,8 +146,7 @@ function accountBox(account) {
   if (!account.chats.length) box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first."));
   const quiet = (c) => !c.unread;  // only unread chats are listed
   if (account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "No new messages."));
-  for (const chat of account.chats) {
-    if (quiet(chat)) continue;
+  const chatRow = (chat) => {
     const row = node("div", "wa-row");
     const allow = node("input");
     allow.type = "checkbox";
@@ -172,11 +172,27 @@ function accountBox(account) {
     });
     open.title = chat.selected ? "Open this conversation" : "Open this conversation (this also lets NOVA read it; untick to stop)";
     row.append(allow, open, node("span", "note", chat.unread ? `${chat.unread} unread` : ""));
-    if (chat.selected && chat.unread) row.append(waButton("Quick reply", async () => {
-      await waCall("suggest", { account: account.id, chat: chat.id, wish: "" });
-      await openWaChat(account.id, chat.id);
-    }));
-    box.append(row);
+    return row;
+  };
+  for (const chat of account.chats) if (!quiet(chat)) box.append(chatRow(chat));
+  // Every conversation is still here when you want to read its history: folded away so the page stays short.
+  if (account.chats.length) {
+    const all = node("details", "wa-settings");
+    all.open = waAllOpen;
+    all.addEventListener("toggle", () => { waAllOpen = all.open; });
+    all.append(node("summary", "", `All chats (${account.chats.length}) · click one to read its history`));
+    const filter = node("input");
+    filter.placeholder = "Find a chat by name";
+    filter.setAttribute("aria-label", "Find a chat by name");
+    const list = node("div");
+    const fill = () => {
+      const q = filter.value.trim().toLowerCase();
+      list.replaceChildren(...account.chats.filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 200).map(chatRow));
+    };
+    filter.oninput = fill;
+    fill();
+    all.append(filter, list);
+    box.append(all);
   }
   return box;
 }
@@ -189,24 +205,28 @@ async function openWaChat(accountId, chatId) {
   const ids = { account: accountId, chat: chatId };
   const pane = $("wa-chat");
   pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label}`));
-  for (const m of data.messages) {
-    const el = node("div", `wa-msg${m.mine ? " mine" : ""}`);
-    el.append(node("div", "note", `${m.sender} · ${m.time}`), node("div", "", m.text));
-    if (m.hidden_from_ai) el.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
-    pane.append(el);
-  }
-  const wish = node("input");
-  wish.placeholder = "Optional: what you want to say, e.g. yes, 7pm is fine";
-  wish.maxLength = 500;
-  wish.setAttribute("aria-label", "What you want to say");
-  const suggest = waButton("Suggest a reply", async () => {
-    suggest.textContent = "Writing…";
+  // Type and send straight away (what you type is the exact text sent). Newest messages come first.
+  const reply = node("input");
+  reply.placeholder = "Type your reply and press Send";
+  reply.maxLength = 2000;
+  reply.setAttribute("aria-label", "Your reply");
+  const sendNow = waButton("Send", async () => {
+    const text = reply.value.trim();
+    if (!text) return;
+    sendNow.disabled = true;  // one press, one message
     try {
-      await waCall("suggest", { ...ids, wish: wish.value });
-      await openWaChat(accountId, chatId);
-    } finally { suggest.textContent = "Suggest a reply"; }
+      const draft = await waCall("compose", { ...ids, text });
+      const target = { ...ids, draft: draft.id };
+      const preview = await waCall("approve", { ...target, text: draft.text });
+      await waCall("send", { ...target, text: preview.text, approval: preview.approval });
+      showError("");
+    } catch (err) { showError(err.message); }
+    await loadWhatsApp().catch((err) => showError(err.message));
+    await openWaChat(accountId, chatId).catch((err) => showError(err.message));
   });
-  pane.append(wish, suggest);
+  reply.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); sendNow.click(); } };
+  const wish = reply;  // used by drafts made earlier
+  pane.append(reply, sendNow);
   // Deleting removes this computer's saved copy only (not the phone, not WhatsApp), so it asks twice.
   const del = waButton("Delete messages…", async () => {
     const sure = node("div", "wa-draft");
@@ -224,6 +244,12 @@ async function openWaChat(accountId, chatId) {
   });
   pane.append(del);
   for (const draft of data.drafts.slice().reverse()) pane.append(draftBox(draft, ids, wish));
+  for (const m of data.messages.slice().reverse()) {
+    const el = node("div", `wa-msg${m.mine ? " mine" : ""}`);
+    el.append(node("div", "note", `${m.sender} · ${m.time}`), node("div", "", m.text));
+    if (m.hidden_from_ai) el.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
+    pane.append(el);
+  }
 }
 
 const WA_STATUS = { draft: "Draft, not sent", sending: "Sending…", sent: "Sent", failed: "Failed", unknown: "Unknown" };

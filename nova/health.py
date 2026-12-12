@@ -267,6 +267,9 @@ class Health:
     def _whatsapp(self):
         if self.server.wa.connector.synthetic:
             return _service("whatsapp", "WhatsApp", DEMO, "Made-up messages. No real number is paired.")
+        day = self.server.preferences.proof_on("whatsapp")
+        if day:
+            return _service("whatsapp", "WhatsApp", OK, "Linked and listing chats (last confirmed %s)." % day)
         return _service("whatsapp", "WhatsApp", UNTESTED, "A connector is set up.")
 
     def _remote(self):
@@ -295,8 +298,11 @@ class Health:
     def _web(self):
         if not self.server.web.provider():
             return _service("web", "Web search", UNSET, "No search service is set up.")
+        day = self.server.preferences.proof_on("web")
+        if day:
+            return _service("web", "Web search", OK, "A real search worked (last confirmed %s)." % day)
         return _service("web", "Web search", UNTESTED,
-                        "Set up. Not tested here, so that nothing is sent.")
+                        "Set up. Not tested here, so that nothing is sent. It turns Working after your first real search.")
 
     def _voice(self):
         status = self.server.voice.status()
