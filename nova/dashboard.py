@@ -86,7 +86,7 @@ def overview(server):
         {"name": "Signed updates", "state": "ok" if updates_ok else "warn",
          "detail": "Updates are checked against the owner's key" if updates_ok else "This copy cannot verify updates"},
         {"name": "Real WhatsApp bridges", "state": "off" if not added else "warn",
-         "detail": "None added" if not added else "%d added (unofficial; suspension risk)" % len(added)},
+         "detail": "None added" if not added else "%d added" % len(added)},
     ]
     return {
         "overall": snap["overall"], "version": __version__,

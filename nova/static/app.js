@@ -108,7 +108,46 @@ function showEmpty() {
   const hour = new Date().getHours();
   el.querySelector(".greeting").textContent = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}.`;
   $("messages").replaceChildren(el);
+  wireHub(el);
+  refreshHub();
 }
+
+// The orb with its three connection nodes. A node opens that connection's page. Once a service is really connected,
+// its sidebar entry is tucked away (the node still opens it), and the node glows. Demo data is shown as not connected.
+let hubState = null;
+function applyHub() {
+  const s = hubState;
+  if (!s) return;
+  const state = {
+    email: s.email.demo ? "demo" : "on",
+    calendar: s.calendar.demo ? "demo" : "on",
+    whatsapp: s.whatsapp.customer ? "off" : s.whatsapp.demo ? "demo" : "on",
+  };
+  for (const key of Object.keys(state)) {
+    $(`tab-${key}`).hidden = state[key] === "on" || state[key] === "off";  // connected (or not part of this edition): out of the sidebar
+    for (const el of document.querySelectorAll(`[data-hub="${key}"]`)) {
+      el.hidden = state[key] === "off";
+      el.dataset.state = state[key];
+      el.title = `${key[0].toUpperCase()}${key.slice(1)}: ${state[key] === "on" ? "connected. Click to open" : "not connected yet (demo data). Click to connect"}`;
+    }
+    for (const line of document.querySelectorAll(`[data-line="${key}"]`)) {
+      line.dataset.state = state[key];
+      line.style.display = state[key] === "off" ? "none" : "";
+    }
+  }
+  const label = document.querySelector(".nav-label");
+  const group = ["whatsapp", "email", "calendar"].map((k) => $(`tab-${k}`));
+  if (label && label.textContent.includes("Accounts")) label.hidden = group.every((b) => b.hidden);
+}
+function wireHub(root) {
+  for (const button of root.querySelectorAll("[data-hub]")) button.onclick = () => showView(button.dataset.hub);
+  applyHub();
+}
+async function refreshHub() {
+  try { hubState = await (await fetch("/api/settings")).json(); applyHub(); } catch { /* locked: try again after unlock */ }
+}
+refreshHub();
+setInterval(refreshHub, 60000);
 
 async function refreshList() {
   const chats = await (await api("/api/conversations")).json();
@@ -392,3 +431,5 @@ async function openChatGPT(text) {
     if (v.customer) { button.hidden = true; always.checked = false; always.closest("label").hidden = true; refresh(); }
   }).catch(() => {});
 })();
+
+wireHub(document.querySelector(".hub-mini"));  // the small buttons in the chat header work from every conversation

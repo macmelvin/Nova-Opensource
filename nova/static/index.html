@@ -49,6 +49,7 @@
       <span class="mini-orb" aria-hidden="true"></span>
       <h1 id="title">New chat</h1>
       <span id="orb-state" class="orb-state" aria-live="polite"></span>
+      <span class="hub-mini" role="group" aria-label="Connections"><button type="button" data-hub="email" title="Email">✉</button><button type="button" data-hub="calendar" title="Calendar">▦</button><button type="button" data-hub="whatsapp" title="WhatsApp">✆</button></span>
       <span id="engine-pill" class="pill" title="The AI runs on this computer">Local</span>
       <span id="actions">
         <button id="rename" type="button" hidden>Rename</button>
@@ -434,7 +435,15 @@
   </dialog>
   <template id="welcome-template">
     <div class="empty welcome">
-      <div class="hero-orb" aria-hidden="true"><span>NOVA</span></div>
+      <div class="orb-hub" role="group" aria-label="Connections">
+        <svg class="hub-lines" viewBox="0 0 520 250" preserveAspectRatio="none" aria-hidden="true">
+          <line data-line="email" x1="260" y1="135" x2="260" y2="32"/>
+          <line data-line="calendar" x1="260" y1="135" x2="62" y2="135"/>
+          <line data-line="whatsapp" x1="260" y1="135" x2="458" y2="135"/>
+        </svg>
+        <div class="hero-orb" aria-hidden="true"><span>NOVA</span></div>
+        <button type="button" class="hub-node" data-hub="email" style="left:50.00%;top:12.80%" title="Email"><span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg><i class="hub-dot"></i></span><span class="hub-label">Email</span></button><button type="button" class="hub-node" data-hub="calendar" style="left:11.92%;top:54.00%" title="Calendar"><span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><i class="hub-dot"></i></span><span class="hub-label">Calendar</span></button><button type="button" class="hub-node" data-hub="whatsapp" style="left:88.08%;top:54.00%" title="WhatsApp"><span class="hub-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><i class="hub-dot"></i></span><span class="hub-label">WhatsApp</span></button>
+      </div>
       <h2 class="greeting">Hello.</h2>
       <p>How can NOVA help? Everything stays on this computer.</p>
       <div class="tiles">

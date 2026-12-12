@@ -105,9 +105,9 @@ async function loadSettings() {
       ? settingRow("WhatsApp", "Off in customer installations.", "", "none")
       : s.whatsapp.demo
         ? settingRow("WhatsApp", "Made-up messages. No real number is connected and nothing is sent.",
-            "Optional: add your accounts in the WhatsApp screen (they need a bridge you set up, and WhatsApp may suspend a number).", "demo")
+            "Optional: add your accounts in the WhatsApp screen (they need a bridge you set up).", "demo")
         : settingRow("WhatsApp", `${s.whatsapp.accounts} account(s) linked through your own bridge${s.whatsapp.view_only ? ` · ${s.whatsapp.view_only} view only` : ""}`,
-            "NOVA reads only the chats you open and sends only what you confirm. WhatsApp may suspend a number linked this way.", "ok"),
+            "NOVA reads only the chats you open and sends only what you send.", "ok"),
     group("Not available yet"),
     ...(s.limits || []).map((l) => settingRow(l.feature, l.why, "", "none")),
     node("p", "task-meta", `Version ${s.build}`),

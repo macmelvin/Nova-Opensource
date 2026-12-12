@@ -74,10 +74,14 @@ async function loadDashboard() {
   const limits = dashPanel("Restrictions", ...d.restrictions.map((x) => dashRow(x.text, dashDot(x.enforced ? "ok" : "off", x.enforced ? "Enforced" : "Off"))));
   const flowBox = (title, sub, state) => { const b = node("div", "flow-box"); b.append(node("b", "", title), node("small", "task-meta", sub), dashDot(state)); return b; };
   const acc = c.accounts.slots || [];
-  const a1 = acc.find((s) => !s.restricted), a2 = acc.find((s) => s.restricted);
   const col = node("div", "flow-col");
-  col.append(flowBox("WhatsApp · Account 1", a1 && a1.added ? "Through your own bridge" : "Not linked", a1 && a1.added ? (a1.bridge_running ? "ok" : "warn") : "off"),
-    flowBox("WhatsApp · Account 2", "View only · never read by AI", "off"));
+  // Each number as it really is now, including whether you switched read and reply on for Account 2.
+  for (const slot of acc) {
+    const text = !slot.added ? "Not linked"
+      : slot.restricted ? "View only · never read by AI"
+      : slot.id === "account_2" ? "Read and reply (switched on by you)" : "Through your own bridge";
+    col.append(flowBox(`WhatsApp · ${slot.label}`, text, !slot.added || slot.restricted ? "off" : slot.bridge_running ? "ok" : "warn"));
+  }
   const arrow = () => node("span", "flow-arrow", "→");
   const flow = dashPanel("How it works", node("p", "task-meta", "Messages reach NOVA only through accounts you add. The AI is Qwen on this computer; nothing goes to a cloud AI."));
   const row = node("div", "flow");
