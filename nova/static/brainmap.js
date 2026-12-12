@@ -53,7 +53,7 @@ function mapLink(g, from, to, state, id, bend = 0) {
 async function drawBrainMap() {
   const host = $("brain-map");
   let settings, personal, business = null;
-  try { settings = await (await api("/api/settings")).json(); } catch { host.replaceChildren(); return; }
+  try { settings = await (await api("/api/settings")).json(); } catch (err) { throw new Error(`settings: ${err.message}`); }
   const status = async (workspace) => { try { return await (await send("POST", "/api/brain/status", { workspace })).json(); } catch { return null; } };
   [personal, business] = await Promise.all([status("personal"), status("business")]);
 

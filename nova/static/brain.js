@@ -76,7 +76,7 @@ async function loadWorkspaces() {
 }
 
 async function loadBrain() {
-  drawBrainMap().catch(() => {});  // the map never blocks the folder list
+  drawBrainMap().catch((err) => $("brain-map").replaceChildren(node("p", "task-meta", `The map could not load: ${err.message}`)));  // never blocks the folder list
   await loadWorkspaces();
   const shown = workspace();
   const status = await brainCall("status");
