@@ -81,6 +81,7 @@ async function loadBrain() {
   const shown = workspace();
   const status = await brainCall("status");
   if (shown !== workspace()) return; // you switched while it loaded
+  $("brain-manage").open = !status.folders.length;  // once a folder is added, the folder controls tuck away
   $("brain-summary").textContent = status.folders.length
     ? `${status.files} files · ${status.passages} passages indexed`
     : "No folders approved yet.";

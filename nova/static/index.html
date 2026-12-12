@@ -158,6 +158,8 @@
     <header><h1 class="heading">AI Brain</h1><span id="brain-summary" class="note"></span><button id="brain-refresh" type="button">Refresh index</button></header>
     <div class="brain-body">
       <div id="brain-map" aria-label="Map of your brains and connections"></div>
+      <details id="brain-manage" open>
+        <summary class="task-meta">Manage workspaces and folders</summary>
       <div class="brain-row">
         <label class="inline" for="brain-workspace">Workspace</label>
         <select id="brain-workspace"><option value="personal">Personal</option></select>
@@ -176,6 +178,7 @@
       <p class="hint">NOVA only reads folders you add here, and never changes them. Markdown, text, CSV, HTML, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and PDF. The index of your files stays on this computer, unencrypted.</p>
       <div id="brain-folders"></div>
       <details id="brain-skipped" hidden></details>
+      </details>
       <form id="brain-search-form" class="brain-row">
         <input id="brain-query" maxlength="500" placeholder="Search your documents · 搜索文件" aria-label="Search documents">
         <button type="submit">Search</button>
