@@ -347,3 +347,17 @@ showEmpty();
 refreshList().catch((err) => showError(err.message));
 checkStatus();
 setInterval(checkStatus, 15000);
+
+
+// "Ask ChatGPT": your own click opens chatgpt.com in the browser with the typed message. NOVA sends nothing itself,
+// adds no memory or documents, and needs no key. Hidden in customer installations.
+(() => {
+  const button = $("ask-chatgpt");
+  button.onclick = () => {
+    const text = $("input").value.trim();
+    if (!text) { showError("Type your message first, then press Ask ChatGPT."); return; }
+    showError("");
+    window.open("https://chatgpt.com/?q=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+  };
+  fetch("/api/version").then((r) => r.json()).then((v) => { if (v.customer) button.hidden = true; }).catch(() => {});
+})();
