@@ -56,6 +56,7 @@ FILES = {
     "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
     "/intel.js": ("intel.js", "text/javascript; charset=utf-8"),
+    "/brainmap.js": ("brainmap.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
