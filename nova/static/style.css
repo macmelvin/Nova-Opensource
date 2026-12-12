@@ -477,3 +477,6 @@ nav { flex: none; overflow: visible; }
 /* WhatsApp account setup: one field per line */
 #wa-bridge input[type="number"], #wa-bridge input[type="password"], #wa-bridge input[type="text"] { display: block; width: min(420px, 100%); margin: 6px 0; }
 #wa-bridge button { display: block; margin: 8px 0 18px; }
+
+.wa-settings { margin:22px 0; border-top:1px solid var(--line, rgba(128,128,128,.25)); padding-top:10px; }
+.wa-settings > summary { cursor:pointer; color:var(--muted, #8a8a99); font-size:13px; padding:6px 0; }

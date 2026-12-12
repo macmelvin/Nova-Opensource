@@ -1,5 +1,6 @@
 /* WhatsApp tab. Message text is only ever inserted with textContent: no HTML, no links. */
 let waAccounts = [];
+let waSettingsOpen; // undefined until the first draw
 let waOpen = null; // {account, chat} of the conversation on screen
 
 const waCall = async (operation, body = {}) =>
@@ -92,7 +93,15 @@ async function drawBridge() {
     row.append(b);
   }
   note.append(row);
-  area.replaceChildren(card, note);
+  // Setup, risk text, names, access and notifications live in one folded panel so the page stays about messages.
+  const details = document.createElement("details");
+  details.className = "wa-settings";
+  const summary = document.createElement("summary");
+  summary.textContent = "Account settings, names and notifications";
+  details.append(summary, card, note);
+  details.open = waSettingsOpen === undefined ? !b.slots.some((s) => s.added) : waSettingsOpen;
+  details.ontoggle = () => { waSettingsOpen = details.open; };
+  area.replaceChildren(details);
 }
 
 async function loadWhatsApp() {
@@ -128,7 +137,8 @@ let waShowAll = false;
 function accountBox(account) {
   const box = node("div", "wa-account");
   box.dataset.waAccount = account.id;
-  box.append(node("h3", "", `${account.label} · ${account.number}`));
+  box.append(node("h3", "", account.label));
+  if (account.number === "bridge not started") box.append(node("p", "warn", "Bridge not running. Start it in its Terminal tab."));
   const out = node("div", "wa-summary");
   if (account.restricted) {
     box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
@@ -143,8 +153,8 @@ function accountBox(account) {
   const quiet = (c) => !account.restricted && !c.unread;
   const hidden = account.chats.filter(quiet).length;
   if (hidden) {
-    const more = waButton(waShowAll ? "Show only unread" : `Show ${hidden} quiet chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
-    box.append(node("p", "task-meta", "Showing chats with unread messages. Click one to read its thread: it is marked read and leaves this list, and NOVA may read it from then on (untick to stop)."), more);
+    const more = waButton(waShowAll ? "Show only unread" : `All ${hidden} other chats`, async () => { waShowAll = !waShowAll; await loadWhatsApp(); });
+    box.append(node("p", "task-meta", "Click a chat to read it. It is marked read and leaves this list."), more);
   }
   if (!waShowAll && account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "Nothing unread."));
   for (const chat of account.chats) {
