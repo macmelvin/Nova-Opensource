@@ -112,12 +112,22 @@ async function loadWhatsApp() {
   $("wa-note").textContent = data.synthetic ? "Made-up messages. No real number is connected and nothing is sent."
     : "Real accounts through your own bridge. NOVA reads only the conversations you tick and sends only what you confirm.";
   $("wa-ready").hidden = false;
+  $("wa-accounts").after($("wa-chat"));  // park the thread outside the list while it is redrawn
   $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
+  placeWaChat();
+}
+
+// The open conversation sits right under the account it belongs to, not under the last account.
+function placeWaChat() {
+  const pane = $("wa-chat");
+  const box = waOpen && document.querySelector(`[data-wa-account="${waOpen.account}"]`);
+  if (box) box.after(pane); else $("wa-accounts").after(pane);
 }
 
 let waShowAll = false;
 function accountBox(account) {
   const box = node("div", "wa-account");
+  box.dataset.waAccount = account.id;
   box.append(node("h3", "", `${account.label} · ${account.number}`));
   const out = node("div", "wa-summary");
   if (account.restricted) {
@@ -176,10 +186,11 @@ function accountBox(account) {
 async function openWaChat(accountId, chatId) {
   const data = await waCall("messages", { account: accountId, chat: chatId });
   waOpen = { account: accountId, chat: chatId };
+  placeWaChat();
   const { account, chat } = waName(accountId, chatId);
   const ids = { account: accountId, chat: chatId };
   const pane = $("wa-chat");
-  pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label} ${account.number}`));
+  pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label}`));
   const summary = node("div", "wa-summary");
   pane.append(waButton("Summarise this conversation", async () => {
     summary.textContent = "Thinking…";
