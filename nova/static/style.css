@@ -602,3 +602,4 @@ main { contain:inline-size; max-width:100%; }
 #brain-view .brain-body { padding-left:18px; padding-right:18px; }
 #brain-view .hint { padding-left:0; padding-right:0; }
 .bm-wrap { grid-template-columns:minmax(0, 1fr) 300px; }
+.bm-side { max-height:none; overflow:visible; }

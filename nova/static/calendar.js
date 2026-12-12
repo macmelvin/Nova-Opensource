@@ -74,13 +74,11 @@ async function loadCalendar() {
   const days = [...new Set(data.upcoming.map((e) => e.start.slice(0, 10)))];
   cards.push(...days.map((day) => eventCard(dayName(day), data.upcoming.filter((e) => e.start.startsWith(day)), "")));
   if (!days.length) cards.push(eventCard("Next 14 days", [], "Nothing coming up."));
-  const gt = await googleTasksCard(data.today_date);
-  if (gt) cards.splice(data.conflicts.length ? 1 : 0, 0, gt);
   $("cal-list").replaceChildren(...cards);
 }
 
 // Google tasks (read-only). Shown only once Google Tasks is connected in Setup; failures show nothing here.
-async function googleTasksCard(today) {
+async function googleTasksCard(today, within = null) {
   let data;
   try { data = await (await api("/api/gtasks/tasks")).json(); }
   catch (err) {
@@ -90,9 +88,13 @@ async function googleTasksCard(today) {
     return card;
   }
   const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
+  if (within !== null) {  // Today: what is overdue, due today, or due in the next `within` days
+    const last = new Date(Date.now() + within * 86400000).toLocaleDateString("sv-SE");
+    data.tasks = data.tasks.filter((t) => t.due && t.due <= last);
+  }
   const card = node("section", "brief-card");
   card.append(node("h2", "", `Google Tasks (${data.tasks.length})`));
-  if (!data.tasks.length) card.append(node("p", "task-meta", "No open Google tasks in the next 14 days."));
+  if (!data.tasks.length) card.append(node("p", "task-meta", within !== null ? "No Google tasks due today or tomorrow." : "No open Google tasks in the next 14 days."));
   const list = node("ul");
   for (const task of data.tasks) {
     const row = node("li", "brief-item"), body = node("div", "task-body");

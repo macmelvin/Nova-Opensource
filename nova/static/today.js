@@ -89,6 +89,7 @@ async function loadInboxBrief() {
 
 async function loadToday() {
   loadInboxBrief();
+  loadTodayGoogleTasks();
   loadAgenda(); // not awaited: a slow mail server must not delay the tasks
   const data = await (await api("/api/briefing")).json();
   $("today-date").textContent = `${data.date_text} · ${data.time} Singapore time`;
@@ -155,3 +156,9 @@ $("brief-form").onsubmit = (event) => { event.preventDefault(); saveBriefingTime
 $("brief-on").onchange = saveBriefingTime;
 $("tab-today").onclick = () => showView("today");
 setInterval(() => { if (!$("today-view").hidden) loadToday().catch(() => {}); }, 30000);
+
+// Google tasks under Today (read-only). Nothing shows until Google Tasks is connected in Setup.
+async function loadTodayGoogleTasks() {
+  const card = await googleTasksCard(new Date().toLocaleDateString("sv-SE"), 1);
+  $("today-gtasks").replaceChildren(...(card ? [card] : []));
+}

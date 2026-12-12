@@ -32,7 +32,9 @@ function mapNode(g, cx, cy, r, label, sub, state, onClick, hue) {
   const node = svgEl("g", { class: `bm-node ${state}`, tabindex: 0, role: "button", "aria-label": `${label}: ${sub}` });
   node.append(svgEl("circle", { cx, cy, r: r + 7, class: "bm-halo" }));
   node.append(svgEl("circle", { cx, cy, r, class: "bm-disc", stroke: hue ? `hsl(${hue} 85% 62%)` : "" }));
-  node.append(svgEl("text", { x: cx, y: cy + 4, class: "bm-label" }, label));
+  const words = label.split(" ");  // two short lines fit inside the circle
+  if (words.length > 1) words.forEach((w, i) => node.append(svgEl("text", { x: cx, y: cy + (i ? 10 : -2), class: "bm-label" }, w)));
+  else node.append(svgEl("text", { x: cx, y: cy + 4, class: "bm-label" }, label));
   node.append(svgEl("text", { x: cx, y: cy + r + 18, class: "bm-sub" }, sub));
   node.onclick = onClick;
   node.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
@@ -70,7 +72,7 @@ async function drawBrainMap() {
     gtasks: accounts.gtasks && accounts.gtasks.connected ? "on" : "off",
   };
   const sub = {
-    calendar: settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · change asks first" : "read-only",
+    calendar: settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · asks first" : "read-only",
     email: settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`,
     whatsapp: wa.customer ? "off in this edition" : wa.demo ? "demo data" : `${wa.accounts} linked${wa.view_only ? ` · ${wa.view_only} view only` : ""}`,
     auto: "runs while NOVA is open",
@@ -80,7 +82,7 @@ async function drawBrainMap() {
   };
   const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : "no folders yet");
 
-  const svg = svgEl("svg", { viewBox: "0 0 900 640", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
+  const svg = svgEl("svg", { viewBox: "0 0 900 690", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
   const defs = svgEl("defs");
   for (const hue of [215, 300, 42]) {
     const glow = svgEl("radialGradient", { id: `glow-${hue}` });
@@ -103,7 +105,7 @@ async function drawBrainMap() {
   const links = svgEl("g"), orbs = svgEl("g"), nodes = svgEl("g");
   mapLink(links, NOVA, PERSONAL, "on", "l-np", -30);
   mapLink(links, NOVA, BUSINESS, "on", "l-nb", 30);
-  const personalAgents = [["calendar", "CALENDAR", [70, 510], "calendar"], ["whatsapp", "WHATSAPP", [170, 590], "whatsapp"], ["tasks", "SMART TASKS", [285, 590], "tasks"], ["gtasks", "GOOGLE TASKS", [385, 510], state.gtasks === "on" ? "calendar" : "setup"]];
+  const personalAgents = [["calendar", "CALENDAR", [90, 510], "calendar"], ["whatsapp", "WHATSAPP", [170, 590], "whatsapp"], ["tasks", "SMART TASKS", [285, 590], "tasks"], ["gtasks", "GOOGLE TASKS", [385, 510], state.gtasks === "on" ? "today" : "setup"]];
   const businessAgents = [["email", "EMAIL", [535, 500], "email"], ["auto", "AUTOMATION", [665, 570], "auto"], ["chatgpt", "ASK CHATGPT", [805, 520], "chat"]];
   personalAgents.forEach(([k, , p]) => mapLink(links, PERSONAL, p, state[k] === "on" ? "on" : "idle", `l-p-${k}`, k === "calendar" ? -20 : 10));
   businessAgents.forEach(([k, , p]) => mapLink(links, BUSINESS, p, state[k] === "on" ? "on" : "idle", `l-b-${k}`, k === "chatgpt" ? 20 : -10));
@@ -126,7 +128,8 @@ async function drawBrainMap() {
 
   const hue = { on: 150, demo: 42, off: 215 };
   for (const [k, label, [x, y], view] of [...personalAgents, ...businessAgents]) {
-    mapNode(nodes, x, y, 36, label, sub[k], state[k], () => showView(view), hue[state[k]]);
+    const open = k === "chatgpt" ? () => { showView("chat"); setTimeout(() => $("always-chatgpt").focus(), 80); } : () => showView(view);
+    mapNode(nodes, x, y, 36, label, sub[k], state[k], open, hue[state[k]]);
   }
   svg.append(links, orbs, nodes);
 

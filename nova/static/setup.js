@@ -386,13 +386,13 @@ async function suChatGPT(data) {
 // Google Tasks (read-only). You make a free Google client ID yourself, so NOVA never holds anyone else's keys.
 async function suGoogleTasks(data) {
   const card = bkCard("Google Tasks (optional, read-only)",
-    bkText("Shows your Google tasks in Calendar. NOVA can only read them, never change or complete them. You sign in on Google's own page; NOVA stores the sign-in encrypted on this computer.", ""));
+    bkText("Shows your Google tasks under Today. NOVA can only read them, never change or complete them. You sign in on Google's own page; NOVA stores the sign-in encrypted on this computer.", ""));
   if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
   let a;
   try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
   const g = a.gtasks;
   if (g.connected) {
-    card.append(bkText("Connected. Your Google tasks now show in Calendar.", ""),
+    card.append(bkText("Connected. Your Google tasks now show under Today.", ""),
       bkRow(waButton("Disconnect", async () => { try { await acCall("gtasksremove"); await loadSetup(); } catch (err) { showError(err.message); } })));
     return card;
   }
