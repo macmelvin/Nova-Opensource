@@ -263,6 +263,7 @@ $("form").onsubmit = (event) => {
   event.preventDefault();
   const text = $("input").value.trim();
   if (!text || controller) return;
+  if ($("always-chatgpt").checked) { openChatGPT(text); return; }  // your tick: this message goes to ChatGPT, not Qwen
   hush();
   voiceStatus("");
   if (TASK_TRIGGER.test(text)) addTaskFromChat(text);
@@ -349,15 +350,25 @@ checkStatus();
 setInterval(checkStatus, 15000);
 
 
-// "Ask ChatGPT": your own click opens chatgpt.com in the browser with the typed message. NOVA sends nothing itself,
-// adds no memory or documents, and needs no key. Hidden in customer installations.
+// "Ask ChatGPT": your own click (or the "Always ask ChatGPT" tick) opens chatgpt.com in the browser with the typed
+// message. NOVA sends nothing itself, adds no memory or documents, and needs no key. Hidden in customer installations.
+function openChatGPT(text) {
+  showError("");
+  window.open("https://chatgpt.com/?q=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+}
 (() => {
-  const button = $("ask-chatgpt");
+  const button = $("ask-chatgpt"), always = $("always-chatgpt");
+  always.checked = localStorage.getItem("nova-always-chatgpt") === "1";
+  const refresh = () => { $("input").placeholder = always.checked
+    ? "Messages go to ChatGPT (ticked). Untick to use local Qwen." : "Message NOVA · 给 NOVA 发消息"; };
+  always.onchange = () => { localStorage.setItem("nova-always-chatgpt", always.checked ? "1" : "0"); refresh(); };
+  refresh();
   button.onclick = () => {
     const text = $("input").value.trim();
     if (!text) { showError("Type your message first, then press Ask ChatGPT."); return; }
-    showError("");
-    window.open("https://chatgpt.com/?q=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+    openChatGPT(text);
   };
-  fetch("/api/version").then((r) => r.json()).then((v) => { if (v.customer) button.hidden = true; }).catch(() => {});
+  fetch("/api/version").then((r) => r.json()).then((v) => {
+    if (v.customer) { button.hidden = true; always.checked = false; always.closest("label").hidden = true; refresh(); }
+  }).catch(() => {});
 })();
