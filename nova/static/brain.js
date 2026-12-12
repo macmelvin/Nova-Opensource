@@ -185,6 +185,13 @@ loadWorkspaces().catch(() => {});
 // Nothing is sent until the user presses Search, and only the text in this box is sent.
 function confirmSearch(message, web) {
   document.querySelector(".search-card")?.remove();
+  // You ticked "Search the web" and pressed Enter: that is the approval, so it searches at once. NOVA shows what it sent.
+  // The card stays for anything NOVA warns about, and when NOVA suggested a search you did not ask for.
+  if ($("use-web").checked && !web.warning && !controller) {
+    const note = card(`Searched ${web.provider} for “${web.query}”`);
+    note.classList.add("search-note");
+    return ask(message, web.query);
+  }
   const el = card(`Search ${web.provider}? Only this text will be sent:`);
   el.classList.add("search-card");
   const box = node("input");

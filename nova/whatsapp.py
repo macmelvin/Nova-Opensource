@@ -548,6 +548,27 @@ class WhatsApp:
             self._save(key, account, state)
             return {"deleted": deleted}
 
+    def select_many(self, key, account, chats, allowed):
+        """Tick or untick a list of conversations in one go. Unticking forgets their drafts at once."""
+        if not isinstance(chats, list) or len(chats) > 1000 or not all(isinstance(c, str) for c in chats):
+            raise WhatsAppError("Send a list of up to 1000 conversations.")
+        with self.lock:
+            for chat in chats:
+                self._chat_info(account, chat)  # refuses unknown chats and any view-only account
+            state = self._load(key, account)
+            for chat in chats:
+                if allowed:
+                    state["selected"].setdefault(chat, [])
+                else:
+                    state["selected"].pop(chat, None)
+            if not allowed:
+                gone = set(chats)
+                state["drafts"] = {k: d for k, d in state["drafts"].items() if d["chat"] not in gone}
+            self._save(key, account, state)
+            if allowed:
+                self._sync(key, account)
+            return {"changed": len(chats)}
+
     def _revoke(self, draft_id):
         self.approvals = {t: a for t, a in self.approvals.items() if a[2] != draft_id}
 
@@ -667,6 +688,8 @@ def handle(service, key, engine, operation, body):
         return {"summary": service.summary(key, engine, account, chat or None)}
     if operation == "suggest":
         return service.suggest(key, engine, account, chat, body.get("wish", ""), draft or None)
+    if operation == "selectmany":
+        return service.select_many(key, account, body.get("chats"), body.get("allowed") is True)
     if operation == "compose":
         return service.compose(key, account, chat, body.get("text"))
     if operation == "edit":

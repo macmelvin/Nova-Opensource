@@ -843,3 +843,18 @@ class ComposeTest(AccountsTest):
         preview = nova.call("/api/wa/approve", dict(target, text="Yes, 7pm"))[1]
         status, sent = nova.call("/api/wa/send", dict(target, text=preview["text"], approval=preview["approval"]))
         self.assertEqual((status, sent["status"]), (200, "sent"))
+
+
+class SelectManyTest(AccountsTest):
+    def test_tick_and_untick_many(self):
+        nova = self.nova()
+        ov = nova.call("/api/wa", method="GET")[1]["accounts"][0]
+        ids = [c["id"] for c in ov["chats"]]
+        base = {"account": ov["id"]}
+        self.assertEqual(nova.call("/api/wa/selectmany", dict(base, chats=["nope"], allowed=True))[0] // 100, 4)
+        self.assertEqual(nova.call("/api/wa/selectmany", dict(base, chats="all", allowed=True))[0], 400)
+        self.assertEqual(nova.call("/api/wa/selectmany", dict(base, chats=ids, allowed=True))[1]["changed"], len(ids))
+        ticked = lambda: [c["selected"] for c in nova.call("/api/wa", method="GET")[1]["accounts"][0]["chats"]]
+        self.assertTrue(all(ticked()))
+        nova.call("/api/wa/selectmany", dict(base, chats=ids, allowed=False))
+        self.assertFalse(any(ticked()))

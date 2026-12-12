@@ -2,6 +2,7 @@
 let waAccounts = [];
 let waSettingsOpen; // undefined until the first draw
 let waAllOpen = false;
+let waTemp = null; // {account, chat} ticked only because you clicked it to read: closing it unticks it again
 let waOpen = null; // {account, chat} of the conversation on screen
 
 const waCall = async (operation, body = {}) =>
@@ -162,8 +163,10 @@ function accountBox(account) {
     });
     // Clicking a chat is your decision to let NOVA read it: it ticks the chat and opens the thread.
     const open = waButton(chat.name + (chat.group ? " (group)" : ""), async () => {
+      if (waOpen && !(waOpen.account === account.id && waOpen.chat === chat.id)) await waClose();  // the one you left
       if (!chat.selected) {
         await waCall("select", { account: account.id, chat: chat.id, allowed: true });
+        waTemp = { account: account.id, chat: chat.id };
         await loadWhatsApp();
       }
       await openWaChat(account.id, chat.id);  // opening marks it read
@@ -191,10 +194,44 @@ function accountBox(account) {
     };
     filter.oninput = fill;
     fill();
-    all.append(filter, list);
+    // Tick or untick every chat shown (use the name filter to pick a few). Ticking lets NOVA read them, so it asks first.
+    const shown = () => {
+      const q = filter.value.trim().toLowerCase();
+      return account.chats.filter((c) => !q || c.name.toLowerCase().includes(q)).map((c) => c.id);
+    };
+    const bulk = node("div", "row");
+    const tickAll = waButton("Tick all", async () => {
+      const ids = shown();
+      const sure = node("div", "wa-draft");
+      sure.append(node("p", "warn", `Let NOVA read ${ids.length} conversation(s) on ${account.label}? NOVA still sends nothing without you.`));
+      const row = node("div", "row");
+      row.append(waButton("Yes, tick them", async () => { await waCall("selectmany", { account: account.id, chats: ids, allowed: true }); await loadWhatsApp(); }),
+        waButton("Cancel", async () => { sure.remove(); }));
+      sure.append(row);
+      bulk.after(sure);
+    });
+    const untickAll = waButton("Untick all", async () => {
+      await waCall("selectmany", { account: account.id, chats: shown(), allowed: false });
+      if (waOpen?.account === account.id) { waOpen = null; $("wa-chat").replaceChildren(); }
+      await loadWhatsApp();
+    });
+    bulk.append(tickAll, untickAll);
+    all.append(filter, bulk, list);
     box.append(all);
   }
   return box;
+}
+
+// Close the open conversation. If only your click ticked it, it is unticked again (a tick you made yourself stays).
+async function waClose() {
+  const open = waOpen;
+  waOpen = null;
+  $("wa-chat").replaceChildren();
+  if (open && waTemp && waTemp.account === open.account && waTemp.chat === open.chat) {
+    waTemp = null;
+    await waCall("select", { account: open.account, chat: open.chat, allowed: false });
+  }
+  await loadWhatsApp();
 }
 
 async function openWaChat(accountId, chatId) {
@@ -205,6 +242,7 @@ async function openWaChat(accountId, chatId) {
   const ids = { account: accountId, chat: chatId };
   const pane = $("wa-chat");
   pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label}`));
+  pane.append(waButton("Close", () => waClose()));
   // Type and send straight away (what you type is the exact text sent). Newest messages come first.
   const reply = node("input");
   reply.placeholder = "Type your reply and press Send";
