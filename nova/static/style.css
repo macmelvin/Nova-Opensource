@@ -99,6 +99,11 @@ main[aria-busy="true"]::before { content:""; position:absolute; top:55px; left:0
   background:radial-gradient(circle at 35% 30%, #cfe3ff, #3b82f6 55%, #14275c); box-shadow:0 0 10px rgba(90,168,255,.55); }
 body:has(.msg.waiting) .mini-orb { background:radial-gradient(circle at 35% 30%, #ddd2ff, #8b5cf6 55%, #2b1466); animation:pulse 1.1s ease-in-out infinite; }
 @keyframes pulse { 50% { transform:scale(.82); opacity:.7; } }
+/* While NOVA is replying the orb breathes with a soft glow (still, if you ask your Mac to reduce motion). */
+@keyframes orb-breathe { 0%,100% { transform:scale(.9); box-shadow:0 0 6px rgba(139,92,246,.4); }
+  50% { transform:scale(1.22); box-shadow:0 0 22px 6px rgba(139,92,246,.75); } }
+body.replying .mini-orb { background:radial-gradient(circle at 35% 30%, #ddd2ff, #8b5cf6 55%, #2b1466); animation:orb-breathe 1.2s ease-in-out infinite; }
+body.replying .hero-orb { animation:orb-breathe 1.6s ease-in-out infinite; }
 
 /* Welcome */
 .empty { margin:auto; color:var(--muted); text-align:center; padding:28px 16px; }
@@ -378,6 +383,7 @@ nav button { padding:5px 12px; }
 .orb-state { font:500 11px ui-monospace, Menlo, monospace; letter-spacing:.12em; color:var(--blue); }
 body:has(#mic.live) .orb-state::after { content:"LISTENING"; }
 body:has(.msg.waiting) .orb-state::after { content:"THINKING"; color:var(--violet); }
+body.replying:not(:has(.msg.waiting)) .orb-state::after { content:"REPLYING"; color:var(--violet); }
 body:has(#mic.live) .hero-orb::after { border-top-color:var(--ok); border-right-color:var(--ok); }
 body:has(.msg.waiting) .hero-orb::after { animation-duration:2s; }
 #actions { margin-left:0; }

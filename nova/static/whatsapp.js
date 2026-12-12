@@ -288,7 +288,8 @@ async function openWaChat(accountId, chatId) {
     del.after(sure);
   });
   pane.append(del);
-  for (const draft of data.drafts.slice().reverse()) pane.append(draftBox(draft, ids, wish));
+  // Sent messages already show below as yours, so only drafts that still need attention are listed.
+  for (const draft of data.drafts.slice().reverse()) if (draft.status !== "sent") pane.append(draftBox(draft, ids, wish));
   for (const m of data.messages.slice().reverse()) {
     const el = node("div", `wa-msg${m.mine ? " mine" : ""}`);
     el.append(node("div", "note", `${m.sender} · ${m.time}`), node("div", "", m.text));

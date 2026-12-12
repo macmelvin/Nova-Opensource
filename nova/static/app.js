@@ -154,6 +154,7 @@ function newChat() {
 }
 
 function setBusy(busy) {
+  document.body.classList.toggle("replying", busy);  // the orb pulses for the whole reply, not just before the first word
   $("send").hidden = busy;
   $("stop").hidden = !busy;
   for (const el of [$("new"), $("rename"), $("delete"), ...$("list").querySelectorAll("button")]) {
@@ -362,12 +363,14 @@ async function openChatGPT(text) {
   }
   $("input").value = "";
   addMessage("user", text);
+  document.body.classList.add("replying");
   const pending = addMessage("assistant", "ChatGPT is answering…");
   try {
     const reply = await (await send("POST", "/api/chatgpt", { message: text })).json();
     setText(pending, "assistant", reply.reply);
     pending.append(node("div", "task-meta", "Answered by ChatGPT (OpenAI). Not saved in NOVA's history."));
   } catch (err) { pending.remove(); showError(err.message); }
+  finally { document.body.classList.remove("replying"); }
 }
 (() => {
   const button = $("ask-chatgpt"), always = $("always-chatgpt");
