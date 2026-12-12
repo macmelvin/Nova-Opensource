@@ -343,6 +343,7 @@ class WhatsApp:
         self.approvals = {}  # token -> (account, chat, draft id, text fingerprint, expiry)
         self.in_flight = set()
         self.sends = []
+        self.proof = lambda name: None  # told when something really worked on a real account
         self.lock = threading.RLock()
 
     # storage: one encrypted file per account
@@ -613,6 +614,8 @@ class WhatsApp:
             self.connector.send(account, chat, draft["text"], draft_id)
             status, note = "sent", ("Demo only: nothing left this computer."
                                     if self.connector.synthetic else "")
+            if not self.connector.synthetic:
+                self.proof("reply")
         except NotSent as err:
             status, note = "failed", "Not sent: %s You can review and try again." % err
         except Exception:  # anything unclear is never retried

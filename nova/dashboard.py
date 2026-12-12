@@ -5,6 +5,7 @@ invented: a feature that does not exist is listed as "not_built", and one that e
 not been tried against a real account is "partial". Nothing here reads message text.
 """
 import socket
+import time
 
 from . import __version__, vault, wabridge
 from .sysmon import filevault_status
@@ -21,11 +22,13 @@ def _probe(port):
         return False
 
 
-def capabilities(real_whatsapp):
+def capabilities(real_whatsapp, prefs):
     tried = PARTIAL if real_whatsapp else PARTIAL  # never "working" for WhatsApp until a real bridge is tried
+    # "Working" only once it has really happened on a real account (NOVA records the date it first did).
+    proven = lambda name: WORKING if prefs.proven(name) else PARTIAL
     return [
-        ("Notifications for new WhatsApp messages (Off, Private or Full)", tried),
-        ("Quick Reply: draft, edit and confirm in NOVA", tried),
+        ("Notifications for new WhatsApp messages (Off, Private or Full)", proven("notify")),
+        ("Quick Reply: draft, edit and confirm in NOVA", proven("reply")),
         ("Reply directly from a notification banner", NOT_BUILT),
         ("Filter and prioritise important messages (Smart Inbox)", tried),
         ("Summarise conversations with local Qwen", tried),
@@ -98,7 +101,7 @@ def overview(server):
         "devices": devices, "security": security,
         "services": [{"id": s["id"], "name": s["name"], "state": s["state"], "detail": s.get("detail", "")}
                      for s in snap["services"]],
-        "capabilities": [{"text": t, "state": s} for t, s in capabilities(bool(added))],
+        "capabilities": [{"text": t, "state": s} for t, s in capabilities(bool(added), prefs)],
         "restrictions": [
             {"text": "Account 2 is view only unless you switch read-and-reply on yourself (enforced in code)" ,
              "enforced": True},

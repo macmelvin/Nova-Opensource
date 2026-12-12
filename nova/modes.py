@@ -70,6 +70,19 @@ class Preferences:
                 data.pop("seen", None)  # start fresh next time: no flood of old messages
             self._write(data)
 
+    def prove(self, name):
+        """Remember that a feature really worked on a real account (a date, nothing else)."""
+        with self.lock:
+            data = self._read()
+            proof = data.setdefault("proof", {})
+            if name not in proof:
+                proof[name] = time.strftime("%Y-%m-%d")
+                self._write(data)
+
+    def proven(self, name):
+        proof = self._read().get("proof")
+        return isinstance(proof, dict) and name in proof
+
     def seen(self):
         data = self._read().get("seen")
         return data if isinstance(data, dict) else {}
@@ -121,6 +134,7 @@ class Notifier:
                 text = fresh[-1]["text"].replace("\n", " ")[:80] if mode == "full" else ""
                 count = "%d new messages" % len(fresh) if len(fresh) > 1 else "New message"
                 self.notify("WhatsApp · " + name, text or count, count if text else "Open NOVA to read it")
+                prefs.prove("notify")
                 shown += 1
         prefs.remember(seen)
         return shown

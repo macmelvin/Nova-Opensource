@@ -190,6 +190,7 @@ class NovaServer(ThreadingHTTPServer):
         self.accounts = accounts.Accounts(self)
         self.bridge = wabridge.Bridge(self)
         self.preferences = modes.Preferences(store.directory)
+        self.wa.proof = self.preferences.prove
         self.notifier = modes.Notifier(self, notify or (lambda *a: False))
         if wa is None:
             self.bridge.apply()  # real accounts only when set up; never in a customer build

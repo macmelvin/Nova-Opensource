@@ -763,3 +763,28 @@ class SettingsWhatsAppTest(AccountsTest):
                                            "confirm": "READ AND REPLY ON ACCOUNT 2"})
         self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"]["accounts"], 2)
         self.assertTrue(self.nova(customer=True).call("/api/settings", method="GET")[1]["whatsapp"]["customer"])
+
+
+class ProofTest(ModesAndNotifierTest):
+    def states(self, nova):
+        d = nova.call("/api/dashboard", method="GET")[1]
+        return {c["text"]: c["state"] for c in d["capabilities"]}
+
+    def test_features_turn_working_only_after_they_really_happened(self):
+        nova = self.nova()
+        key_n = "Notifications for new WhatsApp messages (Off, Private or Full)"
+        key_r = "Quick Reply: draft, edit and confirm in NOVA"
+        self.assertEqual((self.states(nova)[key_n], self.states(nova)[key_r]), ("partial", "partial"))
+        stub = self.Stub()
+        nova.server.wa.connector = stub
+        nova.server.notifier.notify = lambda *args: None
+        nova.call("/api/wa/notifyset", {"mode": "private"})
+        with mock.patch.object(nova.server.wa, "_load", return_value={"selected": {"c1": []}}):
+            nova.server.notifier.poll(b"k")  # first look only
+            self.assertEqual(self.states(nova)[key_n], "partial")
+            stub.rows.append({"id": "m2", "sender": "Sam", "mine": False, "time": "t", "text": "hi"})
+            nova.server.notifier.poll(b"k")
+        self.assertEqual(self.states(nova)[key_n], "working")
+        self.assertEqual(self.states(nova)[key_r], "partial")
+        nova.server.wa.proof("reply")  # what a real confirmed send reports
+        self.assertEqual(self.states(nova)[key_r], "working")
