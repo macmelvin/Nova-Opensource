@@ -247,18 +247,28 @@
   </main>
   <main id="whatsapp-view" hidden>
     <header><h1 class="heading">WhatsApp</h1><span id="wa-badge" class="demo-badge">DEMO ONLY</span><span id="wa-note" class="note">Made-up messages. No real number is connected and nothing is sent.</span></header>
-    <div class="brain-body">
-      <div id="wa-ready">
-      <p class="hint">New messages only. Click a chat to read it; nothing is sent until you confirm it.</p>
-      <form id="wa-search-form" class="brain-row">
-        <input id="wa-query" maxlength="100" placeholder="Search allowed conversations · 搜索消息" aria-label="Search messages">
-        <button id="wa-search" type="submit">Search</button>
-      </form>
-      <div id="wa-results"></div>
+    <div class="brain-body wa-page">
+      <div class="wa-shell">
+        <aside class="wa-side">
+          <div id="wa-ready">
+            <form id="wa-search-form" class="wa-searchbar">
+              <input id="wa-query" maxlength="100" placeholder="Search messages · 搜索消息" aria-label="Search messages">
+              <button id="wa-search" type="submit">Search</button>
+            </form>
+            <div id="wa-results"></div>
+          </div>
+          <div class="wa-tools">
+            <input id="wa-filter" maxlength="60" placeholder="Search chats by name" aria-label="Search chats by name">
+            <div class="wa-chips" role="group" aria-label="Show">
+              <button id="wa-f-unread" type="button" class="on">Unread</button>
+              <button id="wa-f-all" type="button">All</button>
+            </div>
+          </div>
+          <div id="wa-accounts"></div>
+          <div id="wa-bridge"></div>
+        </aside>
+        <section id="wa-chat" class="wa-main"></section>
       </div>
-      <div id="wa-accounts"></div>
-      <div id="wa-chat"></div>
-      <div id="wa-bridge"></div>
     </div>
   </main>
   <main id="backup-view" hidden>

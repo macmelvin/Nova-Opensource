@@ -106,6 +106,8 @@ async function drawBridge() {
   area.replaceChildren(details);
 }
 
+let waFilter = "unread"; // "unread" | "all"
+
 async function loadWhatsApp() {
   drawBridge();
   let data;
@@ -121,119 +123,103 @@ async function loadWhatsApp() {
   $("wa-badge").hidden = !data.synthetic;
   const chip = document.querySelector("#tab-whatsapp .chip"); if (chip) chip.hidden = !data.synthetic;
   $("wa-note").textContent = data.synthetic ? "Made-up messages. No real number is connected and nothing is sent."
-    : "Real accounts through your own bridge. NOVA reads only the conversations you tick and sends only what you confirm.";
+    : "Real accounts through your own bridge. NOVA reads only the conversations you open and sends only what you send.";
   $("wa-ready").hidden = false;
-  $("wa-accounts").after($("wa-chat"));  // park the thread outside the list while it is redrawn
-  $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
-  placeWaChat();
+  drawWaList();
+  if (!waOpen) waPlaceholder();
 }
 
-// The open conversation sits right under the account it belongs to, not under the last account.
-function placeWaChat() {
-  const pane = $("wa-chat");
-  const box = waOpen && document.querySelector(`[data-wa-account="${waOpen.account}"]`);
-  if (box) box.after(pane); else $("wa-accounts").after(pane);
+function waPlaceholder() {
+  $("wa-chat").replaceChildren(node("div", "wa-empty", "Click a chat to read it. Your reply goes out when you press Send."));
+}
+
+// The chat list on the left: avatars, names and unread badges. No message text is shown for chats you have not opened.
+function drawWaList() {
+  $("wa-f-unread").classList.toggle("on", waFilter === "unread");
+  $("wa-f-all").classList.toggle("on", waFilter === "all");
+  $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
+}
+$("wa-f-unread").onclick = () => { waFilter = "unread"; drawWaList(); };
+$("wa-f-all").onclick = () => { waFilter = "all"; drawWaList(); };
+$("wa-filter").oninput = () => drawWaList();
+
+function waAvatar(name) {
+  const letters = (String(name).match(/[\p{L}\p{N}]/gu) || ["#"]).slice(0, 2).join("").toUpperCase();
+  const el = node("span", "wa-avatar", letters);
+  let hue = 0;
+  for (const ch of String(name)) hue = (hue * 31 + ch.codePointAt(0)) % 360;
+  el.style.background = `hsl(${hue} 42% 46%)`;
+  return el;
 }
 
 function accountBox(account) {
   const box = node("div", "wa-account");
   box.dataset.waAccount = account.id;
-  box.append(node("h3", "", account.label));
+  const head = node("div", "wa-acc-head");
+  head.append(node("h3", "", account.label));
+  box.append(head);
   if (account.number === "bridge not started") box.append(node("p", "warn", "Bridge not running. Start it in its Terminal tab."));
   if (account.restricted) {
     box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
     return box;
   }
-  if (!account.chats.length) box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first."));
-  const quiet = (c) => !c.unread;  // only unread chats are listed
-  if (account.chats.length && account.chats.every(quiet)) box.append(node("p", "task-meta", "No new messages."));
-  const chatRow = (chat) => {
-    const row = node("div", "wa-row");
-    const allow = node("input");
-    allow.type = "checkbox";
-    allow.checked = chat.selected;
-    allow.setAttribute("aria-label", `Allow NOVA to read ${chat.name}`);
-    allow.onchange = () => waRun(allow, async () => {
-      await waCall("select", { account: account.id, chat: chat.id, allowed: allow.checked });
-      if (!allow.checked && waOpen?.account === account.id && waOpen.chat === chat.id) {
-        waOpen = null;
-        $("wa-chat").replaceChildren();
-      }
+  if (!account.chats.length) { box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first.")); return box; }
+  const q = $("wa-filter").value.trim().toLowerCase();
+  const shown = account.chats.filter((c) => (waFilter === "all" || c.unread) && (!q || c.name.toLowerCase().includes(q)));
+  // Tick or untick what is shown. Ticking lets NOVA read those chats, so it asks first.
+  const more = node("details", "wa-more");
+  more.append(node("summary", "", "⋯"));
+  const menu = node("div", "wa-menu");
+  menu.append(waButton("Tick all shown", async () => {
+    menu.querySelector(".wa-bulk-ask")?.remove();
+    const sure = node("div", "wa-draft wa-bulk-ask");
+    sure.append(node("p", "warn", `Let NOVA read ${shown.length} conversation(s) on ${account.label}? NOVA sends nothing without you.`));
+    const row = node("div", "row");
+    row.append(waButton("Yes, tick them", async () => {
+      sure.firstChild.textContent = `Ticking ${shown.length} conversation(s)…`;
+      await waCall("selectmany", { account: account.id, chats: shown.map((c) => c.id), allowed: true });
       await loadWhatsApp();
-    });
-    // Clicking a chat is your decision to let NOVA read it: it ticks the chat and opens the thread.
-    const open = waButton(chat.name + (chat.group ? " (group)" : ""), async () => {
-      if (waOpen && !(waOpen.account === account.id && waOpen.chat === chat.id)) await waClose();  // the one you left
-      if (!chat.selected) {
-        await waCall("select", { account: account.id, chat: chat.id, allowed: true });
-        waTemp = { account: account.id, chat: chat.id };
-        await loadWhatsApp();
-      }
-      await openWaChat(account.id, chat.id);  // opening marks it read
-      await loadWhatsApp();
-      $("wa-chat").scrollIntoView({ block: "start", behavior: "smooth" });
-    });
-    open.title = chat.selected ? "Open this conversation" : "Open this conversation (this also lets NOVA read it; untick to stop)";
-    row.append(allow, open, node("span", "note", chat.unread ? `${chat.unread} unread` : ""));
-    return row;
-  };
-  for (const chat of account.chats) if (!quiet(chat)) box.append(chatRow(chat));
-  // Every conversation is still here when you want to read its history: folded away so the page stays short.
-  if (account.chats.length) {
-    const all = node("details", "wa-settings");
-    all.open = waAllOpen;
-    all.addEventListener("toggle", () => { waAllOpen = all.open; });
-    all.append(node("summary", "", `All chats (${account.chats.length}) · click one to read its history`));
-    const filter = node("input");
-    filter.placeholder = "Find a chat by name";
-    filter.setAttribute("aria-label", "Find a chat by name");
-    const list = node("div");
-    const fill = () => {
-      const q = filter.value.trim().toLowerCase();
-      list.replaceChildren(...account.chats.filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 200).map(chatRow));
-    };
-    filter.oninput = fill;
-    fill();
-    // Tick or untick every chat shown (use the name filter to pick a few). Ticking lets NOVA read them, so it asks first.
-    const shown = () => {
-      const q = filter.value.trim().toLowerCase();
-      return account.chats.filter((c) => !q || c.name.toLowerCase().includes(q)).map((c) => c.id);
-    };
-    const bulk = node("div", "row");
-    const tickAll = waButton("Tick all", async () => {
-      const ids = shown();
-      bulk.parentNode.querySelector(".wa-bulk-ask")?.remove();  // only ever one question on screen
-      const sure = node("div", "wa-draft wa-bulk-ask");
-      sure.append(node("p", "warn", `Let NOVA read ${ids.length} conversation(s) on ${account.label}? NOVA still sends nothing without you.`));
-      const row = node("div", "row");
-      row.append(waButton("Yes, tick them", async () => {
-        sure.firstChild.textContent = `Ticking ${ids.length} conversation(s)…`;
-        await waCall("selectmany", { account: account.id, chats: ids, allowed: true });
-        waAllOpen = true;
-        await loadWhatsApp();
-        showError("");
-      }),
-        waButton("Cancel", async () => { sure.remove(); }));
-      sure.append(row);
-      bulk.after(sure);
-    });
-    const untickAll = waButton("Untick all", async () => {
-      await waCall("selectmany", { account: account.id, chats: shown(), allowed: false });
-      if (waOpen?.account === account.id) { waOpen = null; $("wa-chat").replaceChildren(); }
-      await loadWhatsApp();
-    });
-    bulk.append(tickAll, untickAll);
-    all.append(filter, bulk, list);
-    box.append(all);
-  }
+    }), waButton("Cancel", async () => { sure.remove(); }));
+    sure.append(row);
+    menu.append(sure);
+  }), waButton("Untick all shown", async () => {
+    await waCall("selectmany", { account: account.id, chats: shown.map((c) => c.id), allowed: false });
+    if (waOpen?.account === account.id) { waOpen = null; waPlaceholder(); }
+    await loadWhatsApp();
+  }));
+  more.append(menu);
+  head.append(more);
+  if (!shown.length) box.append(node("p", "task-meta", waFilter === "unread" ? "No new messages." : "No chats found."));
+  for (const chat of shown.slice(0, 300)) box.append(chatItem(account, chat));
   return box;
+}
+
+function chatItem(account, chat) {
+  const active = waOpen?.account === account.id && waOpen.chat === chat.id;
+  const item = node("button", `wa-item${active ? " active" : ""}`);
+  item.type = "button";
+  item.title = "Open this conversation (NOVA reads it only while it is open)";
+  const text = node("span", "wa-item-name", chat.name + (chat.group ? " (group)" : ""));
+  item.append(waAvatar(chat.name), text);
+  if (chat.unread) item.append(node("span", "wa-badge-count", String(chat.unread)));
+  // Opening is your decision to let NOVA read it: it ticks the chat, shows the thread and marks it read.
+  item.onclick = () => waRun(item, async () => {
+    if (waOpen && !(waOpen.account === account.id && waOpen.chat === chat.id)) await waClose();  // the one you left
+    if (!chat.selected) {
+      await waCall("select", { account: account.id, chat: chat.id, allowed: true });
+      waTemp = { account: account.id, chat: chat.id };
+    }
+    await openWaChat(account.id, chat.id);  // opening marks it read
+    await loadWhatsApp();
+  });
+  return item;
 }
 
 // Close the open conversation. If only your click ticked it, it is unticked again (a tick you made yourself stays).
 async function waClose() {
   const open = waOpen;
   waOpen = null;
-  $("wa-chat").replaceChildren();
+  waPlaceholder();
   if (open && waTemp && waTemp.account === open.account && waTemp.chat === open.chat) {
     waTemp = null;
     await waCall("select", { account: open.account, chat: open.chat, allowed: false });
@@ -241,18 +227,61 @@ async function waClose() {
   await loadWhatsApp();
 }
 
+const waDay = (stamp) => String(stamp).slice(0, 10);
+function waDayLabel(day) {
+  const d = new Date();
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const yesterday = new Date(d.getTime() - 86400000);
+  return day === iso(d) ? "Today" : day === iso(yesterday) ? "Yesterday" : day;
+}
+
 async function openWaChat(accountId, chatId) {
   const data = await waCall("messages", { account: accountId, chat: chatId });
   waOpen = { account: accountId, chat: chatId };
-  placeWaChat();
   const { account, chat } = waName(accountId, chatId);
   const ids = { account: accountId, chat: chatId };
   const pane = $("wa-chat");
-  pane.replaceChildren(node("h3", "", `${chat.name} — on ${account.label}`));
-  pane.append(waButton("Close", () => waClose()));
-  // Type and send straight away (what you type is the exact text sent). Newest messages come first.
+
+  // Header: who it is, which of your numbers it is on, and Close.
+  const header = node("div", "wa-main-head");
+  const who = node("div", "wa-who");
+  who.append(node("strong", "", chat.name), node("span", "task-meta", `on ${account.label}`));
+  const tools = node("div", "wa-head-tools");
+  const del = waButton("Delete messages…", async () => {
+    const sure = node("div", "wa-draft");
+    sure.append(node("p", "warn", `Delete all ${data.messages.length} saved messages in this conversation from this computer, and the drafts for it? This cannot be undone. Your phone and WhatsApp are not affected.`));
+    const row = node("div", "row");
+    row.append(waButton("Yes, delete", async () => {
+      await waCall("delete", { ...ids, confirm: true });
+      waOpen = null; waTemp = null;
+      waPlaceholder();
+      await loadWhatsApp();
+    }), waButton("Keep them", async () => { sure.remove(); }));
+    sure.append(row);
+    header.after(sure);
+  });
+  tools.append(del, waButton("Close", () => waClose()));
+  header.append(waAvatar(chat.name), who, tools);
+
+  // Thread: oldest at the top, newest at the bottom, like WhatsApp.
+  const thread = node("div", "wa-thread");
+  let lastDay = "";
+  for (const m of data.messages) {
+    const day = waDay(m.time);
+    if (day !== lastDay) { thread.append(node("div", "wa-day", waDayLabel(day))); lastDay = day; }
+    const bubble = node("div", `wa-bubble ${m.mine ? "out" : "in"}`);
+    if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
+    bubble.append(node("div", "wa-text", m.text));
+    if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
+    bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
+    thread.append(bubble);
+  }
+  if (!data.messages.length) thread.append(node("div", "wa-empty", "No saved messages in this conversation yet."));
+
+  // Composer: type, press Enter or Send. What you type is exactly what is sent.
+  const composer = node("div", "wa-composer");
   const reply = node("input");
-  reply.placeholder = "Type your reply and press Send";
+  reply.placeholder = "Type a message";
   reply.maxLength = 2000;
   reply.setAttribute("aria-label", "Your reply");
   const sendNow = waButton("Send", async () => {
@@ -269,33 +298,15 @@ async function openWaChat(accountId, chatId) {
     await loadWhatsApp().catch((err) => showError(err.message));
     await openWaChat(accountId, chatId).catch((err) => showError(err.message));
   });
-  reply.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); sendNow.click(); } };
-  const wish = reply;  // used by drafts made earlier
-  pane.append(reply, sendNow);
-  // Deleting removes this computer's saved copy only (not the phone, not WhatsApp), so it asks twice.
-  const del = waButton("Delete messages…", async () => {
-    const sure = node("div", "wa-draft");
-    sure.append(node("p", "warn", `Delete all ${data.messages.length} saved messages in this conversation from this computer, and the drafts for it? This cannot be undone. Your phone and WhatsApp are not affected.`));
-    const row = node("div", "row");
-    row.append(waButton("Yes, delete", async () => {
-      await waCall("delete", { ...ids, confirm: true });
-      waOpen = null;
-      $("wa-chat").replaceChildren();
-      await loadWhatsApp();
-    }), waButton("Keep them", async () => { sure.remove(); del.hidden = false; }));
-    sure.append(row);
-    del.hidden = true;
-    del.after(sure);
-  });
-  pane.append(del);
-  // Sent messages already show below as yours, so only drafts that still need attention are listed.
-  for (const draft of data.drafts.slice().reverse()) if (draft.status !== "sent") pane.append(draftBox(draft, ids, wish));
-  for (const m of data.messages.slice().reverse()) {
-    const el = node("div", `wa-msg${m.mine ? " mine" : ""}`);
-    el.append(node("div", "note", `${m.sender} · ${m.time}`), node("div", "", m.text));
-    if (m.hidden_from_ai) el.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
-    pane.append(el);
-  }
+  reply.onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); sendNow.click(); } };
+  composer.append(reply, sendNow);
+
+  pane.replaceChildren(header, thread);
+  // Drafts that still need attention (failed or unclear) sit just above the box; sent ones are already in the thread.
+  for (const draft of data.drafts.slice().reverse()) if (draft.status !== "sent") pane.append(draftBox(draft, ids, reply));
+  pane.append(composer);
+  thread.scrollTop = thread.scrollHeight;
+  reply.focus();
 }
 
 const WA_STATUS = { draft: "Draft, not sent", sending: "Sending…", sent: "Sent", failed: "Failed", unknown: "Unknown" };
