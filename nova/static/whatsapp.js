@@ -225,6 +225,22 @@ async function openWaChat(accountId, chatId) {
     } finally { suggest.textContent = "Suggest a reply"; }
   });
   pane.append(wish, suggest);
+  // Deleting removes this computer's saved copy only (not the phone, not WhatsApp), so it asks twice.
+  const del = waButton("Delete messages…", async () => {
+    const sure = node("div", "wa-draft");
+    sure.append(node("p", "warn", `Delete all ${data.messages.length} saved messages in this conversation from this computer, and the drafts for it? This cannot be undone. Your phone and WhatsApp are not affected.`));
+    const row = node("div", "row");
+    row.append(waButton("Yes, delete", async () => {
+      await waCall("delete", { ...ids, confirm: true });
+      waOpen = null;
+      $("wa-chat").replaceChildren();
+      await loadWhatsApp();
+    }), waButton("Keep them", async () => { sure.remove(); del.hidden = false; }));
+    sure.append(row);
+    del.hidden = true;
+    del.after(sure);
+  });
+  pane.append(del);
   for (const draft of data.drafts.slice().reverse()) pane.append(draftBox(draft, ids, wish));
 }
 

@@ -685,3 +685,64 @@ class RenameAccountTest(AccountsTest):
         self.assertTrue(nova.server.wa.connector.accounts()[0]["restricted"])  # renamed, still view only
         nova.call("/api/wa/bridgerename", {"slot": "account_2", "name": ""})
         self.assertEqual({a["id"]: a["label"] for a in nova.server.wa.connector.accounts()}["account_2"], "Account 2")
+
+
+class DeleteMessagesTest(AccountsTest):
+    CHAT = "6500000001@s.whatsapp.net"
+
+    def ready(self, slot="account_1", port=18081):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot=slot, port=port, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR " + slot.replace("_", " ").upper()))
+        make_store(nova.server.bridge.registry, slot, [(self.CHAT, "6500000001", "Dinner?", 0),
+                                                       ("120363@g.us", "Sam", "Group note", 0)])
+        return nova
+
+    def count(self, nova, slot="account_1", chat=None):
+        db = sqlite3.connect(nova.server.bridge.registry.database(slot))
+        try:
+            return db.execute("SELECT COUNT(*) FROM messages WHERE chat_jid = ?", (chat or self.CHAT,)).fetchone()[0]
+        finally:
+            db.close()
+
+    def test_delete_needs_confirmation_a_ticked_chat_and_removes_only_that_chat(self):
+        nova = self.ready()
+        ask = {"account": "account_1", "chat": self.CHAT}
+        self.assertEqual(nova.call("/api/wa/delete", dict(ask, confirm=True))[0], 403)  # not ticked
+        nova.call("/api/wa/select", dict(ask, allowed=True))
+        self.assertEqual(nova.call("/api/wa/delete", ask)[0], 400)  # no confirmation
+        self.assertEqual(nova.call("/api/wa/delete", dict(ask, confirm="yes"))[0], 400)  # must be exactly true
+        self.assertEqual(self.count(nova), 1)
+        status, data = nova.call("/api/wa/delete", dict(ask, confirm=True))
+        self.assertEqual((status, data["deleted"]), (200, 1))
+        self.assertEqual(self.count(nova), 0)
+        self.assertIn(nova.call("/api/wa/messages", ask)[0], (403, 404))  # gone: NOVA reads nothing of it
+        overview = nova.call("/api/wa", method="GET")[1]
+        self.assertNotIn(self.CHAT, [c["id"] for c in overview["accounts"][0]["chats"]])
+
+    def test_other_conversations_are_untouched(self):
+        nova = self.ready()
+        db = sqlite3.connect(nova.server.bridge.registry.database("account_1"))
+        db.execute("INSERT INTO messages VALUES ('z1', 'other@s.whatsapp.net', 'x', 'keep me', '2026-12-11 09:30:00+08:00', 0)")
+        db.commit()
+        db.close()
+        ask = {"account": "account_1", "chat": self.CHAT}
+        nova.call("/api/wa/select", dict(ask, allowed=True))
+        nova.call("/api/wa/delete", dict(ask, confirm=True))
+        self.assertEqual(self.count(nova, chat="other@s.whatsapp.net"), 1)
+
+    def test_account_2_cannot_be_deleted_from_while_view_only(self):
+        nova = self.ready("account_2", 18082)
+        ask = {"account": "account_2", "chat": self.CHAT}
+        self.assertIn(nova.call("/api/wa/delete", dict(ask, confirm=True))[0], (403, 404))
+        self.assertEqual(self.count(nova, "account_2"), 1)  # still there
+
+    def test_demo_conversation_can_be_cleared_too(self):
+        nova = self.nova()
+        chats = nova.call("/api/wa", method="GET")[1]["accounts"][0]["chats"]
+        chat, account = chats[0]["id"], nova.call("/api/wa", method="GET")[1]["accounts"][0]["id"]
+        ask = {"account": account, "chat": chat}
+        nova.call("/api/wa/select", dict(ask, allowed=True))
+        status, data = nova.call("/api/wa/delete", dict(ask, confirm=True))
+        self.assertEqual(status, 200)
+        self.assertGreater(data["deleted"], 0)

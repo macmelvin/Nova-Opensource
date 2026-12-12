@@ -136,6 +136,21 @@ class BridgeConnector(whatsapp.Connector):
                 return known["names"][key]
         return "Unknown contact (…%s)" % user[-4:]
 
+    def delete_chat(self, account, chat):
+        """Delete this conversation's rows from the bridge's saved copy on this computer (not from WhatsApp)."""
+        self._open(account).close()  # refuses Account 2 while it is view only, and a missing store
+        db = sqlite3.connect(str(self.registry.database(account)), timeout=10)
+        try:
+            with db:
+                count = db.execute("SELECT COUNT(*) FROM messages WHERE chat_jid = ?", (chat,)).fetchone()[0]
+                db.execute("DELETE FROM messages WHERE chat_jid = ?", (chat,))
+                db.execute("DELETE FROM chats WHERE jid = ?", (chat,))
+        except sqlite3.Error:
+            raise whatsapp.WhatsAppError("Could not delete: the bridge store is busy or read-only.", 503)
+        finally:
+            db.close()
+        return count
+
     def latest(self, account, chat):
         db = self._open(account)
         with db:

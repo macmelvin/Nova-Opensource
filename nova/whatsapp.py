@@ -62,6 +62,10 @@ class Connector:
         """Send once. Raise NotSent only if it definitely did not go."""
         raise NotImplementedError
 
+    def delete_chat(self, account, chat):
+        """Remove this computer's saved copy of a conversation. Returns how many messages went."""
+        raise WhatsAppError("This connection cannot delete messages.", 400)
+
     def latest(self, account, chat):
         """A marker for the newest message in a chat, or None if this connector has no such thing."""
         return None
@@ -128,6 +132,12 @@ class SyntheticConnector(Connector):
 
     def messages(self, account, chat):
         return list(self.data[account]["chats"][chat]["messages"])
+
+    def delete_chat(self, account, chat):
+        thread = self.data[account]["chats"][chat]
+        count = len(thread["messages"])
+        thread["messages"], thread["unread"] = [], 0
+        return count
 
     def send(self, account, chat, text, key):
         self.sent.append((account, chat, text, key))
@@ -498,6 +508,29 @@ class WhatsApp:
             raise WhatsAppError("That draft doesn't belong to this account and conversation.", 404)
         return draft
 
+    def delete_messages(self, key, account, chat, confirmed):
+        """Delete this computer's copy of one ticked conversation and everything NOVA kept for it.
+
+        The phone and WhatsApp itself are not touched, and it cannot be undone.
+        """
+        if confirmed is not True:
+            raise WhatsAppError("Confirm the deletion first.", 400)
+        with self.lock:
+            self._chat_info(account, chat)
+            state = self._load(key, account)
+            if chat not in state["selected"]:
+                raise WhatsAppError("Tick this conversation before deleting its messages.", 403)
+            if any(d["chat"] == chat and d["status"] == "sending" for d in state["drafts"].values()):
+                raise WhatsAppError("A message is being sent. Wait, then try again.", 409)
+            deleted = self.connector.delete_chat(account, chat)
+            for draft_id in [i for i, d in state["drafts"].items() if d["chat"] == chat]:
+                self._revoke(draft_id)
+                del state["drafts"][draft_id]
+            state["selected"].pop(chat, None)
+            state.get("seen", {}).pop(chat, None)
+            self._save(key, account, state)
+            return {"deleted": deleted}
+
     def _revoke(self, draft_id):
         self.approvals = {t: a for t, a in self.approvals.items() if a[2] != draft_id}
 
@@ -617,6 +650,8 @@ def handle(service, key, engine, operation, body):
         return service.suggest(key, engine, account, chat, body.get("wish", ""), draft or None)
     if operation == "edit":
         return service.edit(key, account, chat, draft, body.get("text"))
+    if operation == "delete":
+        return service.delete_messages(key, account, chat, body.get("confirm"))
     if operation == "discard":
         service.discard(key, account, chat, draft)
         return {"ok": True}
