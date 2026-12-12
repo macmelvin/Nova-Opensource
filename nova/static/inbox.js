@@ -48,6 +48,14 @@ function drawInbox() {
   $("inbox-read-all").hidden = !shown.some((i) => !i.read);
   $("inbox-read-all").onclick = () => waRun($("inbox-read-all"), () =>
     markInbox(shown.filter((i) => !i.read).map((i) => i.id), "read"));
+  // Dismiss every item shown (respects the category and source filters). Nothing is deleted: see the Dismissed view.
+  $("inbox-dismiss-all").hidden = place !== "inbox" || !shown.length;
+  $("inbox-dismiss-all").textContent = `Dismiss all shown (${shown.length})`;
+  $("inbox-dismiss-all").onclick = () => waRun($("inbox-dismiss-all"), async () => {
+    const ids = shown.map((i) => i.id);
+    for (let start = 0; start < ids.length; start += 200) await inboxCall("mark", { ids: ids.slice(start, start + 200), action: "dismiss" });
+    await loadInbox();
+  });
   $("inbox-problems").replaceChildren(...inboxData.problems.map((p) => node("p", "warn", p)));
   $("inbox-list").replaceChildren(...(shown.length ? shown.map(inboxCard)
     : [node("p", "empty", words || source || inboxCategory ? "Nothing matches."

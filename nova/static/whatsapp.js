@@ -202,10 +202,17 @@ function accountBox(account) {
     const bulk = node("div", "row");
     const tickAll = waButton("Tick all", async () => {
       const ids = shown();
-      const sure = node("div", "wa-draft");
+      bulk.parentNode.querySelector(".wa-bulk-ask")?.remove();  // only ever one question on screen
+      const sure = node("div", "wa-draft wa-bulk-ask");
       sure.append(node("p", "warn", `Let NOVA read ${ids.length} conversation(s) on ${account.label}? NOVA still sends nothing without you.`));
       const row = node("div", "row");
-      row.append(waButton("Yes, tick them", async () => { await waCall("selectmany", { account: account.id, chats: ids, allowed: true }); await loadWhatsApp(); }),
+      row.append(waButton("Yes, tick them", async () => {
+        sure.firstChild.textContent = `Ticking ${ids.length} conversation(s)…`;
+        await waCall("selectmany", { account: account.id, chats: ids, allowed: true });
+        waAllOpen = true;
+        await loadWhatsApp();
+        showError("");
+      }),
         waButton("Cancel", async () => { sure.remove(); }));
       sure.append(row);
       bulk.after(sure);

@@ -553,8 +553,9 @@ class WhatsApp:
         if not isinstance(chats, list) or len(chats) > 1000 or not all(isinstance(c, str) for c in chats):
             raise WhatsAppError("Send a list of up to 1000 conversations.")
         with self.lock:
-            for chat in chats:
-                self._chat_info(account, chat)  # refuses unknown chats and any view-only account
+            present = {c["id"] for c in self.connector.chats(account)}  # one look, not one per chat
+            if not present.issuperset(chats):
+                raise WhatsAppError("That conversation is not in this account.", 404)
             state = self._load(key, account)
             for chat in chats:
                 if allowed:
