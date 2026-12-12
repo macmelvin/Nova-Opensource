@@ -591,3 +591,9 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 @media (max-height:700px) { .orb-hub .hero-orb { margin:-46px 0 0 -46px; } }
 .orb-hub .hero-orb { width:104px; height:104px; margin:-52px 0 0 -52px; }
 @media (max-height:700px) { .orb-hub .hero-orb { width:84px; height:84px; margin:-42px 0 0 -42px; } }
+
+/* Whatever a page contains, it can never make the page wider than the window. */
+main { contain:inline-size; max-width:100%; }
+.brain-body { min-width:0; max-width:100%; overflow-x:hidden; }
+.brain-body * { overflow-wrap:anywhere; }
+.brain-body select, .brain-body button, .brain-body input { overflow-wrap:normal; }
