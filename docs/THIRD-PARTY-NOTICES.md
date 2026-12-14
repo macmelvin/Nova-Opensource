@@ -25,5 +25,5 @@ Qwen, Ollama, Whisper and other names belong to their owners. NOVA is not endors
 If a future installer bundles any of these, it must include their full licence texts.
 
 **Before giving anyone else the Personal installer:** the bundled WhatsApp bridge program includes a GPL 3.0
-library, so that program must be shipped with the GPL text and its complete source (`bridge/` plus the
-modules in `bridge/go.sum`). NOVA itself talks to it as a separate program. The Customer installer does not contain it.
+library, so that program must be shipped with the GPL text (`bridge/COPYING-GPL-3.0`) and its complete source
+(`bridge/`, including `bridge/vendor/`, which holds every module it is built from). See `bridge/README.md`. NOVA itself talks to it as a separate program. The Customer installer does not contain it.
