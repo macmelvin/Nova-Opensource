@@ -13,10 +13,8 @@ async function loadStudio() {
     return;
   }
   $("auto-ready").hidden = false;
-  $("auto-templates").replaceChildren(...data.templates.map((t) =>
-    waButton(t.name, async () => { await autoCall("template", { template: t.id }); await loadStudio(); })));
   $("auto-list").replaceChildren(...(data.workflows.length ? data.workflows.map(workflowCard)
-    : [node("p", "empty", "No automations yet. Describe one above, or start from a template.")]));
+    : [node("p", "empty", "No automations yet. Describe one above.")]));
   const history = node("section", "brief-card");
   history.append(node("h2", "", "Run history"));
   if (!data.runs.length) history.append(node("p", "task-meta", "Nothing has run yet."));
