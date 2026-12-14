@@ -235,6 +235,26 @@ function suGmailSteps() {
   return box;
 }
 
+// Microsoft accounts can't sign in with a password from NOVA, so their mail comes in through Gmail.
+function suOutlookSteps() {
+  const box = node("div", "steps");
+  box.append(node("p", "", "Outlook, Hotmail or Live (forward it to Gmail):"));
+  const list = node("ol");
+  const link = node("a", "", "outlook.live.com");
+  link.href = "https://outlook.live.com";
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  const first = node("li", "", "Sign in at ");
+  first.append(link, " and open Settings (the gear).");
+  list.append(first,
+    node("li", "", "Go to Mail, then Forwarding and IMAP."),
+    node("li", "", "Turn on Enable forwarding and enter your Gmail address."),
+    node("li", "", "Tick Keep a copy of forwarded messages, then press Save."),
+    node("li", "", "Connect that Gmail address below, if it isn't already."));
+  box.append(list, node("p", "task-meta", "Only new mail arrives, and replies from NOVA are sent from Gmail. Microsoft may ask you to verify it's you first. A work or school account may not allow forwarding."));
+  return box;
+}
+
 async function suAccounts(data) {
   const card = bkCard("Email and calendar", bkText("Optional. Until you connect something, those tabs show made-up demo data.", ""));
   if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
@@ -268,16 +288,16 @@ async function suAccounts(data) {
       waButton("Allow changes", run("allowchanges", () => ({ passcode: code.value, approved: ok[1].checked })))));
   }
   if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
-  const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com or you@outlook.com", autocomplete: "off" }));
+  const address = suKeep("mail-address", bkInput("email", "", { placeholder: "you@gmail.com", autocomplete: "off" }));
   const password = suKeep("mail-password", bkInput("password", "", { autocomplete: "off", placeholder: "App password, not your normal password" }));
   const pass = suKeep("mail-passcode", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
-  const imap = suKeep("mail-imap", bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, Outlook, iCloud or Yahoo)" }));
+  const imap = suKeep("mail-imap", bkInput("text", "", { placeholder: "imap.example.com (only if not Gmail, iCloud or Yahoo)" }));
   const smtp = suKeep("mail-smtp", bkInput("text", "", { placeholder: "smtp.example.com" }));
   card.append(node("h3", "", a.mail.length ? "Add another email account" : "Add an email account"),
-    bkText("Connect as many accounts as you like: Gmail, Outlook / Hotmail / Live, iCloud, Yahoo or any IMAP provider. Each starts read-only.", ""),
+    bkText("Connect as many accounts as you like: Gmail, iCloud, Yahoo or any IMAP provider. Each starts read-only.", ""),
     suGmailSteps(),
     bkText("iCloud: make an app-specific password at account.apple.com (Sign-In and Security). NOVA reads the inbox only, and keeps the password in the macOS Keychain.", ""),
-    bkText(a.microsoft_note, ""),
+    suOutlookSteps(),
     bkField("Email address", address), bkField("App password", password),
     bkField("Mail server (other providers)", imap), bkField("Sending server (other providers)", smtp),
     bkField("Your NOVA passcode", pass),

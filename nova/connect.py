@@ -24,8 +24,6 @@ PROVIDERS = {
     "me.com": ("imap.mail.me.com", "smtp.mail.me.com"),
     "yahoo.com": ("imap.mail.yahoo.com", "smtp.mail.yahoo.com"),
 }
-for _domain in ("outlook.com", "hotmail.com", "live.com", "msn.com"):
-    PROVIDERS[_domain] = ("outlook.office365.com", "smtp-mail.outlook.com")
 
 
 def require_protection():
@@ -51,6 +49,9 @@ def add_email(saved):
     if not re.fullmatch(r"[^@\s\"\\]+@[^@\s\"\\]+\.[^@\s\"\\]+", address):
         raise SystemExit("That doesn't look like an email address.")
     domain = address.rsplit("@", 1)[1].lower()
+    if domain in ("outlook.com", "hotmail.com", "live.com", "msn.com"):
+        raise SystemExit("Microsoft no longer accepts passwords from apps like NOVA. Forward your Outlook "
+                         "mail to Gmail and connect the Gmail address instead.")
     hosts = PROVIDERS.get(domain) or (input("IMAP server: ").strip(), input("SMTP server: ").strip())
     print("Use an app password, not your normal password. Gmail: turn on 2-Step Verification, "
           "then https://myaccount.google.com/apppasswords")

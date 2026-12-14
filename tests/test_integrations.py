@@ -137,24 +137,19 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(code, 502)
         self.assertIn("app password", data["error"])
         self.assertEqual(self.stored, {})
-        code, data = self.add(nova, address="me@outlook.com", password="bad")
-        self.assertEqual(code, 502)  # Outlook is tried like Gmail, and a refusal is explained
-        self.assertIn("Microsoft refused", data["error"])
+        code, data = self.add(nova, address="me@outlook.com")
+        self.assertEqual(code, 400)  # Microsoft takes no password from NOVA, so say what to do instead
+        self.assertIn("Forward your Outlook mail to Gmail", data["error"])
         self.assertEqual(self.stored, {})
 
-    def test_outlook_and_a_second_account_connect_with_app_passwords(self):
+    def test_a_second_account_connects_and_can_be_removed(self):
         nova = self.nova()
         self.assertEqual(self.add(nova)[0], 200)
-        self.assertEqual(self.add(nova, address="me@outlook.com")[0], 200)
-        self.assertEqual(self.add(nova, address="me@hotmail.com")[0], 200)
+        self.assertEqual(self.add(nova, address="me@yahoo.com")[0], 200)
         mail = nova.call("/api/accounts/status")[1]["mail"]
-        self.assertEqual(sorted(a["address"] for a in mail), ["demo@gmail.com", "me@hotmail.com", "me@outlook.com"])
-        saved = connections.load(nova.server.store.directory)["mail"]
-        outlook = [a for a in saved if a["address"] == "me@outlook.com"][0]
-        self.assertEqual((outlook["imap_host"], outlook["smtp_host"], outlook["smtp_port"]),
-                         ("outlook.office365.com", "smtp-mail.outlook.com", 587))
+        self.assertEqual(sorted(a["address"] for a in mail), ["demo@gmail.com", "me@yahoo.com"])
         self.assertTrue(all(a["can_send"] is False for a in mail))  # all start read-only
-        self.assertEqual(nova.call("/api/accounts/remove", {"target": "me@outlook.com", "passcode": PASS})[0], 200)
+        self.assertEqual(nova.call("/api/accounts/remove", {"target": "me@yahoo.com", "passcode": PASS})[0], 200)
 
     def test_sending_needs_its_own_approval_and_read_only_undoes_it(self):
         nova = self.nova()

@@ -58,7 +58,8 @@ In NOVA: **Setup & updates › Email and calendar**. No Terminal needed.
 
 Every connect or widen asks for the passcode again, works only from this computer, and takes
 effect at once. The Terminal route (`python3 -m nova.connect`) still works. Outlook.com and
-Microsoft 365 mail aren't supported; their calendars work through Apple Calendar.
+Microsoft 365 mail aren't supported; their calendars work through Apple Calendar. For Outlook mail,
+turn on forwarding to Gmail (Outlook.com Settings › Mail › Forwarding and IMAP) and connect Gmail.
 
 Tested with made-up servers and a made-up calendar (12 tests). **No real account has been
 connected by NOVA's developers.** Your first real connection is the first real test: connect
