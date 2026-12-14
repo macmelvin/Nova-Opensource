@@ -58,6 +58,10 @@ class Registry:
         return self.folder(slot) / "store" / "messages.db"
 
 
+def _marks(values):
+    return ",".join("?" * len(values))
+
+
 class BridgeConnector(whatsapp.Connector):
     synthetic = False
 
@@ -118,9 +122,57 @@ class BridgeConnector(whatsapp.Connector):
                 "WHERE c.jid IN (SELECT jid FROM picked) OR c.jid LIKE '%@g.us' "
                 "ORDER BY c.latest DESC").fetchall()
         names = self._contacts(account)
-        return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99),
-                 "waiting": bool(theirs) and not jid.endswith("@g.us")}  # a group is rarely waiting for you
-                for jid, name, n, theirs in rows]
+        twins = self._twins(account, names)
+        found = {}
+        for jid, name, n, theirs in rows:  # newest first, so a merged person keeps their newest place
+            chat = twins.get(jid, jid)
+            label = self._label(jid, name, names)
+            if chat not in found:
+                found[chat] = {"id": chat, "name": label, "group": chat.endswith("@g.us"), "unread": min(n, 99),
+                               "waiting": bool(theirs) and not chat.endswith("@g.us")}  # a group is rarely waiting
+            elif found[chat]["name"].startswith("Unknown contact"):
+                found[chat]["name"] = label
+        for chat in set(twins.values()) & set(found):  # judged over both halves: a reply in one answers the other
+            found[chat]["unread"], found[chat]["waiting"] = self._merged_state(account, self._ids(account, chat, names))
+        return list(found.values())
+
+    def _twins(self, account, known):
+        """WhatsApp can save one person twice, under the number and under a private ID. Returns
+        {either id: the number id} for people who have both."""
+        db = self._open(account)
+        with db:
+            saved = {r[0] for r in db.execute("SELECT jid FROM chats")}
+        found = {}
+        for lid, number in known["numbers"].items():
+            private, plain = "%s@lid" % lid, "%s@s.whatsapp.net" % number
+            if private in saved and plain in saved:
+                found[private] = found[plain] = plain
+        return found
+
+    def _ids(self, account, chat, known=None):
+        """Every id this person's messages may be saved under."""
+        numbers = (known or self._contacts(account))["numbers"]
+        user = chat.split("@")[0]
+        if chat.endswith("@s.whatsapp.net"):
+            return [chat] + sorted("%s@lid" % lid for lid, number in numbers.items() if number == user)
+        if chat.endswith("@lid") and user in numbers:
+            return ["%s@s.whatsapp.net" % numbers[user], chat]
+        return [chat]
+
+    def _merged_state(self, account, ids):
+        db = self._open(account)
+        with db:
+            media = "OR COALESCE(media_type, '') != ''" if self._has_media(db) else ""
+            rows = db.execute("SELECT is_from_me, timestamp >= strftime('%Y-%m-%d', 'now', '-7 day'), "
+                              "timestamp >= strftime('%Y-%m-%d', 'now', '-30 day') FROM messages "
+                              "WHERE chat_jid IN (" + _marks(ids) + ") AND (COALESCE(content, '') != '' " + media +
+                              ") ORDER BY timestamp DESC LIMIT 200", ids).fetchall()
+        unread = 0
+        for mine, week, _ in rows:
+            if mine or not week:
+                break
+            unread += 1
+        return min(unread, 99), bool(rows) and not rows[0][0] and bool(rows[0][2])
 
     @staticmethod
     def _has_media(db):
@@ -169,12 +221,14 @@ class BridgeConnector(whatsapp.Connector):
     def delete_chat(self, account, chat):
         """Delete this conversation's rows from the bridge's saved copy on this computer (not from WhatsApp)."""
         self._open(account).close()  # refuses Account 2 while it is view only, and a missing store
+        ids = self._ids(account, chat)
         db = sqlite3.connect(str(self.registry.database(account)), timeout=10)
         try:
             with db:
-                count = db.execute("SELECT COUNT(*) FROM messages WHERE chat_jid = ?", (chat,)).fetchone()[0]
-                db.execute("DELETE FROM messages WHERE chat_jid = ?", (chat,))
-                db.execute("DELETE FROM chats WHERE jid = ?", (chat,))
+                marks = _marks(ids)
+                count = db.execute("SELECT COUNT(*) FROM messages WHERE chat_jid IN (%s)" % marks, ids).fetchone()[0]
+                db.execute("DELETE FROM messages WHERE chat_jid IN (%s)" % marks, ids)
+                db.execute("DELETE FROM chats WHERE jid IN (%s)" % marks, ids)
         except sqlite3.Error:
             raise whatsapp.WhatsAppError("Could not delete: the bridge store is busy or read-only.", 503)
         finally:
@@ -184,19 +238,21 @@ class BridgeConnector(whatsapp.Connector):
     def latest(self, account, chat):
         db = self._open(account)
         with db:
-            row = db.execute("SELECT MAX(timestamp) FROM messages WHERE chat_jid = ?", (chat,)).fetchone()
+            ids = self._ids(account, chat)
+            row = db.execute("SELECT MAX(timestamp) FROM messages WHERE chat_jid IN (%s)" % _marks(ids), ids).fetchone()
         return row[0] if row and row[0] else None
 
     def unread_since(self, account, chat, marker):
+        ids = self._ids(account, chat)
         db = self._open(account)
         with db:
             shown = "(COALESCE(m.content, '') != '' OR COALESCE(m.media_type, '') != '')" if self._has_media(db) \
                 else "(m.content IS NOT NULL AND m.content != '')"
             row = db.execute(
-                "SELECT COUNT(*) FROM messages m WHERE m.chat_jid = ? AND m.is_from_me = 0 "
+                "SELECT COUNT(*) FROM messages m WHERE m.chat_jid IN (" + _marks(ids) + ") AND m.is_from_me = 0 "
                 "AND " + shown + " AND m.timestamp > ? "
-                "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = m.chat_jid "
-                "AND x.is_from_me = 1), '')", (chat, marker)).fetchone()
+                "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid IN ("
+                + _marks(ids) + ") AND x.is_from_me = 1), '')", ids + [marker] + ids).fetchone()
         return min(row[0], 99)
 
     def find(self, account, chat, wanted):
@@ -204,7 +260,8 @@ class BridgeConnector(whatsapp.Connector):
         return self.messages(account, chat, wanted)
 
     def messages(self, account, chat, wanted=None):
-        where, values = "", [chat]
+        ids = self._ids(account, chat)
+        where, values = "", list(ids)
         if wanted:
             like = "%" + re.sub(r"([%_\\])", r"\\\1", wanted) + "%"
             where = "AND (content LIKE ? ESCAPE '\\' OR sender LIKE ? ESCAPE '\\') "
@@ -214,15 +271,19 @@ class BridgeConnector(whatsapp.Connector):
             if self._has_media(db):
                 rows = db.execute("SELECT id, sender, content, timestamp, is_from_me, COALESCE(media_type, ''), "
                                   "COALESCE(filename, ''), COALESCE(file_length, 0) FROM messages "
-                                  "WHERE chat_jid = ? AND (COALESCE(content, '') != '' OR COALESCE(media_type, '') != '') "
+                                  "WHERE chat_jid IN (" + _marks(ids) + ") AND (COALESCE(content, '') != '' OR COALESCE(media_type, '') != '') "
                                   + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()
             else:
                 rows = [r + ("", "", 0) for r in db.execute(
                     "SELECT id, sender, content, timestamp, is_from_me FROM messages "
-                    "WHERE chat_jid = ? AND content IS NOT NULL AND content != '' "
+                    "WHERE chat_jid IN (" + _marks(ids) + ") AND content IS NOT NULL AND content != '' "
                     + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()]
         found = []
+        seen = set()
         for ident, sender, content, stamp, mine, media, filename, size in reversed(rows):
+            if ident in seen:  # saved under both ids
+                continue
+            seen.add(ident)
             when = WHEN.search(str(stamp))
             message = {"id": str(ident), "sender": "Me" if mine else str(sender).split("@")[0],
                        "mine": bool(mine), "time": "%s %s" % when.groups() if when else str(stamp)[:16],
@@ -240,14 +301,15 @@ class BridgeConnector(whatsapp.Connector):
             raise whatsapp.WhatsAppError("That message could not be found.", 404)
         db = self._open(account)  # refuses Account 2 while it is view only
         with db:
-            row = db.execute("SELECT COALESCE(media_type, ''), COALESCE(file_length, 0), COALESCE(filename, '') "
-                             "FROM messages WHERE id = ? AND chat_jid = ?", (message_id, chat)).fetchone() \
-                if self._has_media(db) else None
+            ids = self._ids(account, chat)
+            row = db.execute("SELECT COALESCE(media_type, ''), COALESCE(file_length, 0), COALESCE(filename, ''), "
+                             "chat_jid FROM messages WHERE id = ? AND chat_jid IN (%s)" % _marks(ids),
+                             [message_id] + ids).fetchone() if self._has_media(db) else None
         if not row or row[0] not in wamedia.KINDS:
             raise whatsapp.WhatsAppError("That message has no picture, video or voice note.", 404)
         if isinstance(row[1], int) and row[1] > wamedia.MAX_MEDIA * 2:
             raise whatsapp.WhatsAppError("That file is too large to show here.", 413)
-        base = self.registry.folder(account) / "store"
+        base, chat = self.registry.folder(account) / "store", row[3]  # the id this file is saved under
         saved = base / chat.replace(":", "_") / Path(row[2]).name
         if not wamedia.inside(base, saved):
             request = self._request(account, "download", {"message_id": message_id, "chat_jid": chat})

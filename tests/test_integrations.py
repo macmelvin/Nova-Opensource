@@ -652,6 +652,39 @@ class GroupListTest(AccountsTest):
         self.assertIn("Quiet group", [c["name"] for c in chats])
 
 
+class TwinChatTest(AccountsTest):
+    def test_one_person_saved_under_number_and_private_id_is_listed_once(self):
+        import datetime
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        registry = nova.server.bridge.registry
+        make_store(registry, "account_1", [])
+        day = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        number, private = "6500000009@s.whatsapp.net", "999999999999999@lid"
+        db = sqlite3.connect(registry.database("account_1"))
+        for n, (chat, mine, minute) in enumerate(((private, 0, 1), (number, 1, 2))):
+            db.execute("INSERT INTO chats VALUES (?, 'Bei', ?)", (chat, "%s 09:0%d:00+08:00" % (day, minute)))
+            db.execute("INSERT INTO messages VALUES (?, ?, 'x', 'hello', ?, ?)",
+                       ("t%d" % n, chat, "%s 09:0%d:00+08:00" % (day, minute), mine))
+        db.commit()
+        db.close()
+        ids = sqlite3.connect(registry.folder("account_1") / "store" / "whatsapp.db")
+        ids.execute("CREATE TABLE whatsmeow_contacts (our_jid TEXT, their_jid TEXT, first_name TEXT, full_name TEXT, "
+                    "push_name TEXT, business_name TEXT)")
+        ids.execute("CREATE TABLE whatsmeow_lid_map (lid TEXT, pn TEXT)")
+        ids.execute("INSERT INTO whatsmeow_lid_map VALUES ('999999999999999', '6500000009')")
+        ids.commit()
+        ids.close()
+        connector = nova.server.wa.connector
+        listed = [c for c in connector.chats("account_1") if c["name"] == "Bei"]
+        self.assertEqual([(c["id"], c["unread"], c["waiting"]) for c in listed], [(number, 0, False)])
+        for either in (number, private):
+            self.assertEqual(len(connector.messages("account_1", either)), 2)
+        self.assertEqual(connector.delete_chat("account_1", number), 2)
+        self.assertNotIn("Bei", [c["name"] for c in connector.chats("account_1")])
+
+
 class ModesAndNotifierTest(AccountsTest):
     class Stub(whatsapp.Connector):
         synthetic = False
