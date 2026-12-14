@@ -198,7 +198,7 @@ function accountBox(account) {
   const head = node("div", "wa-acc-head");
   head.append(node("h3", "", account.label));
   box.append(head);
-  if (account.number === "bridge not started") box.append(node("p", "warn", "Not connected. Press Connect above."));
+  if (account.number === "bridge not started") box.append(node("p", "warn", "Not connected. Open Account settings below and press Connect."));
   if (account.restricted) {
     box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
     return box;
