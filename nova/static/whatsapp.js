@@ -2,8 +2,9 @@
 let waAccounts = [];
 let waSettingsOpen; // undefined until the first draw
 let waAllOpen = false;
-let waTemp = null; // {account, chat} ticked only because you clicked it to read: closing it unticks it again
-let waOpen = null; // {account, chat} of the conversation on screen
+const waTemp = {}; // account -> chat ticked only because you clicked it to read: closing it unticks it again
+const waOpen = {}; // account -> the conversation on screen in that account's column
+const waCols = new Map(); // account -> {box, list, pane}: one column per account, side by side
 
 const waCall = async (operation, body = {}) =>
   (await send("POST", `/api/wa/${operation}`, body)).json();
@@ -156,7 +157,7 @@ async function loadWhatsApp() {
     $("wa-ready").hidden = true;
     $("wa-results").replaceChildren();
     $("wa-accounts").replaceChildren(node("p", "empty", err.message));
-    $("wa-chat").replaceChildren();
+    waCols.clear();
     return;
   }
   waAccounts = data.accounts;
@@ -166,18 +167,44 @@ async function loadWhatsApp() {
     : "Real accounts through your own bridge. NOVA reads only the conversations you open and sends only what you send.";
   $("wa-ready").hidden = false;
   drawWaList();
-  if (!waOpen) waPlaceholder();
+  for (const account of waAccounts) {
+    if (account.restricted) delete waOpen[account.id];
+    if (!waOpen[account.id]) waPlaceholder(account.id);
+  }
 }
 
-function waPlaceholder() {
-  $("wa-chat").replaceChildren(node("div", "wa-empty", "Click a chat to read it. Your reply goes out when you press Send."));
+function waColumn(id) {
+  if (!waCols.has(id)) {
+    const box = node("section", "wa-col");
+    const list = node("aside", "wa-side");
+    const pane = node("div", "wa-main");
+    box.append(list, pane);
+    waCols.set(id, { box, list, pane });
+  }
+  return waCols.get(id);
+}
+
+function waPlaceholder(id) {
+  const account = waAccounts.find((a) => a.id === id);
+  waColumn(id).pane.replaceChildren(node("div", "wa-empty", account?.restricted
+    ? "View only. Switch on reading for this account in Account settings below."
+    : "Click a chat to read it. Your reply goes out when you press Send."));
 }
 
 // The chat list on the left: avatars, names and unread badges. No message text is shown for chats you have not opened.
 function drawWaList() {
   $("wa-f-unread").classList.toggle("on", waFilter === "unread");
   $("wa-f-all").classList.toggle("on", waFilter === "all");
-  $("wa-accounts").replaceChildren(...waAccounts.map(accountBox));
+  const boxes = waAccounts.map((account) => {
+    const column = waColumn(account.id);
+    const top = column.list.scrollTop;
+    column.list.replaceChildren(accountBox(account));
+    column.list.scrollTop = top;
+    return column.box;
+  });
+  // Columns are only moved when the set of accounts changes, so an open conversation keeps its place.
+  const area = $("wa-accounts");
+  if (area.children.length !== boxes.length || boxes.some((box, i) => area.children[i] !== box)) area.replaceChildren(...boxes);
 }
 $("wa-f-unread").onclick = () => { waFilter = "unread"; drawWaList(); };
 $("wa-f-all").onclick = () => { waFilter = "all"; drawWaList(); };
@@ -224,7 +251,7 @@ function accountBox(account) {
     menu.append(sure);
   }), waButton("Untick all shown", async () => {
     await waCall("selectmany", { account: account.id, chats: shown.map((c) => c.id), allowed: false });
-    if (waOpen?.account === account.id) { waOpen = null; waPlaceholder(); }
+    if (waOpen[account.id]) { delete waOpen[account.id]; waPlaceholder(account.id); }
     await loadWhatsApp();
   }));
   more.append(menu);
@@ -235,7 +262,7 @@ function accountBox(account) {
 }
 
 function chatItem(account, chat) {
-  const active = waOpen?.account === account.id && waOpen.chat === chat.id;
+  const active = waOpen[account.id] === chat.id;
   const item = node("button", `wa-item${active ? " active" : ""}`);
   item.type = "button";
   item.title = "Open this conversation (NOVA reads it only while it is open)";
@@ -244,10 +271,10 @@ function chatItem(account, chat) {
   if (chat.unread) item.append(node("span", "wa-badge-count", String(chat.unread)));
   // Opening is your decision to let NOVA read it: it ticks the chat, shows the thread and marks it read.
   item.onclick = () => waRun(item, async () => {
-    if (waOpen && !(waOpen.account === account.id && waOpen.chat === chat.id)) await waClose();  // the one you left
+    if (waOpen[account.id] && waOpen[account.id] !== chat.id) await waClose(account.id);  // the one you left
     if (!chat.selected) {
       await waCall("select", { account: account.id, chat: chat.id, allowed: true });
-      waTemp = { account: account.id, chat: chat.id };
+      waTemp[account.id] = chat.id;
     }
     await openWaChat(account.id, chat.id);  // opening marks it read
     await loadWhatsApp();
@@ -255,14 +282,14 @@ function chatItem(account, chat) {
   return item;
 }
 
-// Close the open conversation. If only your click ticked it, it is unticked again (a tick you made yourself stays).
-async function waClose() {
-  const open = waOpen;
-  waOpen = null;
-  waPlaceholder();
-  if (open && waTemp && waTemp.account === open.account && waTemp.chat === open.chat) {
-    waTemp = null;
-    await waCall("select", { account: open.account, chat: open.chat, allowed: false });
+// Close an account's open conversation. If only your click ticked it, it is unticked again (a tick you made stays).
+async function waClose(accountId) {
+  const chat = waOpen[accountId];
+  delete waOpen[accountId];
+  waPlaceholder(accountId);
+  if (chat && waTemp[accountId] === chat) {
+    delete waTemp[accountId];
+    await waCall("select", { account: accountId, chat, allowed: false });
   }
   await loadWhatsApp();
 }
@@ -341,30 +368,32 @@ function waRecorder(ids, micButton) {
 
 async function openWaChat(accountId, chatId) {
   const data = await waCall("messages", { account: accountId, chat: chatId });
-  waOpen = { account: accountId, chat: chatId };
+  waOpen[accountId] = chatId;
   const { account, chat } = waName(accountId, chatId);
   const ids = { account: accountId, chat: chatId };
-  const pane = $("wa-chat");
+  const pane = waColumn(accountId).pane;
 
   // Header: who it is, which of your numbers it is on, and Close.
   const header = node("div", "wa-main-head");
   const who = node("div", "wa-who");
   who.append(node("strong", "", chat.name), node("span", "task-meta", `on ${account.label}`));
   const tools = node("div", "wa-head-tools");
-  const del = waButton("Delete messages…", async () => {
+  const del = waButton("🗑", async () => {
     const sure = node("div", "wa-draft");
     sure.append(node("p", "warn", `Delete all ${data.messages.length} saved messages in this conversation from this computer, and the drafts for it? This cannot be undone. Your phone and WhatsApp are not affected.`));
     const row = node("div", "row");
     row.append(waButton("Yes, delete", async () => {
       await waCall("delete", { ...ids, confirm: true });
-      waOpen = null; waTemp = null;
-      waPlaceholder();
+      delete waOpen[accountId]; delete waTemp[accountId];
+      waPlaceholder(accountId);
       await loadWhatsApp();
     }), waButton("Keep them", async () => { sure.remove(); }));
     sure.append(row);
     header.after(sure);
   });
-  tools.append(del, waButton("Close", () => waClose()));
+  const close = waButton("✕", () => waClose(accountId));
+  for (const [el, label] of [[del, "Delete messages…"], [close, "Close"]]) { el.title = label; el.setAttribute("aria-label", label); }
+  tools.append(del, close);
   header.append(waAvatar(chat.name), who, tools);
 
   // Thread: oldest at the top, newest at the bottom, like WhatsApp.
