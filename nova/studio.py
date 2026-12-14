@@ -72,6 +72,8 @@ class Studio:
         self.key = None  # the master key, in memory only, once you have unlocked NOVA
         # Replaced by the server: is this the computer in charge of scheduled work, and since when.
         self.may_run, self.owner_since = lambda: True, lambda: None
+        # Replaced by the server: Google Tasks due on a date, or None if they could not be read.
+        self.google_today = lambda today: []
         self.last_tick, self.scheduler_problem = None, ""  # for the health screen
         # Replaced by the server: is the computer too short of memory to start the model?
         self.constrained = lambda: False
@@ -268,6 +270,15 @@ class Studio:
                 found.append(_record("task " + t["id"], t["title"], due,
                                      {"status": t["status"], "priority": t["priority"],
                                       "overdue": "yes" if overdue else "no"}))
+            if source["show"] != "overdue":
+                extra = self.google_today(today)
+                if extra is None:
+                    found.append(_record("gtasks unread", "Google Tasks could not be read this time",
+                                         "not included", {"status": "todo", "priority": "normal",
+                                                          "overdue": "no"}))
+                for t in extra or []:
+                    found.append(_record("gtask " + t["id"], t["title"], "due today, from Google Tasks",
+                                         {"status": "todo", "priority": "normal", "overdue": "no"}))
             return found
         if kind == "calendar":
             agenda = self.calendar.agenda(source["days"], now=self.now())

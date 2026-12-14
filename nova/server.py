@@ -162,6 +162,16 @@ BEFORE_PASSCODE = {"/api/status", "/api/settings", "/api/setup/status", "/api/se
                    "/api/setup/voice", "/api/setup/getvoice", "/api/setup/getprograms"}
 
 
+def google_tasks_due(data, today):
+    """Today's Google Tasks for a report: [] when not connected, None when they can't be read."""
+    if not gtasks.status(data)["connected"]:
+        return []
+    try:
+        return [t for t in gtasks.tasks(data, today, 0)["tasks"] if t["due"] == today]
+    except (gtasks.GTasksError, OSError, ValueError, KeyError):
+        return None
+
+
 class NovaServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -204,6 +214,7 @@ class NovaServer(ThreadingHTTPServer):
         self.notes = workspaces.Notes(self.workspaces)
         self.studio = studio.Studio(store.directory, self.tasks, self.calendar, self.mail, self.brain,
                                     self.hub, engine, self.generating, notify=notify)
+        self.studio.google_today = lambda today: google_tasks_due(store.directory, today)
         self.inbox = inbox.Inbox(store.directory, self.mail, self.calendar, self.tasks, self.studio,
                                  self.hub, self.wa, engine)
         # Who this installation is, whether it runs scheduled work, and remote access (off).

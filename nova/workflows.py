@@ -165,7 +165,8 @@ def describe(config):
     reads = []
     for s in config["sources"]:
         reads.append({
-            "tasks": lambda: "your %s tasks" % s["show"],
+            "tasks": lambda: "your %s tasks%s" % (
+                s["show"], "" if s["show"] == "overdue" else " (and today's Google Tasks, if connected)"),
             "calendar": lambda: "your calendar (%d day%s)" % (s["days"], "" if s["days"] == 1 else "s"),
             "email": lambda: "%semail in account %s" % ("unread " if s["unread_only"] else "", s["account"]),
             "documents": lambda: "your documents matching \"%s\"" % s["query"],

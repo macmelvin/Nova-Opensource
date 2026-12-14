@@ -89,6 +89,16 @@ class Base(unittest.TestCase):
         self.clock = (MONDAY + timedelta(days=days)).replace(hour=hour, minute=minute)
 
 
+class GoogleTasksInReportsTest(Base):
+    def test_todays_google_tasks_are_in_the_tasks_source(self):
+        source = {"type": "tasks", "show": "open"}
+        self.studio.google_today = lambda today: [{"id": "g1", "title": "Order pantry stuff"}]
+        self.assertIn("Order pantry stuff", str(self.studio._records(source, True)))
+        self.assertNotIn("Order pantry stuff", str(self.studio._records(dict(source, show="overdue"), True)))
+        self.studio.google_today = lambda today: None
+        self.assertIn("could not be read", str(self.studio._records(source, True)))
+
+
 class ConfigTest(unittest.TestCase):
     def test_templates_are_valid_and_described(self):
         for config in workflows.TEMPLATES.values():
