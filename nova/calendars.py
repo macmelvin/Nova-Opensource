@@ -17,6 +17,7 @@ from .when import now_sg
 
 ZONE = timezone(timedelta(hours=8))  # Singapore, as the rest of NOVA
 FORMAT = "%Y-%m-%d %H:%M"
+LONG = timedelta(days=14)  # a longer event is a period, such as a contract, not an appointment
 LIMITS = {"title": 200, "location": 200, "notes": 2000}
 SCRIPT = Path(__file__).with_name("calendar_eventkit.js")
 
@@ -190,8 +191,11 @@ class Calendar:
     def agenda(self, days=14, now=None):
         now = now or now_sg()
         midnight = datetime(now.year, now.month, now.day)
-        events = self._shown(midnight, midnight + timedelta(days=days + 1))
         today = midnight.strftime("%Y-%m-%d")
+        # A long event is listed on the day it starts and the day it ends, not every day between.
+        events = [e for e in self._shown(midnight, midnight + timedelta(days=days + 1))
+                  if parse_time(e["end"]) - parse_time(e["start"]) <= LONG
+                  or e["start"][:10] >= today or e["end"][:10] == today]
         tomorrow = (midnight + timedelta(days=1)).strftime("%Y-%m-%d")
         return dict(
             self._info(),

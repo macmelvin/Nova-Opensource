@@ -520,6 +520,19 @@ class ServerTest(unittest.TestCase):
 
 
 class RepeatingEventsTest(unittest.TestCase):
+    def test_a_long_event_is_not_listed_every_day_but_can_be_found(self):
+        from nova import calendars
+        demo = calendars.DemoCalendar()
+        long_one = dict(demo.items[0], id="long", title="Five year contract",
+                        start="2000-01-01 00:00", end="2999-01-01 23:59", all_day=True)
+        demo.items.append(long_one)
+        service = calendars.Calendar(demo)
+        seen = service.agenda()
+        self.assertNotIn("Five year contract", [e["title"] for e in seen["today"] + seen["upcoming"]])
+        ends_today = dict(long_one, id="ending", title="Ends today", end=seen["today_date"] + " 23:59")
+        demo.items.append(ends_today)
+        self.assertIn("Ends today", [e["title"] for e in service.agenda()["today"]])
+
     def test_repeating_events_are_hidden_but_still_clash(self):
         from nova import calendars
         demo = calendars.DemoCalendar()
