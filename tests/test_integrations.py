@@ -177,7 +177,7 @@ class AccountsTest(unittest.TestCase):
     def test_calendar_connects_read_only_then_changes_need_approval(self):
         nova = self.nova()
         data = nova.call("/api/accounts/calendar", {"passcode": PASS})[1]
-        self.assertEqual(data["calendar"], {"can_change": False})
+        self.assertEqual(data["calendar"], {"source": "apple", "can_change": False})
         self.assertFalse(nova.server.calendar.connector.writable)
         self.assertEqual(nova.call("/api/accounts/allowchanges", {"passcode": PASS})[0], 400)
         nova.call("/api/accounts/allowchanges", {"passcode": PASS, "approved": True})
