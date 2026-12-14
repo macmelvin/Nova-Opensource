@@ -16,7 +16,9 @@ from . import vault
 from .auth import AuthError
 
 HOST_URL = "https://api.openai.com/v1/chat/completions"
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-6-luna"
+# OpenAI is retiring these. A key saved with one of them moves to the default, so ChatGPT keeps working.
+RETIRED = ("gpt-4o-mini", "gpt-4o-mini-2024-07-18")
 KEY_FORMAT = re.compile(r"sk-[A-Za-z0-9_-]{20,}")
 MODEL_FORMAT = re.compile(r"[A-Za-z0-9._:-]{1,60}")
 MAX_REPLY_BYTES = 400_000
@@ -50,8 +52,13 @@ def _read(data_dir):
     return (lines[0].strip() if lines else ""), (lines[1].strip() if len(lines) > 1 and lines[1].strip() else DEFAULT_MODEL)
 
 
-def status(data_dir):
+def _current(data_dir):
     key, model = _read(data_dir)
+    return key, DEFAULT_MODEL if model in RETIRED else model
+
+
+def status(data_dir):
+    key, model = _current(data_dir)
     return {"has_key": bool(key), "model": model}
 
 
@@ -76,11 +83,14 @@ def ask(data_dir, message):
     message = str(message or "").strip()
     if not message or len(message) > 8000:
         raise CloudError("Type a message of up to 8000 characters.", 400)
-    key, model = _read(data_dir)
+    key, model = _current(data_dir)
     if not key:
         raise CloudError("Add your OpenAI key in Setup & updates first.", 409)
+    body = {"model": model, "messages": [{"role": "user", "content": message}]}
+    if model == DEFAULT_MODEL:
+        body["reasoning_effort"] = "none"  # hidden "thinking" is billed as answer text; a chat question doesn't need it
     request = urllib.request.Request(
-        HOST_URL, json.dumps({"model": model, "messages": [{"role": "user", "content": message}]}).encode(),
+        HOST_URL, json.dumps(body).encode(),
         {"Content-Type": "application/json", "Authorization": "Bearer " + key,
          "User-Agent": "NOVA-local-assistant"})
     try:

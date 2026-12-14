@@ -1035,7 +1035,7 @@ class ChatGPTKeyTest(AccountsTest):
         self.assertEqual(nova.call("/api/accounts/openaikey", {"key": "nope", "passcode": PASS})[0], 400)
         self.assertEqual(nova.call("/api/accounts/openaikey", {"key": self.KEY, "passcode": "wrong"})[0], 403)
         status, data = nova.call("/api/accounts/openaikey", {"key": self.KEY, "model": "gpt-4o-mini", "passcode": PASS})
-        self.assertEqual((status, data["openai"]), (200, {"has_key": True, "model": "gpt-4o-mini"}))
+        self.assertEqual((status, data["openai"]), (200, {"has_key": True, "model": "gpt-6-luna"}))  # a retired model moves on
         self.assertNotIn(self.KEY, json.dumps(data))
         raw = (nova.server.store.directory / "openai.key").read_bytes()
         self.assertNotIn(self.KEY.encode(), raw)  # encrypted at rest
@@ -1054,6 +1054,12 @@ class ChatGPTKeyTest(AccountsTest):
         self.assertEqual((status, data["reply"]), (200, "Hello from the cloud"))
         self.assertEqual(seen["url"], "https://api.openai.com/v1/chat/completions")
         self.assertEqual(seen["body"]["messages"], [{"role": "user", "content": "hi there"}])  # only what you typed
+        self.assertEqual((seen["body"]["model"], seen["body"]["reasoning_effort"]), ("gpt-6-luna", "none"))
+        nova.call("/api/accounts/openaikey", {"key": self.KEY, "model": "my-model", "passcode": PASS})
+        with mock.patch.object(cloudai._opener, "open", side_effect=fake):
+            nova.call("/api/chatgpt", {"message": "hi"})
+        self.assertEqual(seen["body"]["model"], "my-model")  # your own choice is left alone
+        self.assertNotIn("reasoning_effort", seen["body"])
         self.assertEqual(nova.call("/api/accounts/openaikeyremove", {})[1]["openai"]["has_key"], False)
 
     def test_customer_edition_has_no_chatgpt(self):

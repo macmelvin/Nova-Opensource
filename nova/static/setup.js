@@ -441,7 +441,7 @@ async function suChatGPT(data) {
     return card;
   }
   const key = suKeep("openai-key", bkInput("password", "", { autocomplete: "off", placeholder: "OpenAI key (starts with sk-)" }));
-  const model = suKeep("openai-model", bkInput("text", "", { autocomplete: "off", placeholder: "Model (blank = gpt-4o-mini)" }));
+  const model = suKeep("openai-model", bkInput("text", "", { autocomplete: "off", placeholder: "Model (blank = gpt-6-luna)" }));
   const code = suKeep("openai-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
   card.append(bkText("Make a key yourself at platform.openai.com (API keys). Paste it here once. NOVA never shows it again.", ""),
     bkField("OpenAI key", key), bkField("Model (optional)", model), bkField("Your NOVA passcode", code),
