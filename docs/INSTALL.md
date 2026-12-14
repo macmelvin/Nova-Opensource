@@ -5,10 +5,15 @@ recommended) and 10 GB of free space.
 
 ## Install
 
-1. Open `NOVA-<version>-arm64.dmg` and drag **NOVA** onto **Applications**.
-2. Open NOVA from Applications. It appears in the Dock and opens in your browser.
-3. Follow **Setup & updates**: it checks your Mac, helps you get Ollama and the model,
+1. Open `NOVA-<version>-arm64.dmg` and double-click **Install NOVA.command**. It closes a
+   running NOVA, puts the new one in Applications and opens it. Data is kept. If it cannot,
+   it says why and what to do, keeps the old NOVA, and notes it in
+   `~/Library/Logs/NOVA-install.log`.
+2. Follow **Setup & updates**: it checks your Mac, helps you get Ollama and the model,
    sets a passcode, and offers to copy earlier data, set up backup and start at login.
+
+The customer edition has no installer script: quit NOVA and drag **NOVA** onto
+**Applications**.
 
 Click the Dock icon to open NOVA again. Quit it from the Dock to stop it.
 
@@ -41,8 +46,8 @@ The voice-input model is not copied. To use voice input, put `ggml-small-q5_1.bi
 
 ## Updating
 
-**Without an update key** (the default build): quit NOVA, drag the newer NOVA.app over
-the old one. Your data is not touched.
+**Without an update key** (the default build): open the newer DMG and double-click
+**Install NOVA.command**. Your data is not touched.
 
 **With signed updates:** NOVA installs a `.novaupdate` file only if it was signed with
 your key. In Setup › Updates, choose the folder it is in, **Check for updates**,

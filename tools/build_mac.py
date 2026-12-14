@@ -30,7 +30,10 @@ def build_bridge(folder):
     folder.mkdir()
     subprocess.run([go, "build", "-trimpath", "-ldflags", "-s -w", "-o", str(folder / "nova-whatsapp-bridge"), "."],
                    cwd=str(ROOT / "bridge"), check=True,
-                   env=dict(os.environ, CGO_ENABLED="1", GOOS="darwin", GOARCH="arm64", GOFLAGS="-mod=readonly"))
+                   env=dict(os.environ, CGO_ENABLED="1", GOOS="darwin", GOARCH="arm64", GOFLAGS="-mod=readonly",
+                            # the same oldest macOS as the app itself
+                            MACOSX_DEPLOYMENT_TARGET="14.0", CGO_CFLAGS="-O2 -mmacosx-version-min=14.0",
+                            CGO_LDFLAGS="-mmacosx-version-min=14.0"))
     shutil.copy(str(ROOT / "bridge" / "LICENSE"), str(folder / "LICENSE"))
     run("codesign", "--force", "--sign", "-", folder / "nova-whatsapp-bridge")
 
@@ -39,26 +42,19 @@ def run(*command):
     subprocess.run([str(c) for c in command], check=True)
 
 
-INSTALL_COMMAND = """#!/bin/bash
-# Installs NOVA into Applications and opens it. Your data (in Library/Application Support/NOVA) is never touched.
-cd "$(dirname "$0")" || exit 1
-SRC="$PWD/NOVA.app"
-DEST="${NOVA_INSTALL_DEST:-/Applications}/NOVA.app"
-if [ ! -d "$SRC" ]; then echo "NOVA.app was not found next to this installer."; exit 1; fi
-echo "Installing NOVA..."
-if [ -z "$NOVA_INSTALL_DEST" ]; then
-  osascript -e 'tell application "NOVA" to quit' >/dev/null 2>&1
-  for i in $(seq 1 30); do  # wait until the old NOVA and its AI engine have really stopped
-    if ! pgrep -f "NOVA.app/Contents/MacOS/NOVA" >/dev/null && ! lsof -nP -iTCP:11435 -sTCP:LISTEN >/dev/null 2>&1; then break; fi
-    sleep 1
-  done
-fi
-rm -rf "$DEST"
-ditto "$SRC" "$DEST" || { echo "Could not copy NOVA. Drag NOVA.app onto Applications instead."; exit 1; }
-xattr -dr com.apple.quarantine "$DEST" 2>/dev/null
-echo "NOVA is installed. Opening it now."
-if [ -z "$NOVA_INSTALL_DEST" ]; then open "$DEST"; fi
-exit 0
+READ_ME = """INSTALLING NOVA %s
+
+1. Double-click "Install NOVA.command". It closes the old NOVA, installs this one and opens it.
+   Your data, settings and backups are kept.
+   (Or quit NOVA, then drag NOVA onto Applications.)
+
+2. If macOS says it "cannot verify" the installer or NOVA: this happens when the file came from
+   another computer or the internet, because NOVA has no paid Apple certificate. If you trust where
+   you got it, open System Settings > Privacy & Security, press Open Anyway, and try again.
+   Never turn Gatekeeper off.
+
+3. If something goes wrong, the installer says what and what to do, and saves it in
+   Library/Logs/NOVA-install.log. NOVA's own log is Library/Application Support/NOVA/logs/app.log.
 """
 
 
@@ -107,9 +103,10 @@ def build(output, update_key=None, dmg=True, customer=False):
         (Path(folder) / "Applications").symlink_to("/Applications")
         if not customer:  # one double-click for the Personal edition; customer installs stay drag-and-drop
             command = Path(folder) / "Install NOVA.command"
-            command.write_text(INSTALL_COMMAND, encoding="utf-8")
+            shutil.copy(str(ROOT / "packaging" / "mac" / "install.command"), str(command))
             command.chmod(0o755)
-        run("hdiutil", "create", "-quiet", "-volname", "NOVA", "-srcfolder", folder, "-ov",
+            (Path(folder) / "READ ME FIRST.txt").write_text(READ_ME % __version__, encoding="utf-8")
+        run("hdiutil", "create", "-quiet", "-volname", "NOVA %s" % __version__, "-srcfolder", folder, "-ov",
             "-format", "UDZO", image)
     run("hdiutil", "verify", "-quiet", image)
     digest = hashlib.sha256(image.read_bytes()).hexdigest()
