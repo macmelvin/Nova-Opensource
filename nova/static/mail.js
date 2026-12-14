@@ -40,10 +40,57 @@ async function loadMail() {
       try { out.textContent = (await mailCall("summary", { account: account.id })).summary; }
       catch (err) { out.textContent = ""; throw err; }
     }), out);
-    box.append(...(account.messages.length ? account.messages.map((m) => mailRow(m, account.id))
-      : [node("p", "empty", "The inbox is empty.")]));
+    if (!account.messages.length) box.append(node("p", "empty", "The inbox is empty."));
+    else if (account.can_delete) box.append(...mailTickList(account));
+    else {
+      box.append(node("p", "task-meta", "To delete email from NOVA, allow deleting for this account in Setup & updates."),
+        ...account.messages.map((m) => mailRow(m, account.id)));
+    }
     return box;
   }));
+}
+
+// Tick several emails and move them to Trash together, after one confirmation that names them.
+function mailTickList(account) {
+  const ticks = new Map();
+  const chosen = () => [...ticks].filter(([, tick]) => tick.checked).map(([id]) => id);
+  const all = node("input");
+  all.type = "checkbox";
+  const allLabel = node("label", "mail-all");
+  allLabel.append(all, node("span", "", "Select all"));
+  const remove = waButton("Delete selected", async () => {
+    const request = { account: account.id, messages: chosen() };
+    const ask = await mailCall("askdeletemany", request);
+    const names = ask.emails.slice(0, 10).map((e) => `• ${e.from}: ${e.subject}`);
+    if (ask.emails.length > 10) names.push(`…and ${ask.emails.length - 10} more`);
+    const text = `Delete ${ask.emails.length} email(s)?\n\n${names.join("\n")}\n\n${ask.note}`;
+    if (!confirm(ask.synthetic ? `${text}\n\nDemo: nothing real will be deleted.` : text)) return;
+    const done = await mailCall("deletemany", { ...request, approval: ask.approval });
+    $("mail-open").replaceChildren();
+    await loadMail();
+    showError(done.deleted < done.asked ? `Only ${done.deleted} of ${done.asked} moved to Trash. Try the rest again.` : "");
+  });
+  const count = () => {
+    const n = chosen().length;
+    remove.textContent = n ? `Delete selected (${n})` : "Delete selected";
+    remove.disabled = !n;
+    all.checked = n === ticks.size;
+  };
+  const rows = account.messages.map((m) => {
+    const line = node("div", "mail-line");
+    const tick = node("input");
+    tick.type = "checkbox";
+    tick.setAttribute("aria-label", `Select: ${m.subject}`);
+    tick.onchange = count;
+    ticks.set(m.id, tick);
+    line.append(tick, mailRow(m, account.id));
+    return line;
+  });
+  all.onchange = () => { for (const tick of ticks.values()) tick.checked = all.checked; count(); };
+  const bar = node("div", "row mail-bar");
+  bar.append(allLabel, remove);
+  count();
+  return [bar, ...rows];
 }
 
 async function openMail(accountId, messageId) {

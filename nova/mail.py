@@ -42,7 +42,8 @@ REQUEST = re.compile(r"\bplease\b|\bcould you\b|\bcan you\b|\bkindly\b|\bneed(?:
                      r"\bby (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bdeadline\b|\bdue\b|请|麻烦|记得|之前", re.I)
 
 
-DELETES_PER_MINUTE = 10  # one at a time, never a sweep
+DELETES_PER_MINUTE = 10  # single deletes
+BULK_PER_MINUTE = 5  # batches of ticked emails, each one confirmed
 
 
 class MailError(Exception):
@@ -114,6 +115,11 @@ class DemoMail:
             raise MailError("That email is not in this account.", 404)
         box.remove(found[0])
         self.trashed.append((account, found[0]))
+
+    def delete_many(self, account, message_ids):
+        for message_id in message_ids:
+            self.delete(account, message_id)
+        return len(message_ids)
 
 
 def _plain(message):
@@ -227,30 +233,43 @@ class ImapMail:
             raise MailError(str(err), 502)
 
     def delete(self, account, message_id):
-        """Moves one message to the Trash folder. It is not erased: the mail provider keeps it in Trash for a while."""
+        self.delete_many(account, [message_id])
+
+    def delete_many(self, account, message_ids):
+        """Moves these messages to the Trash folder, over one sign-in. They are not erased: the mail
+        provider keeps them in Trash for a while. Returns how many moved."""
         settings = self.configured[account]
         if settings.get("allow_delete") is not True:  # checked again here, closest to the network
             raise MailError("Deleting is off for this account.", 403)
-        if not re.fullmatch(r"\d{1,12}", str(message_id)):
+        if not all(re.fullmatch(r"\d{1,12}", str(i)) for i in message_ids):
             raise MailError("That email could not be found.", 404)
         box = _imap(settings, self._password(settings), self.imap, readonly=False)
+        moved = []
         try:
             trash = self._trash_folder(box)
             if not trash:
                 raise MailError("This mail account has no Trash folder, so NOTHING was deleted.", 409)
-            status, _ = box.uid("copy", message_id, '"%s"' % trash.replace('"', ""))
-            if status != "OK":
+            try:
+                for message_id in message_ids:
+                    status, _ = box.uid("copy", message_id, '"%s"' % trash.replace('"', ""))
+                    if status != "OK":
+                        break
+                    box.uid("store", message_id, "+FLAGS.SILENT", "(\\Deleted)")
+                    moved.append(str(message_id))
+            finally:
+                if moved and "UIDPLUS" in getattr(box, "capabilities", ()):
+                    box.uid("expunge", ",".join(moved))  # only these, never others already marked
+            if not moved:
                 raise MailError("The mail server would not move it to Trash. Nothing was deleted.", 502)
-            box.uid("store", message_id, "+FLAGS.SILENT", "(\\Deleted)")
-            if "UIDPLUS" in getattr(box, "capabilities", ()):
-                box.uid("expunge", message_id)  # only this message, never others already marked
         except (imaplib.IMAP4.error, OSError):
-            raise MailError("Could not delete it. Nothing was changed.", 502)
+            if not moved:
+                raise MailError("Could not delete it. Nothing was changed.", 502)
         finally:
             try:
                 box.logout()
             except (imaplib.IMAP4.error, OSError):
                 pass
+        return len(moved)
 
     @staticmethod
     def _trash_folder(box):
@@ -598,10 +617,46 @@ class Mail:
             now = time.time()
             self.deletes = [t for t in getattr(self, "deletes", []) if now - t < 60]
             if len(self.deletes) >= DELETES_PER_MINUTE:
-                raise MailError("Too many deletes in a minute. NOVA does not delete in bulk.", 429)
+                raise MailError("Too many deletes in a minute. Wait a moment, or tick several and delete them together.", 429)
             self.deletes.append(now)
             self.connector.delete(account, message_id)
             return {"ok": True, "synthetic": self.connector.synthetic}
+
+    def _deletable_many(self, account, message_ids):
+        if not self._account(account).get("can_delete"):
+            raise MailError("Deleting email is off for this account. Turn it on in Setup & updates.", 403)
+        if not isinstance(message_ids, list) or not all(isinstance(i, str) for i in message_ids):
+            raise MailError("Tick the emails to delete.", 400)
+        ids = list(dict.fromkeys(message_ids))
+        if not 1 <= len(ids) <= RECENT:
+            raise MailError("Tick between 1 and %d emails to delete." % RECENT, 400)
+        found = {m["id"]: m for m in self._messages(account)}  # the inbox is read once
+        if not all(i in found for i in ids):
+            raise MailError("The inbox has changed. Refresh and tick the emails again.", 404)
+        return {"account": account, "emails": [{"id": i, "from": found[i]["from_address"],
+                                                "subject": found[i]["subject"], "time": found[i]["time"]} for i in ids]}
+
+    def ask_delete_many(self, account, message_ids):
+        """Step one for several: say exactly which emails, and issue one approval for exactly that set."""
+        with self.lock:
+            content = self._deletable_many(account, message_ids)
+            return dict(content, approval=self.approvals.grant("delete-many:" + account, content),
+                        synthetic=self.connector.synthetic,
+                        note="They move to Trash. Your mail provider keeps them there for a while, so they can be recovered.")
+
+    def delete_many(self, account, message_ids, approval):
+        with self.lock:
+            content = self._deletable_many(account, message_ids)
+            if not self.approvals.use(approval, "delete-many:" + account, content):
+                raise MailError("Not approved. Confirm the delete again.", 403)
+            now = time.time()
+            self.batches = [t for t in getattr(self, "batches", []) if now - t < 60]
+            if len(self.batches) >= BULK_PER_MINUTE:
+                raise MailError("Too many deletes in a minute. Wait a moment and try again.", 429)
+            self.batches.append(now)
+            ids = [e["id"] for e in content["emails"]]
+            moved = self.connector.delete_many(account, ids)
+            return {"ok": True, "deleted": moved, "asked": len(ids), "synthetic": self.connector.synthetic}
 
     def send(self, key, account, draft_id, shown, approval):
         """Step two. Everything must still match what was approved."""
@@ -662,6 +717,10 @@ def handle(service, key, engine, operation, body):
         return service.ask_delete(account, message)
     if operation == "delete":
         return service.delete(account, message, body.get("approval"))
+    if operation == "askdeletemany":
+        return service.ask_delete_many(account, body.get("messages"))
+    if operation == "deletemany":
+        return service.delete_many(account, body.get("messages"), body.get("approval"))
     if operation == "approve":
         return service.approve(key, account, draft, body.get("shown"))
     if operation == "send":

@@ -618,3 +618,8 @@ audio.wa-media { width:260px; }
 .wa-draft img.wa-media, .wa-draft video.wa-media { margin:6px 0; }
 
 .wa-qr{display:block;width:240px;max-width:100%;margin:8px 0;background:#fff;padding:12px;border-radius:8px;image-rendering:pixelated}
+.mail-bar { align-items:center; gap:14px; }
+.mail-bar label.mail-all { display:inline-flex; flex-direction:row; align-items:center; gap:10px; margin:0; }
+.mail-line { display:flex; align-items:center; gap:10px; }
+.mail-line button.wa-msg.result { flex:1; min-width:0; }
+.mail-line input[type="checkbox"], .mail-all input { flex:none; width:16px; height:16px; }
