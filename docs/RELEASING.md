@@ -4,7 +4,7 @@ All of this happens on your Mac. Nothing is uploaded.
 
 ## Once: make your signing key
 
-    cd /Users/mac/Projects/nova-opensource
+    cd path/to/nova-opensource
     python3 tools/release.py key
 
 Choose a long passphrase when asked (it asks a few times). Then:
