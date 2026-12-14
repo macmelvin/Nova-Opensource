@@ -200,7 +200,8 @@ class ImapMail:
         box = _imap(settings, self._password(settings), self.imap)
         try:
             _, found = box.uid("search", None, "ALL")
-            uids = found[0].split()[-RECENT:]
+            _, unread = box.uid("search", None, "UNSEEN")  # older unread mail belongs in the list too
+            uids = sorted(set(found[0].split()[-RECENT:]) | set(unread[0].split()[-RECENT:]), key=int)
             if not uids:
                 return []
             # PEEK leaves unread mail unread.
@@ -628,8 +629,8 @@ class Mail:
         if not isinstance(message_ids, list) or not all(isinstance(i, str) for i in message_ids):
             raise MailError("Tick the emails to delete.", 400)
         ids = list(dict.fromkeys(message_ids))
-        if not 1 <= len(ids) <= RECENT:
-            raise MailError("Tick between 1 and %d emails to delete." % RECENT, 400)
+        if not 1 <= len(ids) <= 2 * RECENT:  # everything the list can show
+            raise MailError("Tick between 1 and %d emails to delete." % (2 * RECENT), 400)
         found = {m["id"]: m for m in self._messages(account)}  # the inbox is read once
         if not all(i in found for i in ids):
             raise MailError("The inbox has changed. Refresh and tick the emails again.", 404)

@@ -3,6 +3,7 @@
 const mailCall = async (operation, body = {}) =>
   (await send("POST", `/api/mail/${operation}`, body)).json();
 let mailAccounts = [];
+let mailUnreadOnly = false;
 
 function mailRow(message, accountId, label) {
   const el = node("button", `wa-msg result${message.unread ? " unread" : ""}`);
@@ -29,7 +30,20 @@ async function loadMail() {
   sourceChip($("mail-source"), data.synthetic, data.accounts.some((a) => a.can_send));
   $("mail-note").textContent = data.synthetic ? "Made-up email. No real account is connected and nothing is sent."
     : "Reading your inbox does not mark anything as read.";
-  $("mail-accounts").replaceChildren(...data.accounts.map((account) => {
+  drawMail();
+}
+
+function drawMail() {
+  const chips = node("div", "wa-chips mail-chips");
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Show");
+  for (const [unread, label] of [[false, "All"], [true, "Unread"]]) {
+    const chip = button(label, () => { mailUnreadOnly = unread; drawMail(); });
+    if (unread === mailUnreadOnly) chip.className = "on";
+    chip.setAttribute("aria-pressed", String(unread === mailUnreadOnly));
+    chips.append(chip);
+  }
+  $("mail-accounts").replaceChildren(chips, ...mailAccounts.map((account) => {
     const box = node("div", "wa-account");
     box.append(node("h3", "", account.label === account.address ? account.address : `${account.label} · ${account.address}`),
       node("p", "task-meta", `${account.unread} unread · ${account.can_send ? "sending asks you first" : "read-only"}`));
@@ -40,11 +54,12 @@ async function loadMail() {
       try { out.textContent = (await mailCall("summary", { account: account.id })).summary; }
       catch (err) { out.textContent = ""; throw err; }
     }), out);
-    if (!account.messages.length) box.append(node("p", "empty", "The inbox is empty."));
-    else if (account.can_delete) box.append(...mailTickList(account));
+    const shown = mailUnreadOnly ? account.messages.filter((m) => m.unread) : account.messages;
+    if (!shown.length) box.append(node("p", "empty", mailUnreadOnly ? "No unread email." : "The inbox is empty."));
+    else if (account.can_delete) box.append(...mailTickList({ ...account, messages: shown }));
     else {
       box.append(node("p", "task-meta", "To delete email from NOVA, allow deleting for this account in Setup & updates."),
-        ...account.messages.map((m) => mailRow(m, account.id)));
+        ...shown.map((m) => mailRow(m, account.id)));
     }
     return box;
   }));

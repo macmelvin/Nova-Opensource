@@ -192,7 +192,7 @@ class MailTest(unittest.TestCase):
         self.assertEqual([m["id"] for m in self.link.data["demo-work"]["messages"]], ["2", "4"])
         with self.assertRaises(mail.MailError):  # single-use
             self.mail.delete_many("demo-work", ["1", "3"], ask["approval"])
-        for bad in ([], ["2", "999"], "2", [2], [str(n) for n in range(41)]):
+        for bad in ([], ["2", "999"], "2", [2], [str(n) for n in range(81)]):
             with self.assertRaises(mail.MailError):
                 self.mail.ask_delete_many("demo-work", bad)
         self.link.accounts = lambda: [{"id": "demo-work", "label": "w", "address": "a", "can_send": True, "can_delete": False}]
@@ -374,6 +374,21 @@ class RealConnectorTest(unittest.TestCase):
         self.assertEqual(message["body"], "Hi there")
         self.assertIn(("select", "INBOX", True), FakeImap.log)
         self.assertIn("BODY.PEEK", str(FakeImap.log))
+
+    def test_old_unread_mail_is_listed_with_the_latest(self):
+        asked = []
+
+        class OldUnread(FakeImap):
+            def uid(self, command, *args):
+                if command == "search":
+                    return "OK", [b"3" if args[-1] == "UNSEEN" else b" ".join(b"%d" % n for n in range(100, 141))]
+                if command == "fetch":
+                    asked.append(args[0])
+                    return "OK", []
+                return super().uid(command, *args)
+        link = mail.ImapMail([dict(ACCOUNT)], lambda a: "app-password", imap=OldUnread, smtp=FakeSmtp)
+        link.recent(link.accounts()[0]["id"])
+        self.assertEqual(asked[0].split(b","), [b"3"] + [b"%d" % n for n in range(101, 141)])
 
     def test_delete_moves_to_trash_only_when_allowed(self):
         class TrashImap(FakeImap):
