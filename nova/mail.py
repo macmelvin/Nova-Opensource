@@ -18,6 +18,7 @@ import smtplib
 import ssl
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from email import policy
 from email.message import EmailMessage
@@ -103,6 +104,9 @@ class DemoMail:
 
     def recent(self, account):
         return [dict(m) for m in self.data[account]["messages"]]
+
+    def unread(self, account):
+        return sum(m["unread"] for m in self.data[account]["messages"])
 
     def send(self, account, outgoing):
         self.sent.append((account, outgoing))
@@ -201,6 +205,21 @@ class ImapMail:
         return [{"id": k, "label": a["label"], "address": a["address"],
                  "can_send": a.get("allow_send") is True, "can_delete": a.get("allow_delete") is True}
                 for k, a in self.configured.items()]
+
+    def unread(self, account):
+        """How many inbox emails are unread. One question to the server; nothing is downloaded."""
+        settings = self.configured[account]
+        box = _imap(settings, self._password(settings), self.imap)
+        try:
+            _, found = box.uid("search", None, "UNSEEN")
+            return len(found[0].split())
+        except (imaplib.IMAP4.error, OSError, IndexError, AttributeError):
+            raise MailError("Could not count unread email.", 502)
+        finally:
+            try:
+                box.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
 
     def recent(self, account):
         settings = self.configured[account]
@@ -455,6 +474,25 @@ class Mail:
                 entry["error"] = str(err)
             accounts.append(entry)
         return {"synthetic": self.connector.synthetic, "accounts": accounts}
+
+    def unread(self):
+        """Unread emails over all accounts, asked at the same time and remembered for a minute."""
+        now = time.monotonic()
+        kept = getattr(self, "_counted", None)
+        if kept and now - kept[0] < 60:
+            return kept[1]
+
+        def count(account):
+            try:
+                return self.connector.unread(account["id"])
+            except MailError:
+                return None
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            counts = list(pool.map(count, self.connector.accounts()))
+        found = {"unread": sum(c for c in counts if c is not None), "partial": None in counts}
+        if not found["partial"]:
+            self._counted = (now, found)
+        return found
 
     def read(self, key, account, message_id):
         message = self._message(account, message_id)
@@ -715,6 +753,8 @@ def handle(service, key, engine, operation, body):
                                for name in ("account", "message", "draft"))
     if operation == "overview":
         return service.overview()
+    if operation == "unread":
+        return service.unread()
     if operation == "read":
         return service.read(key, account, message)
     if operation == "search":

@@ -423,6 +423,15 @@ class RealConnectorTest(unittest.TestCase):
         self.assertEqual(str(FakeImap.log).count("'select'"), 1)
         self.assertIn("('expunge', ('7,9',))", str(FakeImap.log))
 
+    def test_unread_is_counted_without_downloading_mail(self):
+        link = mail.ImapMail([dict(ACCOUNT)], lambda a: "app-password", imap=FakeImap, smtp=FakeSmtp)
+        with tempfile.TemporaryDirectory() as folder:
+            service = mail.Mail(folder, link)
+            FakeImap.log = []
+            self.assertEqual(service.unread(), {"unread": 1, "partial": False})
+            self.assertEqual(service.unread(), {"unread": 1, "partial": False})
+        self.assertEqual([entry[0] for entry in FakeImap.log], ["login", "select", "search"])
+
     def test_move_is_used_where_offered_and_a_refusal_says_why(self):
         class Moves(FakeImap):
             capabilities = ("IMAP4REV1", "UIDPLUS", "MOVE")

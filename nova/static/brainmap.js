@@ -73,23 +73,31 @@ function mapUnread(svg, rows, whatsappOn) {
     mapBadge(svg, "whatsapp", chats, false, "chats with unread messages");
     rows.whatsapp.textContent = `${chats} chat(s)`;
   }).catch(() => { rows.whatsapp.textContent = "could not check"; });
-  mailCall("overview").then((found) => {
-    const unread = found.accounts.reduce((sum, a) => sum + (a.unread || 0), 0);
-    const more = found.accounts.some((a) => a.unread >= 40);  // only the latest 40 unread are listed
-    mapBadge(svg, "email", unread, more, "unread emails");
-    rows.email.textContent = `${unread}${more ? "+" : ""}`;
+  mailCall("unread").then((found) => {
+    mapBadge(svg, "email", found.unread, found.partial, "unread emails");
+    rows.email.textContent = `${found.unread}${found.partial ? "+" : ""}`;
   }).catch(() => { rows.email.textContent = "could not check"; });
 }
 
-async function drawBrainMap() {
-  const host = $("brain-map");
-  let settings, personal, business = null;
-  try { settings = await (await api("/api/settings")).json(); } catch (err) { throw new Error(`settings: ${err.message}`); }
-  const status = async (workspace) => { try { return await (await send("POST", "/api/brain/status", { workspace })).json(); } catch { return null; } };
-  let accounts = {};
-  try { accounts = await (await send("POST", "/api/accounts/status", {})).json(); } catch { /* locked */ }
-  [personal, business] = await Promise.all([status("personal"), status("business")]);
+let brainSeen = null; // what the last visit found, shown at once while it is checked again
 
+// The orbs are drawn straight away; what each connection reports is filled in when it arrives.
+async function drawBrainMap() {
+  paintBrainMap(brainSeen, false);
+  const settings = (async () => {
+    try { return await (await api("/api/settings")).json(); } catch (err) { throw new Error(`settings: ${err.message}`); }
+  })();
+  const accounts = send("POST", "/api/accounts/status", {}).then((r) => r.json()).catch(() => ({})); // locked
+  const status = (workspace) => send("POST", "/api/brain/status", { workspace }).then((r) => r.json()).catch(() => null);
+  const [s, a, personal, business] = await Promise.all([settings, accounts, status("personal"), status("business")]);
+  brainSeen = { settings: s, accounts: a, personal, business };
+  paintBrainMap(brainSeen, true);
+}
+
+function paintBrainMap(seen, fresh) {
+  const host = $("brain-map");
+  const { settings, accounts, personal, business } = seen
+    || { settings: { calendar: {}, email: {}, whatsapp: {} }, accounts: {}, personal: null, business: null };
   const wa = settings.whatsapp || {};
   const state = {
     calendar: settings.calendar.demo ? "demo" : "on",
@@ -109,7 +117,8 @@ async function drawBrainMap() {
     tasks: "stored on this computer",
     gtasks: accounts.gtasks && accounts.gtasks.connected ? (accounts.gtasks.can_change ? "edit · asks first" : "read-only") : "not connected",
   };
-  const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : "no folders yet");
+  if (!seen) for (const key of Object.keys(sub)) { sub[key] = "checking…"; state[key] = "off"; }
+  const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : seen ? "no folders yet" : "checking…");
 
   const svg = svgEl("svg", { viewBox: "0 0 900 690", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
   const defs = svgEl("defs");
@@ -190,7 +199,8 @@ async function drawBrainMap() {
   const wrap = node("div", "bm-wrap");
   const stage = node("div", "bm-stage");
   stage.append(svg);
+  if (!seen) side.replaceChildren(card("CONNECTIONS", [["Status", "checking…"]]));
   wrap.append(stage, side);
   host.replaceChildren(wrap);
-  mapUnread(svg, unread, !wa.customer);
+  if (fresh) mapUnread(svg, unread, !wa.customer);
 }
