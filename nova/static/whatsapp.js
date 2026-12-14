@@ -147,7 +147,7 @@ async function drawBridge() {
   area.replaceChildren(details);
 }
 
-let waFilter = "unread"; // "unread" | "all"
+let waFilter = "unread"; // "unread" | "waiting" | "all"
 
 // `settings` false refreshes only the chats: clicking around must not rebuild Account settings each time.
 async function loadWhatsApp(settings = true) {
@@ -195,6 +195,7 @@ function waPlaceholder(id) {
 // The chat list on the left: avatars, names and unread badges. No message text is shown for chats you have not opened.
 function drawWaList() {
   $("wa-f-unread").classList.toggle("on", waFilter === "unread");
+  $("wa-f-waiting").classList.toggle("on", waFilter === "waiting");
   $("wa-f-all").classList.toggle("on", waFilter === "all");
   const boxes = waAccounts.map((account) => {
     const column = waColumn(account.id);
@@ -208,6 +209,7 @@ function drawWaList() {
   if (area.children.length !== boxes.length || boxes.some((box, i) => area.children[i] !== box)) area.replaceChildren(...boxes);
 }
 $("wa-f-unread").onclick = () => { waFilter = "unread"; drawWaList(); };
+$("wa-f-waiting").onclick = () => { waFilter = "waiting"; drawWaList(); };
 $("wa-f-all").onclick = () => { waFilter = "all"; drawWaList(); };
 $("wa-filter").oninput = () => drawWaList();
 
@@ -233,7 +235,7 @@ function accountBox(account) {
   }
   if (!account.chats.length) { box.append(node("p", "task-meta", "No conversations yet. Connect the account and link your phone first.")); return box; }
   const q = $("wa-filter").value.trim().toLowerCase();
-  const shown = account.chats.filter((c) => (waFilter === "all" || c.unread) && (!q || c.name.toLowerCase().includes(q)));
+  const shown = account.chats.filter((c) => (waFilter === "all" || (waFilter === "waiting" ? c.waiting : c.unread)) && (!q || c.name.toLowerCase().includes(q)));
   // Tick or untick what is shown. Ticking lets NOVA read those chats, so it asks first.
   const more = node("details", "wa-more");
   more.append(node("summary", "", "⋯"));
@@ -257,7 +259,7 @@ function accountBox(account) {
   }));
   more.append(menu);
   head.append(more);
-  if (!shown.length) box.append(node("p", "task-meta", waFilter === "unread" ? "No new messages." : "No chats found."));
+  if (!shown.length) box.append(node("p", "task-meta", waFilter === "unread" ? "No new messages." : waFilter === "waiting" ? "Nobody is waiting for a reply." : "No chats found."));
   for (const chat of shown.slice(0, 300)) box.append(chatItem(account, chat));
   return box;
 }
@@ -525,6 +527,10 @@ function confirmWaSend(preview, target, done) {
 }
 
 $("wa-cancel").onclick = () => $("wa-confirm").close();
+function waNothingFound() {
+  const ticked = waAccounts.map((a) => `${a.label}: ${(a.chats || []).filter((c) => c.selected).length}`).join(", ");
+  return `Nothing found. Search looks only in chats you've ticked (${ticked}). Use ⋯ on an account to tick more.`;
+}
 $("wa-search-form").onsubmit = (event) => {
   event.preventDefault();
   waRun($("wa-search"), async () => {
@@ -537,7 +543,7 @@ $("wa-search-form").onsubmit = (event) => {
       el.append(node("span", "task-meta", `${m.account_label} · ${m.chat_name} · ${m.sender} · ${m.time}`), node("span", "", m.text || "[picture, video or voice note]"));
       el.onclick = () => openWaChat(m.account, m.chat).catch((err) => showError(err.message));
       return el;
-    }) : [node("p", "empty", "Nothing found in the conversations you've allowed.")]));
+    }) : [node("p", "empty", waNothingFound())]));
   });
 };
 $("tab-whatsapp").onclick = () => showView("whatsapp");

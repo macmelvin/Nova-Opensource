@@ -140,7 +140,8 @@ class SyntheticConnector(Connector):
         return [{"id": k, "label": v["label"], "number": v["number"]} for k, v in self.data.items()]
 
     def chats(self, account):
-        return [{"id": k, "name": v["name"], "group": v["group"], "unread": v["unread"]}
+        return [{"id": k, "name": v["name"], "group": v["group"], "unread": v["unread"],
+                 "waiting": not v["group"] and bool(v["messages"]) and not v["messages"][-1]["mine"]}
                 for k, v in self.data[account]["chats"].items()]
 
     def messages(self, account, chat):
@@ -486,7 +487,10 @@ class WhatsApp:
             for account in self.connector.accounts():
                 state = self._sync(key, account["id"])
                 names = {c["id"]: c["name"] for c in self.connector.chats(account["id"])}
+                find = getattr(self.connector, "find", None)
                 for chat, messages in state["selected"].items():
+                    if find and chat in names:  # the whole chat, not only the latest copy
+                        messages = find(account["id"], chat, query.strip())
                     found += [dict(m, account=account["id"], account_label=account["label"],
                                    chat=chat, chat_name=names.get(chat, chat))
                               for m in messages

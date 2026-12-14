@@ -630,6 +630,11 @@ class UnreadProxyTest(AccountsTest):
         db.close()
         unread = {c["id"].split("@")[0]: c["unread"] for c in nova.server.wa.connector.chats("account_1")}
         self.assertEqual((unread["waiting"], unread["answered"], unread["old"]), (2, 0, 0))
+        listed = {c["id"].split("@")[0]: c["waiting"] for c in nova.server.wa.connector.chats("account_1")}
+        self.assertEqual((listed["waiting"], listed["answered"]), (True, False))
+        found = nova.server.wa.connector.find
+        self.assertEqual(len(found("account_1", "waiting@s.whatsapp.net", "HELL")), 2)
+        self.assertEqual(found("account_1", "waiting@s.whatsapp.net", "h_llo"), [])
 
 
 class ModesAndNotifierTest(AccountsTest):

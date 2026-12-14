@@ -104,12 +104,17 @@ class BridgeConnector(whatsapp.Connector):
                 "AND m.is_from_me = 0 AND " + shown + " "
                 "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-7 day') "
                 "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = c.jid "
-                "AND x.is_from_me = 1), '')) FROM chats c "
+                "AND x.is_from_me = 1), '')), "
+                # Not replied: in the last 30 days, the latest message is theirs.
+                "COALESCE((SELECT m.is_from_me = 0 FROM messages m WHERE m.chat_jid = c.jid AND " + shown + " "
+                "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-30 day') "
+                "ORDER BY m.timestamp DESC LIMIT 1), 0) FROM chats c "
                 "WHERE c.jid != 'status@broadcast' "  # Status updates are not a conversation
                 "ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
         names = self._contacts(account)
-        return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99)}
-                for jid, name, n in rows]
+        return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99),
+                 "waiting": bool(theirs) and not jid.endswith("@g.us")}  # a group is rarely waiting for you
+                for jid, name, n, theirs in rows]
 
     @staticmethod
     def _has_media(db):
@@ -188,19 +193,28 @@ class BridgeConnector(whatsapp.Connector):
                 "AND x.is_from_me = 1), '')", (chat, marker)).fetchone()
         return min(row[0], 99)
 
-    def messages(self, account, chat):
+    def find(self, account, chat, wanted):
+        """The latest messages of one chat containing the words, however old."""
+        return self.messages(account, chat, wanted)
+
+    def messages(self, account, chat, wanted=None):
+        where, values = "", [chat]
+        if wanted:
+            like = "%" + re.sub(r"([%_\\])", r"\\\1", wanted) + "%"
+            where = "AND (content LIKE ? ESCAPE '\\' OR sender LIKE ? ESCAPE '\\') "
+            values += [like, like]
         db = self._open(account)
         with db:
             if self._has_media(db):
                 rows = db.execute("SELECT id, sender, content, timestamp, is_from_me, COALESCE(media_type, ''), "
                                   "COALESCE(filename, ''), COALESCE(file_length, 0) FROM messages "
                                   "WHERE chat_jid = ? AND (COALESCE(content, '') != '' OR COALESCE(media_type, '') != '') "
-                                  "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()
+                                  + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()
             else:
                 rows = [r + ("", "", 0) for r in db.execute(
                     "SELECT id, sender, content, timestamp, is_from_me FROM messages "
                     "WHERE chat_jid = ? AND content IS NOT NULL AND content != '' "
-                    "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()]
+                    + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()]
         found = []
         for ident, sender, content, stamp, mine, media, filename, size in reversed(rows):
             when = WHEN.search(str(stamp))
