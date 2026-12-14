@@ -575,6 +575,8 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .bm-link { fill:none; stroke:rgba(130,150,210,.35); stroke-width:1.6; stroke-dasharray:3 6; }
 .bm-link.on { stroke:rgba(120,230,190,.7); stroke-dasharray:none; filter:drop-shadow(0 0 3px rgba(80,255,190,.6)); }
 .bm-dot { fill:#c8ffe9; filter:drop-shadow(0 0 4px #6dffc4); }
+.bm-badge rect { fill:#e5484d; stroke:#0b1230; stroke-width:2; }
+.bm-badge text { fill:#fff; font:700 12px ui-monospace, Menlo, monospace; text-anchor:middle; }
 .bm-node { cursor:pointer; outline:none; }
 .bm-disc { fill:#0a1228; stroke-width:2.5; }
 .bm-halo { fill:none; stroke:transparent; stroke-width:1; }

@@ -36,6 +36,8 @@ function mapNode(g, cx, cy, r, label, sub, state, onClick, hue) {
   if (words.length > 1) words.forEach((w, i) => node.append(svgEl("text", { x: cx, y: cy + (i ? 10 : -2), class: "bm-label" }, w)));
   else node.append(svgEl("text", { x: cx, y: cy + 4, class: "bm-label" }, label));
   node.append(svgEl("text", { x: cx, y: cy + r + 18, class: "bm-sub" }, sub));
+  node.dataset.node = label.toLowerCase();
+  node.dataset.center = `${cx},${cy},${r}`;
   node.onclick = onClick;
   node.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
   g.append(node);
@@ -50,6 +52,33 @@ function mapLink(g, from, to, state, id, bend = 0) {
     dot.append(svgEl("animateMotion", { dur: `${3 + (id.length % 3)}s`, repeatCount: "indefinite", path: path.getAttribute("d") }));
     g.append(dot);
   }
+}
+
+// A red count on a node. It is added after the map is drawn, so a slow mail server never holds the map up.
+function mapBadge(svg, name, count, more, what) {
+  const node = svg.querySelector(`[data-node="${name}"]`);
+  if (!node || !count) return;
+  const [cx, cy, r] = node.dataset.center.split(",").map(Number);
+  const text = `${count}${more ? "+" : ""}`, width = Math.max(24, 12 + text.length * 8), x = cx + r * 0.75, y = cy - r * 0.75;
+  const badge = svgEl("g", { class: "bm-badge" });
+  badge.append(svgEl("title", {}, `${text} ${what}`),
+    svgEl("rect", { x: x - width / 2, y: y - 12, width, height: 24, rx: 12 }), svgEl("text", { x, y: y + 4 }, text));
+  node.append(badge);
+  node.setAttribute("aria-label", `${node.getAttribute("aria-label")}, ${text} ${what}`);
+}
+
+function mapUnread(svg, rows, whatsappOn) {
+  if (whatsappOn) waCall("overview").then((found) => {
+    const chats = found.accounts.flatMap((a) => a.chats || []).filter((c) => c.unread).length;
+    mapBadge(svg, "whatsapp", chats, false, "chats with unread messages");
+    rows.whatsapp.textContent = `${chats} chat(s)`;
+  }).catch(() => { rows.whatsapp.textContent = "could not check"; });
+  mailCall("overview").then((found) => {
+    const unread = found.accounts.reduce((sum, a) => sum + (a.unread || 0), 0);
+    const more = found.accounts.some((a) => a.unread >= 40);  // only the latest 40 unread are listed
+    mapBadge(svg, "email", unread, more, "unread emails");
+    rows.email.textContent = `${unread}${more ? "+" : ""}`;
+  }).catch(() => { rows.email.textContent = "could not check"; });
 }
 
 async function drawBrainMap() {
@@ -141,6 +170,7 @@ async function drawBrainMap() {
     return el;
   };
   const side = node("div", "bm-side");
+  const unread = { email: node("b", "", "checking…"), whatsapp: node("b", "", wa.customer ? "off" : "checking…") };
   side.append(
     card("AI BRAIN · PERSONAL", [["Documents", personal ? `${personal.files} files` : "none"], ["Passages", personal ? String(personal.passages) : "0"], ["Search", "keywords, with sources"]]),
     card("AI BRAIN · BUSINESS", [["Documents", business ? `${business.files} files` : "none"], ["Passages", business ? String(business.passages) : "0"]]),
@@ -151,9 +181,16 @@ async function drawBrainMap() {
     card("AGENT · GOOGLE TASKS", [["Status", sub.gtasks], ["Shows", "tasks only"]]),
     card("AGENT · ASK CHATGPT", [["Answers", sub.chatgpt], ["Sent", "only what you type"]]),
   );
+  for (const [heading, key] of [["AGENT · EMAIL", "email"], ["AGENT · WHATSAPP", "whatsapp"]]) {
+    const found = [...side.children].find((el) => el.firstChild.textContent === heading);
+    const row = node("div", "bm-row");
+    row.append(node("span", "", "Unread"), unread[key]);
+    found.append(row);
+  }
   const wrap = node("div", "bm-wrap");
   const stage = node("div", "bm-stage");
   stage.append(svg);
   wrap.append(stage, side);
   host.replaceChildren(wrap);
+  mapUnread(svg, unread, !wa.customer);
 }
