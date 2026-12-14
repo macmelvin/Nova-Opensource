@@ -57,7 +57,7 @@ def add_email(saved):
     password = getpass.getpass("App password (hidden): ").replace(" ", "")
     confirm("NOVA will read the inbox of %s on this Mac. It will not send." % address)
     account = {"address": address, "label": address, "imap_host": hosts[0], "imap_port": 993,
-               "smtp_host": hosts[1], "smtp_port": 587 if hosts[1] == "smtp-mail.outlook.com" else 465, "allow_send": False}
+               "smtp_host": hosts[1], "smtp_port": 587 if hosts[1] == "smtp-mail.outlook.com" else 465, "allow_send": False, "allow_delete": False}
     try:
         mail.check_login(account, password)
     except mail.MailError as err:
@@ -100,6 +100,7 @@ def main(argv):
     elif command == "read-only":
         for account in saved["mail"]:
             account["allow_send"] = False
+            account["allow_delete"] = False
         if saved["calendar"]:
             saved["calendar"]["allow_changes"] = False
     elif command == "remove" and target == "calendar":

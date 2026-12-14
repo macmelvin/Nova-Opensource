@@ -235,6 +235,70 @@ function waDayLabel(day) {
   return day === iso(d) ? "Today" : day === iso(yesterday) ? "Yesterday" : day;
 }
 
+// Pictures, video and voice notes. Nothing is fetched until you press Show, and only those three kinds are ever shown.
+const WA_KIND = { image: "Photo", video: "Video", audio: "Voice note", document: "File" };
+const waKb = (bytes) => bytes ? ` · ${bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"}` : "";
+const waQuery = (values) => new URLSearchParams(values).toString();
+
+function waMediaElement(kind, url) {
+  const el = node(kind === "image" ? "img" : kind === "video" ? "video" : "audio", "wa-media");
+  if (kind !== "image") el.controls = true;
+  else el.alt = "Picture";
+  el.src = url;
+  return el;
+}
+
+function waMedia(message, ids) {
+  const box = node("div", "wa-media-box");
+  const info = message.media;
+  if (info.type === "document") {
+    box.append(node("div", "task-meta", `File: ${info.name}. NOVA does not open files from chats.`));
+    return box;
+  }
+  const show = button(`${WA_KIND[info.type]} · Show${waKb(info.size)}`, () => {
+    const element = waMediaElement(info.type, `/api/wa/file?${waQuery({ ...ids, id: message.id })}`);
+    element.onerror = () => { element.replaceWith(node("div", "warn", "Could not load this. Is the bridge running?")); };
+    show.replaceWith(element);
+  });
+  box.append(show);
+  return box;
+}
+
+// Choose a file, or record a voice note. Either becomes a draft: you still review it and press Send.
+async function waUpload(ids, blob, name, voice) {
+  const query = waQuery({ ...ids, name, voice: voice ? "1" : "0" });
+  await (await api(`/api/wa/attach?${query}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: blob })).json();
+  await openWaChat(ids.account, ids.chat);
+}
+
+function waRecorder(ids, micButton) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { micButton.hidden = true; return; }
+  let recorder = null;
+  micButton.onclick = async () => {
+    if (recorder) { recorder.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const type = recorder.mimeType;
+        recorder = null;
+        micButton.textContent = "🎙";
+        micButton.classList.remove("recording");
+        if (!chunks.length) return;
+        try { await waUpload(ids, new Blob(chunks, { type }), "voice note", true); showError(""); }
+        catch (err) { showError(err.message); }
+      };
+      recorder.start();
+      micButton.textContent = "⏹";
+      micButton.classList.add("recording");
+      micButton.title = "Press again to stop. You can listen and review before it is sent.";
+    } catch { showError("NOVA could not use the microphone. Allow it for NOVA in System Settings."); }
+  };
+}
+
 async function openWaChat(accountId, chatId) {
   const data = await waCall("messages", { account: accountId, chat: chatId });
   waOpen = { account: accountId, chat: chatId };
@@ -271,7 +335,8 @@ async function openWaChat(accountId, chatId) {
     if (day !== lastDay) { thread.append(node("div", "wa-day", waDayLabel(day))); lastDay = day; }
     const bubble = node("div", `wa-bubble ${m.mine ? "out" : "in"}`);
     if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
-    bubble.append(node("div", "wa-text", m.text));
+    if (m.media) bubble.append(waMedia(m, ids));
+    if (m.text) bubble.append(node("div", "wa-text", m.text));
     if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
     bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
     thread.append(bubble);
@@ -299,7 +364,24 @@ async function openWaChat(accountId, chatId) {
     await openWaChat(accountId, chatId).catch((err) => showError(err.message));
   });
   reply.onkeydown = (event) => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); sendNow.click(); } };
-  composer.append(reply, sendNow);
+  const attach = button("📎", () => picker.click());
+  attach.title = "Send a picture or video";
+  attach.setAttribute("aria-label", "Attach a picture or video");
+  const picker = node("input");
+  picker.type = "file";
+  picker.accept = "image/*,video/mp4,video/quicktime,.heic,audio/*";
+  picker.hidden = true;
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    try { await waUpload(ids, file, file.name, false); showError(""); } catch (err) { showError(err.message); }
+  };
+  const mic = button("🎙", () => {});
+  mic.title = "Record a voice note";
+  mic.setAttribute("aria-label", "Record a voice note");
+  waRecorder(ids, mic);
+  composer.append(attach, mic, picker, reply, sendNow);
 
   pane.replaceChildren(header, thread);
   // Drafts that still need attention (failed or unclear) sit just above the box; sent ones are already in the thread.
@@ -314,11 +396,17 @@ const WA_STATUS = { draft: "Draft, not sent", sending: "Sending…", sent: "Sent
 function draftBox(draft, ids, wish) {
   const box = node("div", `wa-draft ${draft.status}`);
   box.append(node("div", "note", WA_STATUS[draft.status] + (draft.note ? ` — ${draft.note}` : "")));
+  if (draft.attachment) {
+    const kind = draft.attachment.kind;
+    box.append(node("div", "task-meta", `${WA_KIND[kind]} · ${draft.attachment.name}${waKb(draft.attachment.size)}. Not sent until you review it and press Send.`));
+    if (draft.status !== "sent") box.append(waMediaElement(kind, `/api/wa/staged?${waQuery({ ...ids, draft: draft.id })}`));
+  }
   const text = node("textarea");
   text.value = draft.text;
   text.rows = 3;
   text.maxLength = 2000;
-  text.setAttribute("aria-label", "Reply text");
+  text.placeholder = draft.attachment ? "Optional caption" : "";
+  text.setAttribute("aria-label", draft.attachment ? "Caption" : "Reply text");
   const editable = draft.status === "draft" || draft.status === "failed";
   text.readOnly = !editable;
   box.append(text);
@@ -333,11 +421,11 @@ function draftBox(draft, ids, wish) {
       text.value = draft.text;
       confirmWaSend(await waCall("approve", { ...target, text: draft.text }), target, refresh);
     }),
-    waButton("Regenerate", async () => {
+    ...(draft.attachment ? [] : [waButton("Regenerate", async () => {
       box.firstChild.textContent = "Writing…";
       await waCall("suggest", { ...target, wish: wish.value });
       await refresh();
-    }),
+    })]),
     waButton("Discard", async () => { await waCall("discard", target); await refresh(); }),
   );
   box.append(row);
@@ -348,7 +436,8 @@ function draftBox(draft, ids, wish) {
 function confirmWaSend(preview, target, done) {
   $("wa-from").textContent = preview.from;
   $("wa-to").textContent = preview.to + (preview.group ? " (a group: everyone in it will see this)" : "");
-  $("wa-text").textContent = preview.text;
+  $("wa-text").textContent = (preview.attachment
+    ? `[${WA_KIND[preview.attachment.kind]}: ${preview.attachment.name}${waKb(preview.attachment.size)}]\n` : "") + preview.text;
   $("wa-warnings").textContent = preview.warnings.join(" ");
   $("wa-demo").textContent = preview.synthetic ? "Demo: nothing will leave this computer." : "";
   const go = $("wa-send");
@@ -375,7 +464,7 @@ $("wa-search-form").onsubmit = (event) => {
     $("wa-results").replaceChildren(...(results.length ? results.map((m) => {
       const el = node("button", "wa-msg result");
       el.type = "button";
-      el.append(node("span", "task-meta", `${m.account_label} · ${m.chat_name} · ${m.sender} · ${m.time}`), node("span", "", m.text));
+      el.append(node("span", "task-meta", `${m.account_label} · ${m.chat_name} · ${m.sender} · ${m.time}`), node("span", "", m.text || "[picture, video or voice note]"));
       el.onclick = () => openWaChat(m.account, m.chat).catch((err) => showError(err.message));
       return el;
     }) : [node("p", "empty", "Nothing found in the conversations you've allowed.")]));

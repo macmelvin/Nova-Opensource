@@ -103,7 +103,7 @@ async function googleTasksCard(today, within = null) {
     if (task.due && task.due < today) body.append(node("div", "warn", "Overdue"));
     row.append(body); list.append(row);
   }
-  card.append(list);
+  card.append(list, button("Open Google Tasks", () => showView("gtasks")));
   return card;
 }
 

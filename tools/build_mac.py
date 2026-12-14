@@ -32,7 +32,13 @@ SRC="$PWD/NOVA.app"
 DEST="${NOVA_INSTALL_DEST:-/Applications}/NOVA.app"
 if [ ! -d "$SRC" ]; then echo "NOVA.app was not found next to this installer."; exit 1; fi
 echo "Installing NOVA..."
-if [ -z "$NOVA_INSTALL_DEST" ]; then osascript -e 'tell application "NOVA" to quit' >/dev/null 2>&1; sleep 2; fi
+if [ -z "$NOVA_INSTALL_DEST" ]; then
+  osascript -e 'tell application "NOVA" to quit' >/dev/null 2>&1
+  for i in $(seq 1 30); do  # wait until the old NOVA and its AI engine have really stopped
+    if ! pgrep -f "NOVA.app/Contents/MacOS/NOVA" >/dev/null && ! lsof -nP -iTCP:11435 -sTCP:LISTEN >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+fi
 rm -rf "$DEST"
 ditto "$SRC" "$DEST" || { echo "Could not copy NOVA. Drag NOVA.app onto Applications instead."; exit 1; }
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null

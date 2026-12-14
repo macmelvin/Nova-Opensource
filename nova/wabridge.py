@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
-from . import whatsapp
+from . import wamedia, whatsapp
 from .auth import write_private
 
 SLOTS = {"account_1": {"label": "Account 1", "restricted": False},
@@ -88,17 +88,27 @@ class BridgeConnector(whatsapp.Connector):
         except whatsapp.WhatsAppError:
             return []
         with db:
+            shown = "(COALESCE(m.content, '') != '' OR COALESCE(m.media_type, '') != '')" if self._has_media(db) \
+                else "(m.content IS NOT NULL AND m.content != '')"
             # The bridge does not store WhatsApp's read marks. "Unread" here means: messages they sent
             # in the last 7 days after the last one you sent, so chats you've already answered stay quiet.
             rows = db.execute(
                 "SELECT c.jid, COALESCE(c.name, c.jid), (SELECT COUNT(*) FROM messages m WHERE m.chat_jid = c.jid "
-                "AND m.is_from_me = 0 AND m.content IS NOT NULL AND m.content != '' "
+                "AND m.is_from_me = 0 AND " + shown + " "
                 "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-7 day') "
                 "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = c.jid "
                 "AND x.is_from_me = 1), '')) FROM chats c ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
         names = self._contacts(account)
         return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99)}
                 for jid, name, n in rows]
+
+    @staticmethod
+    def _has_media(db):
+        """Older bridge stores have no media columns: then only text exists."""
+        try:
+            return {"media_type", "filename", "file_length"} <= {r[1] for r in db.execute("PRAGMA table_info(messages)")}
+        except sqlite3.Error:
+            return False
 
     def _contacts(self, account):
         """Names the bridge's own session store knows (read-only). Empty when it has none."""
@@ -160,9 +170,11 @@ class BridgeConnector(whatsapp.Connector):
     def unread_since(self, account, chat, marker):
         db = self._open(account)
         with db:
+            shown = "(COALESCE(m.content, '') != '' OR COALESCE(m.media_type, '') != '')" if self._has_media(db) \
+                else "(m.content IS NOT NULL AND m.content != '')"
             row = db.execute(
                 "SELECT COUNT(*) FROM messages m WHERE m.chat_jid = ? AND m.is_from_me = 0 "
-                "AND m.content IS NOT NULL AND m.content != '' AND m.timestamp > ? "
+                "AND " + shown + " AND m.timestamp > ? "
                 "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = m.chat_jid "
                 "AND x.is_from_me = 1), '')", (chat, marker)).fetchone()
         return min(row[0], 99)
@@ -170,26 +182,72 @@ class BridgeConnector(whatsapp.Connector):
     def messages(self, account, chat):
         db = self._open(account)
         with db:
-            rows = db.execute("SELECT id, sender, content, timestamp, is_from_me FROM messages "
-                              "WHERE chat_jid = ? AND content IS NOT NULL AND content != '' "
-                              "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()
+            if self._has_media(db):
+                rows = db.execute("SELECT id, sender, content, timestamp, is_from_me, COALESCE(media_type, ''), "
+                                  "COALESCE(filename, ''), COALESCE(file_length, 0) FROM messages "
+                                  "WHERE chat_jid = ? AND (COALESCE(content, '') != '' OR COALESCE(media_type, '') != '') "
+                                  "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()
+            else:
+                rows = [r + ("", "", 0) for r in db.execute(
+                    "SELECT id, sender, content, timestamp, is_from_me FROM messages "
+                    "WHERE chat_jid = ? AND content IS NOT NULL AND content != '' "
+                    "ORDER BY timestamp DESC LIMIT 100", (chat,)).fetchall()]
         found = []
-        for ident, sender, content, stamp, mine in reversed(rows):
+        for ident, sender, content, stamp, mine, media, filename, size in reversed(rows):
             when = WHEN.search(str(stamp))
-            found.append({"id": str(ident), "sender": "Me" if mine else str(sender).split("@")[0],
-                          "mine": bool(mine), "time": "%s %s" % when.groups() if when else str(stamp)[:16],
-                          "text": content})
+            message = {"id": str(ident), "sender": "Me" if mine else str(sender).split("@")[0],
+                       "mine": bool(mine), "time": "%s %s" % when.groups() if when else str(stamp)[:16],
+                       "text": content or ""}
+            if media:  # only what it is; the file itself is fetched when you press Show
+                message["media"] = {"type": media if media in wamedia.KINDS else "document",
+                                    "name": re.sub(r"[^\w .()+-]", "", Path(filename).name)[:60] or media,
+                                    "size": int(size) if isinstance(size, int) else 0}
+            found.append(message)
         return found
 
-    def send(self, account, chat, text, key):
+    def media(self, account, chat, message_id):
+        """Fetch one picture, video or voice note through the bridge, only when asked. Nothing else is opened."""
+        if not re.fullmatch(r"[\w.-]{1,120}", str(message_id)):
+            raise whatsapp.WhatsAppError("That message could not be found.", 404)
+        db = self._open(account)  # refuses Account 2 while it is view only
+        with db:
+            row = db.execute("SELECT COALESCE(media_type, ''), COALESCE(file_length, 0), COALESCE(filename, '') "
+                             "FROM messages WHERE id = ? AND chat_jid = ?", (message_id, chat)).fetchone() \
+                if self._has_media(db) else None
+        if not row or row[0] not in wamedia.KINDS:
+            raise whatsapp.WhatsAppError("That message has no picture, video or voice note.", 404)
+        if isinstance(row[1], int) and row[1] > wamedia.MAX_MEDIA * 2:
+            raise whatsapp.WhatsAppError("That file is too large to show here.", 413)
+        base = self.registry.folder(account) / "store"
+        saved = base / chat.replace(":", "_") / Path(row[2]).name
+        if not wamedia.inside(base, saved):
+            slot = self._slots()[account]
+            request = urllib.request.Request(
+                "http://127.0.0.1:%d/api/download" % slot["port"],
+                json.dumps({"message_id": message_id, "chat_jid": chat}).encode(),
+                {"Content-Type": "application/json"})
+            try:
+                with self.urlopen(request, timeout=120) as reply:
+                    answer = json.loads(reply.read(100_000) or b"{}")
+            except (urllib.error.URLError, OSError, ValueError):
+                raise whatsapp.WhatsAppError("The bridge could not fetch it. Is it running?", 502)
+            if answer.get("success") is not True or not isinstance(answer.get("path"), str):
+                raise whatsapp.WhatsAppError("WhatsApp would not give that file now.", 502)
+            saved = Path(answer["path"])
+        return {"path": saved, "base": base}
+
+    def send(self, account, chat, text, key, media=None):
         slot = self._slots().get(account)
         if not slot or self.registry.restricted(account):
             raise whatsapp.NotSent("NOVA never sends from this account.")
+        outgoing = {"recipient": chat, "message": text}
+        if media:
+            outgoing["media_path"] = str(media["path"])
         request = urllib.request.Request(
             "http://127.0.0.1:%d/api/send" % slot["port"],
-            json.dumps({"recipient": chat, "message": text}).encode(), {"Content-Type": "application/json"})
+            json.dumps(outgoing).encode(), {"Content-Type": "application/json"})
         try:
-            with self.urlopen(request, timeout=20) as reply:
+            with self.urlopen(request, timeout=180 if media else 20) as reply:
                 answer = json.loads(reply.read() or b"{}")
         except urllib.error.URLError as err:
             if isinstance(err.reason, (ConnectionRefusedError, socket.gaierror)):

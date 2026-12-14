@@ -46,6 +46,18 @@ def start_ollama(wait=15):
     raise SystemExit("Ollama did not start; see %s" % (config.LOG_DIR / "ollama.log"))
 
 
+def tend(holder, stopping, interval=8):
+    """Keep the model engine alive. If the one NOVA found running at start-up goes away (for example an old copy of
+    NOVA that was still shutting down while this one opened), start NOVA's own. `holder[0]` is what we started."""
+    while not stopping.wait(interval):
+        if running():
+            continue
+        try:
+            holder[0] = start_ollama()
+        except SystemExit:
+            pass  # not installed or did not start; the setup screen explains, and we try again later
+
+
 def _stop(*_):
     raise KeyboardInterrupt
 
@@ -78,16 +90,19 @@ def main():
             raise
         started = None  # the setup screen explains how to fix it
         print(problem, flush=True)
+    holder, stopping = [started], threading.Event()
     try:
         from . import server
         if app:
             threading.Thread(target=when_ready, daemon=True).start()
+        threading.Thread(target=tend, args=(holder, stopping), daemon=True).start()
         server.main()
     except KeyboardInterrupt:
         pass
     finally:
-        if started is not None:  # stop only the Ollama started here
-            started.terminate()
+        stopping.set()
+        if holder[0] is not None:  # stop only the Ollama started here
+            holder[0].terminate()
 
 
 if __name__ == "__main__":

@@ -11,15 +11,21 @@ Rules enforced by this code, whatever the model says:
 - A message that may already have gone is never sent again.
 Each account is stored in its own encrypted file with its own key.
 """
+import atexit
 import hashlib
 import json
+import os
 import re
+import shutil
+import struct
+import tempfile
 import secrets
 import threading
 import time
+import zlib
 from pathlib import Path
 
-from . import checks, untrusted, websearch
+from . import checks, untrusted, wamedia, websearch
 from .auth import seal, subkey, unseal, write_private
 from .engine import TRUNCATED
 
@@ -58,9 +64,14 @@ class Connector:
         """[{id, sender, mine, time, text}] oldest first; time is "YYYY-MM-DD HH:MM"."""
         raise NotImplementedError
 
-    def send(self, account, chat, text, key):
-        """Send once. Raise NotSent only if it definitely did not go."""
+    def send(self, account, chat, text, key, media=None):
+        """Send once. `media`, if given, is {"path", "kind"} of a picture, video or voice note to send with
+        `text` as its caption. Raise NotSent only if it definitely did not go."""
         raise NotImplementedError
+
+    def media(self, account, chat, message_id):
+        """The saved picture, video or voice note of one message: {"path", "base"}. Fetched only when asked."""
+        raise WhatsAppError("This connection cannot show pictures, video or voice notes.", 404)
 
     def delete_chat(self, account, chat):
         """Remove this computer's saved copy of a conversation. Returns how many messages went."""
@@ -76,9 +87,10 @@ class Connector:
 
 
 def _chat(name, lines, group=False, unread=0):
-    messages = [{"id": "m%d" % n, "sender": sender or "Me", "mine": not sender,
-                 "time": "2026-12-%s" % when, "text": text}
-                for n, (sender, when, text) in enumerate(lines)]
+    messages = []
+    for n, (sender, when, text, *media) in enumerate(lines):
+        messages.append({"id": "m%d" % n, "sender": sender or "Me", "mine": not sender,
+                         "time": "2026-12-%s" % when, "text": text, **({"media": media[0]} if media else {})})
     return {"name": name, "group": group, "unread": unread, "messages": messages}
 
 
@@ -95,6 +107,7 @@ class SyntheticConnector(Connector):
                     (None, "10 18:20", "Yes! Where were you thinking?"),
                     ("Alex Tan", "11 09:15", "That fish soup place near Tampines MRT, 7pm?"),
                     ("Alex Tan", "11 09:16", "Let me know by tonight so I can book."),
+                    ("Alex Tan", "11 09:20", "Here is the place:", {"type": "image", "name": "photo.png", "size": 179}),
                 ], unread=2),
                 "mum": _chat("妈妈", [
                     ("妈妈", "11 08:30", "这个星期天回来吃饭吗？"),
@@ -133,17 +146,39 @@ class SyntheticConnector(Connector):
     def messages(self, account, chat):
         return list(self.data[account]["chats"][chat]["messages"])
 
+    @staticmethod
+    def _png():
+        """A small made-up picture (a blue square), so the demo can show how pictures appear."""
+        def chunk(kind, data):
+            body = kind + data
+            return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+        row = b"\x00" + bytes([40, 90, 200]) * 64
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(row * 64)) + chunk(b"IEND", b""))
+
+    def media(self, account, chat, message_id):
+        if not any(m["id"] == message_id and m.get("media") for m in self.data[account]["chats"][chat]["messages"]):
+            raise WhatsAppError("That message has no picture, video or voice note.", 404)
+        if not getattr(self, "folder", None):
+            self.folder = tempfile.mkdtemp(prefix="nova-demo-media-")
+            atexit.register(shutil.rmtree, self.folder, True)
+        path = Path(self.folder) / "photo.png"
+        path.write_bytes(self._png())
+        return {"path": path, "base": Path(self.folder)}
+
     def delete_chat(self, account, chat):
         thread = self.data[account]["chats"][chat]
         count = len(thread["messages"])
         thread["messages"], thread["unread"] = [], 0
         return count
 
-    def send(self, account, chat, text, key):
-        self.sent.append((account, chat, text, key))
+    def send(self, account, chat, text, key, media=None):
+        self.sent.append((account, chat, text, key) + ((media["kind"],) if media else ()))
         thread = self.data[account]["chats"][chat]
-        thread["messages"].append({"id": key, "sender": "Me", "mine": True,
-                                   "time": time.strftime("%Y-%m-%d %H:%M"), "text": text})
+        message = {"id": key, "sender": "Me", "mine": True, "time": time.strftime("%Y-%m-%d %H:%M"), "text": text}
+        if media:
+            message["media"] = {"type": media["kind"], "name": "sent " + media["kind"], "size": 0}
+        thread["messages"].append(message)
         thread["unread"] = 0
 
 
@@ -173,7 +208,8 @@ def transcript(name, messages):
     for m in reversed(messages[-CONTEXT_MESSAGES:]):
         line = "[%s %s] %s: %s" % (
             checks.long_date(checks.message_date(m)), m["time"][11:], json.dumps(untrusted.scrub(m["sender"]), ensure_ascii=False),
-            json.dumps(untrusted.scrub(m["text"])[:600], ensure_ascii=False))
+            json.dumps(untrusted.scrub(m["text"] or "[%s]" % m.get("media", {}).get("type", "no text"))[:600],
+                       ensure_ascii=False))
         used += len(line)
         if used > CONTEXT_CHARS and lines:
             break
@@ -339,6 +375,7 @@ def warnings_for(text):
 class WhatsApp:
     def __init__(self, data_dir, connector=None):
         self.directory = Path(data_dir) / "whatsapp"
+        self.outbox = Path(data_dir) / "wa-outbox"  # files waiting to be sent; the bridge reads them from here
         self.connector = connector or SyntheticConnector()
         self.approvals = {}  # token -> (account, chat, draft id, text fingerprint, expiry)
         self.in_flight = set()
@@ -574,11 +611,13 @@ class WhatsApp:
         self.approvals = {t: a for t, a in self.approvals.items() if a[2] != draft_id}
 
     def edit(self, key, account, chat, draft_id, text):
-        if not isinstance(text, str) or not 0 < len(text.strip()) <= MAX_TEXT:
+        if not isinstance(text, str) or len(text.strip()) > MAX_TEXT:
             raise WhatsAppError("A message must be 1 to %d characters." % MAX_TEXT)
         with self.lock:
             state = self._load(key, account)
             draft = self._draft(state, account, chat, draft_id)
+            if not text.strip() and not draft.get("attachment"):
+                raise WhatsAppError("A message must be 1 to %d characters." % MAX_TEXT)
             if draft["status"] not in ("draft", "failed"):
                 raise WhatsAppError("That message can no longer be changed.", 409)
             self._revoke(draft_id)  # any change cancels an earlier approval
@@ -594,8 +633,93 @@ class WhatsApp:
             if draft["status"] == "sending":
                 raise WhatsAppError("It is being sent right now.", 409)
             self._revoke(draft_id)
+            self._forget_file(draft)
             del state["drafts"][draft_id]
             self._save(key, account, state)
+
+    # pictures, video and voice notes
+    def _forget_file(self, draft):
+        if draft.get("attachment"):
+            try:
+                self._staged_path(draft).unlink()
+            except (OSError, WhatsAppError):
+                pass
+
+    def _staged_path(self, draft):
+        attachment = draft.get("attachment") or {}
+        if not re.fullmatch(r"[0-9a-f]{16}", str(draft.get("id"))) or attachment.get("ext") not in wamedia.SERVED:
+            raise WhatsAppError("That file is not available.", 404)
+        return self.outbox / ("%s.%s" % (draft["id"], attachment["ext"]))
+
+    def _staged(self, draft):
+        """The waiting file, but only if it is still exactly the one you approved."""
+        path = self._staged_path(draft)
+        try:
+            data = path.read_bytes() if wamedia.inside(self.outbox, path) else b""
+        except OSError:
+            data = b""
+        if not data or hashlib.sha256(data).hexdigest() != draft["attachment"]["sha256"]:
+            raise WhatsAppError("The file changed or is missing. Attach it again.", 409)
+        return path
+
+    def _sweep(self):
+        """Files left behind for more than two days (for example after a crash) are removed."""
+        try:
+            for path in self.outbox.iterdir():
+                if time.time() - path.stat().st_mtime > 2 * 86400:
+                    path.unlink()
+        except OSError:
+            pass
+
+    def attach(self, key, account, chat, name, data, voice=False):
+        """A picture, video or voice note, as a draft that still needs your review and approval."""
+        info = self._account(account)
+        if info.get("restricted"):
+            raise WhatsAppError("NOVA never sends from this account.", 403)
+        kind, ext, payload = wamedia.prepare_outgoing(data, voice)
+        label = re.sub(r"[^\w .()+-]", "", str(name or ""))[:60].strip()
+        with self.lock:
+            state = self._load(key, account)
+            self._selected(state, account, chat)
+            self._sweep()
+            draft_id = secrets.token_hex(8)
+            self.outbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+            descriptor = os.open(str(self.outbox / ("%s.%s" % (draft_id, ext))), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(payload)
+            draft = {"id": draft_id, "account": account, "chat": chat, "status": "draft", "created": time.time(),
+                     "text": "", "note": "", "wish": "", "by_owner": True, "checks": [],
+                     "attachment": {"kind": kind, "ext": ext, "size": len(payload), "name": label or kind,
+                                    "sha256": hashlib.sha256(payload).hexdigest()}}
+            state["drafts"][draft_id] = draft
+            self._save(key, account, state)
+            return draft
+
+    def staged_file(self, key, account, chat, draft_id):
+        """(path, content type) of a waiting file, so you can look at it before it is sent."""
+        with self.lock:
+            draft = self._draft(self._load(key, account), account, chat, draft_id)
+            if not draft.get("attachment"):
+                raise WhatsAppError("That draft has no file.", 404)
+            path = self._staged(draft)
+        return path, wamedia.SERVED[draft["attachment"]["ext"]]
+
+    def incoming_file(self, key, account, chat, message_id):
+        """(path, content type) of a picture, video or voice note someone sent, fetched now because you asked."""
+        with self.lock:
+            state = self._load(key, account)
+            self._selected(state, account, chat)
+            known = [m for m in state["selected"].get(chat, []) if m["id"] == message_id and m.get("media")]
+        if not known or known[0]["media"].get("type") not in wamedia.KINDS:
+            raise WhatsAppError("That message has no picture, video or voice note.", 404)
+        found = self.connector.media(account, chat, message_id)
+        if not wamedia.inside(found["base"], found["path"]):
+            raise WhatsAppError("That file is not where it should be, so it was not opened.", 409)
+        try:
+            path, _ext, ctype = wamedia.playable(found["path"])
+        except wamedia.MediaError as err:
+            raise WhatsAppError(str(err), err.code)
+        return path, ctype
 
     def approve(self, key, account, chat, draft_id, text):
         """Step one of sending: show exactly what will go, and issue a one-time approval."""
@@ -603,13 +727,17 @@ class WhatsApp:
             state = self._load(key, account)
             draft = self._draft(state, account, chat, draft_id)
             self._check_sendable(state, draft, text)
+            if draft.get("attachment"):
+                self._staged(draft)  # what you see is the file that will go
             self._revoke(draft_id)
             token = secrets.token_urlsafe(24)
-            self.approvals[token] = (account, chat, draft_id, _fingerprint(text),
+            self.approvals[token] = (account, chat, draft_id, _fingerprint(text, draft.get("attachment")),
                                      time.time() + APPROVAL_SECONDS)
             sender, recipient = self._account(account), self._chat_info(account, chat)
             return {"approval": token, "from": "%s %s" % (sender["label"], sender["number"]),
                     "to": recipient["name"], "group": recipient["group"], "text": draft["text"],
+                    "attachment": ({k: draft["attachment"][k] for k in ("kind", "name", "size")}
+                                   if draft.get("attachment") else None),
                     "warnings": warnings_for(draft["text"]) + [
                         "This draft %s." % c for c in draft.get("checks", [])],
                     "synthetic": self.connector.synthetic}
@@ -625,6 +753,7 @@ class WhatsApp:
         for other in state["drafts"].values():
             if (other["id"] != draft["id"] and other["chat"] == draft["chat"]
                     and other["text"] == draft["text"]
+                    and (other.get("attachment") or {}).get("sha256") == (draft.get("attachment") or {}).get("sha256")
                     and other["status"] in ("sending", "sent", "unknown")
                     and time.time() - other.get("sent_at", 0) < REPEAT_SECONDS):
                 raise WhatsAppError("You just sent this same message to them.", 409)
@@ -634,12 +763,15 @@ class WhatsApp:
         with self.lock:
             granted = self.approvals.pop(approval, None) if isinstance(approval, str) else None
             if (not granted or granted[:3] != (account, chat, draft_id)
-                    or not isinstance(text, str) or granted[3] != _fingerprint(text)
-                    or time.time() > granted[4]):
+                    or not isinstance(text, str) or time.time() > granted[4]):
                 raise WhatsAppError("Not approved. Review the message and confirm again.", 403)
             state = self._load(key, account)
             draft = self._draft(state, account, chat, draft_id)
+            if granted[3] != _fingerprint(text, draft.get("attachment")):
+                raise WhatsAppError("Not approved. Review the message and confirm again.", 403)
             self._check_sendable(state, draft, text)
+            media = ({"path": str(self._staged(draft)), "kind": draft["attachment"]["kind"]}
+                     if draft.get("attachment") else None)
             now = time.time()
             self.sends = [t for t in self.sends if now - t < 60]
             if len(self.sends) >= SENDS_PER_MINUTE:
@@ -649,7 +781,10 @@ class WhatsApp:
             self.in_flight.add(draft_id)
             self._save(key, account, state)  # recorded before anything leaves
         try:
-            self.connector.send(account, chat, draft["text"], draft_id)
+            if media:
+                self.connector.send(account, chat, draft["text"], draft_id, media=media)
+            else:
+                self.connector.send(account, chat, draft["text"], draft_id)
             status, note = "sent", ("Demo only: nothing left this computer."
                                     if self.connector.synthetic else "")
             if not self.connector.synthetic:
@@ -665,11 +800,14 @@ class WhatsApp:
             draft.update(status=status, note=note)
             state["drafts"][draft_id] = draft
             self._save(key, account, state)
+            if status == "sent":
+                self._forget_file(draft)  # the picture is no longer kept here
             return draft
 
 
-def _fingerprint(text):
-    return hashlib.sha256(text.encode()).hexdigest()
+def _fingerprint(text, attachment=None):
+    """What an approval covers: the words and, if there is one, exactly which file."""
+    return hashlib.sha256((text + "\0" + (attachment or {}).get("sha256", "")).encode()).hexdigest()
 
 
 def handle(service, key, engine, operation, body):

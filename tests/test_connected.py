@@ -166,6 +166,28 @@ class MailTest(unittest.TestCase):
     def send(self, d, token, account=None, shown=None):
         return self.mail.send(self.key, account or d["account"], d["id"], shown or self.shown(d), token)
 
+    def test_delete_needs_a_fresh_approval_for_exactly_that_email(self):
+        ask = self.mail.ask_delete("demo-work", "3")
+        self.assertEqual((ask["subject"], ask["from"]), ("Lift maintenance notice", "office@building.example"))
+        with self.assertRaises(mail.MailError):  # a token for one email cannot delete another
+            self.mail.delete("demo-work", "1", ask["approval"])
+        ask = self.mail.ask_delete("demo-work", "3")
+        self.assertEqual(self.mail.delete("demo-work", "3", ask["approval"])["ok"], True)
+        self.assertEqual([m["id"] for m in self.link.data["demo-work"]["messages"]], ["1", "2", "4"])
+        self.assertEqual(self.link.trashed[0][1]["subject"], "Lift maintenance notice")
+        with self.assertRaises(mail.MailError):  # the token is single-use
+            self.mail.delete("demo-work", "3", ask["approval"])
+        with self.assertRaises(mail.MailError):
+            self.mail.ask_delete("demo-work", "999")
+        with self.assertRaises(mail.MailError):
+            self.mail.delete("demo-work", "1", None)
+
+    def test_delete_is_off_unless_the_account_allows_it(self):
+        self.link.accounts = lambda: [{"id": "demo-work", "label": "w", "address": "a", "can_send": True, "can_delete": False}]
+        with self.assertRaises(mail.MailError) as caught:
+            self.mail.ask_delete("demo-work", "1")
+        self.assertEqual(caught.exception.code, 403)
+
     def test_overview_and_importance(self):
         work, home = self.mail.overview()["accounts"]
         self.assertEqual((work["unread"], home["unread"]), (3, 1))
@@ -335,6 +357,38 @@ class RealConnectorTest(unittest.TestCase):
         self.assertEqual(message["body"], "Hi there")
         self.assertIn(("select", "INBOX", True), FakeImap.log)
         self.assertIn("BODY.PEEK", str(FakeImap.log))
+
+    def test_delete_moves_to_trash_only_when_allowed(self):
+        class TrashImap(FakeImap):
+            capabilities = ("IMAP4REV1", "UIDPLUS")
+            def list(self):
+                return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren \\Trash) "/" "[Gmail]/Bin"']
+        link = mail.ImapMail([dict(ACCOUNT, allow_delete=True)], lambda a: "app-password", imap=TrashImap, smtp=FakeSmtp)
+        FakeImap.log = []
+        link.delete(link.accounts()[0]["id"], "7")
+        self.assertIn(("select", "INBOX", False), FakeImap.log)  # opened for changing only for this
+        log = str(FakeImap.log)
+        self.assertIn("'copy', ('7', '\"[Gmail]/Bin\"')", log)
+        self.assertIn("+FLAGS.SILENT", log)
+        self.assertIn("('expunge', ('7',))", log)  # only that message, never a bare expunge
+        # off by default, and ids that are not plain numbers are refused before any connection
+        off = self.connector()
+        FakeImap.log = []
+        with self.assertRaises(mail.MailError):
+            off.delete(off.accounts()[0]["id"], "7")
+        with self.assertRaises(mail.MailError):
+            link.delete(link.accounts()[0]["id"], "7 ALL")
+        self.assertEqual(FakeImap.log, [])
+
+    def test_no_trash_folder_means_nothing_is_deleted(self):
+        class NoTrash(FakeImap):
+            def list(self):
+                return "OK", [b'(\\HasNoChildren) "/" "INBOX"']
+        link = mail.ImapMail([dict(ACCOUNT, allow_delete=True)], lambda a: "app-password", imap=NoTrash, smtp=FakeSmtp)
+        FakeImap.log = []
+        with self.assertRaises(mail.MailError):
+            link.delete(link.accounts()[0]["id"], "7")
+        self.assertNotIn("store", str(FakeImap.log))
 
     def test_read_only_account_cannot_send(self):
         link = self.connector()

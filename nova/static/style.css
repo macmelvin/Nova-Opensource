@@ -603,3 +603,11 @@ main { contain:inline-size; max-width:100%; }
 #brain-view .hint { padding-left:0; padding-right:0; }
 .bm-wrap { grid-template-columns:minmax(0, 1fr) 300px; }
 .bm-side { max-height:none; overflow:visible; }
+
+/* WhatsApp pictures, video and voice notes */
+.wa-media { display:block; max-width:min(100%, 320px); max-height:320px; border-radius:8px; margin:2px 0 4px; }
+audio.wa-media { width:260px; }
+.wa-media-box button { font-size:13px; }
+.wa-composer button.recording { background:#d33; border-color:#d33; }
+.wa-composer > button:not(:last-child) { padding:0 12px; background:var(--panel); color:var(--text); border-color:var(--line); }
+.wa-draft img.wa-media, .wa-draft video.wa-media { margin:6px 0; }

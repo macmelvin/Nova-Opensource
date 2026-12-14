@@ -78,7 +78,7 @@ async function drawBrainMap() {
     auto: "runs while NOVA is open",
     chatgpt: accounts.openai && accounts.openai.has_key ? "answers inside NOVA" : "opens in your browser",
     tasks: "stored on this computer",
-    gtasks: accounts.gtasks && accounts.gtasks.connected ? "read-only" : "not connected",
+    gtasks: accounts.gtasks && accounts.gtasks.connected ? (accounts.gtasks.can_change ? "edit · asks first" : "read-only") : "not connected",
   };
   const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : "no folders yet");
 
@@ -105,7 +105,7 @@ async function drawBrainMap() {
   const links = svgEl("g"), orbs = svgEl("g"), nodes = svgEl("g");
   mapLink(links, NOVA, PERSONAL, "on", "l-np", -30);
   mapLink(links, NOVA, BUSINESS, "on", "l-nb", 30);
-  const personalAgents = [["calendar", "CALENDAR", [90, 510], "calendar"], ["whatsapp", "WHATSAPP", [170, 590], "whatsapp"], ["tasks", "SMART TASKS", [285, 590], "tasks"], ["gtasks", "GOOGLE TASKS", [385, 510], state.gtasks === "on" ? "today" : "setup"]];
+  const personalAgents = [["calendar", "CALENDAR", [90, 510], "calendar"], ["whatsapp", "WHATSAPP", [170, 590], "whatsapp"], ["tasks", "SMART TASKS", [285, 590], "tasks"], ["gtasks", "GOOGLE TASKS", [385, 510], state.gtasks === "on" ? "gtasks" : "setup"]];
   const businessAgents = [["email", "EMAIL", [535, 500], "email"], ["auto", "AUTOMATION", [665, 570], "auto"], ["chatgpt", "ASK CHATGPT", [805, 520], "chat"]];
   personalAgents.forEach(([k, , p]) => mapLink(links, PERSONAL, p, state[k] === "on" ? "on" : "idle", `l-p-${k}`, k === "calendar" ? -20 : 10));
   businessAgents.forEach(([k, , p]) => mapLink(links, BUSINESS, p, state[k] === "on" ? "on" : "idle", `l-b-${k}`, k === "chatgpt" ? 20 : -10));
@@ -148,7 +148,7 @@ async function drawBrainMap() {
     card("AGENT · EMAIL", [["Status", settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`], ["Sending", settings.email.can_send ? "asks first" : "off"]]),
     card("AGENT · WHATSAPP", [["Status", sub.whatsapp], ["Sending", "you press Send"]]),
     card("AGENT · SMART TASKS", [["Status", "stored on this computer"]]),
-    card("AGENT · GOOGLE TASKS", [["Status", sub.gtasks], ["Access", "read-only"]]),
+    card("AGENT · GOOGLE TASKS", [["Status", sub.gtasks], ["Shows", "tasks only"]]),
     card("AGENT · ASK CHATGPT", [["Answers", sub.chatgpt], ["Sent", "only what you type"]]),
   );
   const wrap = node("div", "bm-wrap");

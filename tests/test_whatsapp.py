@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from nova import auth as a
+from nova import wamedia
 from nova import whatsapp as wa
 from nova.server import NovaServer
 from nova.store import Store
@@ -122,6 +123,79 @@ class ServiceTest(unittest.TestCase):
     def refused(self, call):
         with self.assertRaises(wa.WhatsAppError):
             call()
+
+    # pictures, video and voice notes
+    def attach(self, data=None, voice=False, account="personal", chat="alex"):
+        self.allow(account, chat)
+        return self.wa.attach(self.key, account, chat, "holiday.png", data or wa.SyntheticConnector._png(), voice)
+
+    def test_a_picture_is_a_draft_kept_privately_and_sent_only_after_approval_of_that_exact_file(self):
+        d = self.attach()
+        self.assertEqual((d["status"], d["text"], d["attachment"]["kind"]), ("draft", "", "image"))
+        path = self.wa._staged_path(d)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.wa.outbox.stat().st_mode), 0o700)
+        self.assertNotIn("holiday", path.name)  # the name you gave is only for display
+        shown = self.wa.approve(self.key, "personal", "alex", d["id"], "")
+        self.assertEqual(shown["attachment"], {"kind": "image", "name": "holiday.png", "size": d["attachment"]["size"]})
+        self.assertEqual(self.link.sent, [])  # approving sends nothing
+        done = self.wa.send(self.key, "personal", "alex", d["id"], "", shown["approval"])
+        self.assertEqual(done["status"], "sent")
+        self.assertEqual(self.link.sent[-1][4], "image")  # the connector was told it is a picture
+        self.assertFalse(path.exists())  # no longer kept here
+        again = self.wa.send  # an approval is single-use
+        self.refused(lambda: again(self.key, "personal", "alex", d["id"], "", shown["approval"]))
+
+    def test_a_file_swapped_after_approval_is_never_sent(self):
+        d = self.attach()
+        shown = self.wa.approve(self.key, "personal", "alex", d["id"], "")
+        self.wa._staged_path(d).write_bytes(wa.SyntheticConnector._png() + b"tampered")
+        self.refused(lambda: self.wa.send(self.key, "personal", "alex", d["id"], "", shown["approval"]))
+        self.assertEqual(self.link.sent, [])
+
+    def test_a_caption_change_or_a_text_only_approval_cannot_be_reused_for_a_file(self):
+        d = self.attach()
+        shown = self.wa.approve(self.key, "personal", "alex", d["id"], "")
+        self.wa.edit(self.key, "personal", "alex", d["id"], "caption")  # any change cancels the approval
+        self.refused(lambda: self.wa.send(self.key, "personal", "alex", d["id"], "", shown["approval"]))
+        shown = self.wa.approve(self.key, "personal", "alex", d["id"], "caption")
+        self.assertEqual(self.wa.send(self.key, "personal", "alex", d["id"], "caption", shown["approval"])["status"], "sent")
+        self.assertEqual(self.link.sent[-1][2], "caption")
+        # an empty caption is fine for a file, but a text message still cannot be empty
+        e = self.draft()
+        self.refused(lambda: self.wa.edit(self.key, "personal", "alex", e["id"], "   "))
+
+    def test_only_ticked_chats_non_view_only_accounts_and_real_media_can_be_attached(self):
+        self.refused(lambda: self.wa.attach(self.key, "personal", "alex", "x", wa.SyntheticConnector._png()))  # not ticked
+        self.allow()
+        for bad in (b"<svg onload=alert(1)>", b"%PDF-1.4 hi", b"MZ" + b"\0" * 50):
+            with self.assertRaises(wamedia.MediaError):
+                self.wa.attach(self.key, "personal", "alex", "x", bad)
+        self.assertEqual(list(self.wa.outbox.glob("*")) if self.wa.outbox.exists() else [], [])
+        self.link.accounts = lambda: [{"id": "personal", "label": "p", "number": "1", "restricted": True}]
+        self.refused(lambda: self.wa.attach(self.key, "personal", "alex", "x", wa.SyntheticConnector._png()))
+
+    def test_discarding_removes_the_waiting_file_and_old_leftovers_are_swept(self):
+        d = self.attach()
+        path = self.wa._staged_path(d)
+        self.wa.discard(self.key, "personal", "alex", d["id"])
+        self.assertFalse(path.exists())
+        old = self.wa.outbox / "left-over.png"
+        old.write_bytes(b"x")
+        os.utime(str(old), (time.time() - 3 * 86400,) * 2)
+        self.attach()
+        self.assertFalse(old.exists())
+
+    def test_you_can_look_at_the_waiting_file_and_a_demo_photo_opens_only_when_asked(self):
+        d = self.attach()
+        path, ctype = self.wa.staged_file(self.key, "personal", "alex", d["id"])
+        self.assertEqual((ctype, path.read_bytes()[:4]), ("image/png", b"\x89PNG"))
+        self.refused(lambda: self.wa.staged_file(self.key, "personal", "alex", "0" * 16))
+        self.wa.messages(self.key, "personal", "alex")
+        photo = [m for m in self.wa.messages(self.key, "personal", "alex")["messages"] if m.get("media")][0]
+        path, ctype = self.wa.incoming_file(self.key, "personal", "alex", photo["id"])
+        self.assertEqual(ctype, "image/png")
+        self.refused(lambda: self.wa.incoming_file(self.key, "personal", "alex", "m0"))  # a text message
 
     # reading
     def test_both_accounts_with_identity_and_no_text_until_allowed(self):

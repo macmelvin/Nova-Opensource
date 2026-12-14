@@ -42,6 +42,9 @@ REQUEST = re.compile(r"\bplease\b|\bcould you\b|\bcan you\b|\bkindly\b|\bneed(?:
                      r"\bby (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bdeadline\b|\bdue\b|请|麻烦|记得|之前", re.I)
 
 
+DELETES_PER_MINUTE = 10  # one at a time, never a sweep
+
+
 class MailError(Exception):
     def __init__(self, message, code=400):
         super().__init__(message)
@@ -58,7 +61,7 @@ class DemoMail:
 
     def __init__(self, now=None):
         now = now or now_sg()
-        self.sent = []
+        self.sent, self.trashed = [], []
 
         def message(number, days_ago, clock, name, address, subject, body, unread=True,
                     flagged=False, reply_to=""):
@@ -94,7 +97,7 @@ class DemoMail:
         }
 
     def accounts(self):
-        return [{"id": k, "label": v["label"], "address": v["address"], "can_send": True}
+        return [{"id": k, "label": v["label"], "address": v["address"], "can_send": True, "can_delete": True}
                 for k, v in self.data.items()]
 
     def recent(self, account):
@@ -102,6 +105,15 @@ class DemoMail:
 
     def send(self, account, outgoing):
         self.sent.append((account, outgoing))
+
+    def delete(self, account, message_id):
+        """Demo: the message moves to a made-up Trash and can be seen there in tests only."""
+        box = self.data[account]["messages"]
+        found = [x for x in box if x["id"] == message_id]
+        if not found:
+            raise MailError("That email is not in this account.", 404)
+        box.remove(found[0])
+        self.trashed.append((account, found[0]))
 
 
 def _plain(message):
@@ -142,12 +154,12 @@ def parse_message(uid, flags, raw):
             "message_id": header("Message-ID")[:300]}
 
 
-def _imap(account, password, factory=imaplib.IMAP4_SSL):
+def _imap(account, password, factory=imaplib.IMAP4_SSL, readonly=True):
     try:
         box = factory(account["imap_host"], account["imap_port"],
                       ssl_context=ssl.create_default_context(), timeout=30)
         box.login(account["address"], password)
-        status, _ = box.select("INBOX", readonly=True)
+        status, _ = box.select("INBOX", readonly=readonly)
         if status != "OK":
             raise MailError("Could not open the inbox.", 502)
         return box
@@ -174,7 +186,8 @@ class ImapMail:
 
     def accounts(self):
         return [{"id": k, "label": a["label"], "address": a["address"],
-                 "can_send": a.get("allow_send") is True} for k, a in self.configured.items()]
+                 "can_send": a.get("allow_send") is True, "can_delete": a.get("allow_delete") is True}
+                for k, a in self.configured.items()]
 
     def recent(self, account):
         settings = self.configured[account]
@@ -202,7 +215,7 @@ class ImapMail:
                 about += data[index + 1]  # some servers put FLAGS after the message
             uid = re.search(rb"UID (\d+)", about)
             flags = re.search(rb"FLAGS \(([^)]*)\)", about)
-            if uid:
+            if uid and not (flags and b"\\Deleted" in flags.group(1)):
                 messages.append(parse_message(uid.group(1).decode(),
                                               flags.group(1).decode() if flags else "", item[1]))
         return messages
@@ -212,6 +225,54 @@ class ImapMail:
             return self.password(settings["address"])
         except Exception as err:
             raise MailError(str(err), 502)
+
+    def delete(self, account, message_id):
+        """Moves one message to the Trash folder. It is not erased: the mail provider keeps it in Trash for a while."""
+        settings = self.configured[account]
+        if settings.get("allow_delete") is not True:  # checked again here, closest to the network
+            raise MailError("Deleting is off for this account.", 403)
+        if not re.fullmatch(r"\d{1,12}", str(message_id)):
+            raise MailError("That email could not be found.", 404)
+        box = _imap(settings, self._password(settings), self.imap, readonly=False)
+        try:
+            trash = self._trash_folder(box)
+            if not trash:
+                raise MailError("This mail account has no Trash folder, so NOTHING was deleted.", 409)
+            status, _ = box.uid("copy", message_id, '"%s"' % trash.replace('"', ""))
+            if status != "OK":
+                raise MailError("The mail server would not move it to Trash. Nothing was deleted.", 502)
+            box.uid("store", message_id, "+FLAGS.SILENT", "(\\Deleted)")
+            if "UIDPLUS" in getattr(box, "capabilities", ()):
+                box.uid("expunge", message_id)  # only this message, never others already marked
+        except (imaplib.IMAP4.error, OSError):
+            raise MailError("Could not delete it. Nothing was changed.", 502)
+        finally:
+            try:
+                box.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
+
+    @staticmethod
+    def _trash_folder(box):
+        try:
+            _, folders = box.list()
+        except (imaplib.IMAP4.error, OSError):
+            return ""
+        names = []
+        for line in folders or []:
+            if not isinstance(line, bytes):
+                continue
+            found = re.match(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$', line)
+            if not found:
+                continue
+            name = found.group("name").strip().strip(b'"').decode("utf-8", "ignore")
+            if b"\\Trash" in found.group("flags"):
+                return name
+            names.append(name)
+        for guess in ("[Gmail]/Trash", "[Google Mail]/Trash", "Deleted Items", "Deleted Messages", "Trash"):
+            if guess in names:
+                return guess
+        return ""
 
     def send(self, account, outgoing):
         settings = self.configured[account]
@@ -514,6 +575,34 @@ class Mail:
                     "to": content["to"], "subject": content["subject"], "body": content["body"],
                     "warnings": warnings, "synthetic": self.connector.synthetic}
 
+    def _deletable(self, account, message_id):
+        if not self._account(account).get("can_delete"):
+            raise MailError("Deleting email is off for this account. Turn it on in Setup & updates.", 403)
+        message = self._message(account, message_id)
+        return {"account": account, "message": message_id, "from": message["from_address"],
+                "subject": message["subject"], "time": message["time"]}
+
+    def ask_delete(self, account, message_id):
+        """Step one of deleting: say exactly which email, and issue a one-time approval."""
+        with self.lock:
+            content = self._deletable(account, message_id)
+            return dict(content, approval=self.approvals.grant("delete:" + account + ":" + message_id, content),
+                        synthetic=self.connector.synthetic,
+                        note="It moves to Trash. Your mail provider keeps it there for a while, so it can be recovered.")
+
+    def delete(self, account, message_id, approval):
+        with self.lock:
+            content = self._deletable(account, message_id)
+            if not self.approvals.use(approval, "delete:" + account + ":" + message_id, content):
+                raise MailError("Not approved. Confirm the delete again.", 403)
+            now = time.time()
+            self.deletes = [t for t in getattr(self, "deletes", []) if now - t < 60]
+            if len(self.deletes) >= DELETES_PER_MINUTE:
+                raise MailError("Too many deletes in a minute. NOVA does not delete in bulk.", 429)
+            self.deletes.append(now)
+            self.connector.delete(account, message_id)
+            return {"ok": True, "synthetic": self.connector.synthetic}
+
     def send(self, key, account, draft_id, shown, approval):
         """Step two. Everything must still match what was approved."""
         with self.lock:
@@ -569,6 +658,10 @@ def handle(service, key, engine, operation, body):
     if operation == "discard":
         service.discard(key, account, draft)
         return {"ok": True}
+    if operation == "askdelete":
+        return service.ask_delete(account, message)
+    if operation == "delete":
+        return service.delete(account, message, body.get("approval"))
     if operation == "approve":
         return service.approve(key, account, draft, body.get("shown"))
     if operation == "send":

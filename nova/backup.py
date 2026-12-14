@@ -725,6 +725,7 @@ class Backups:
                 saved = json.loads(content)
                 for account in saved.get("mail") or []:
                     account["allow_send"] = False
+                    account["allow_delete"] = False
                 if saved.get("calendar"):
                     saved["calendar"]["allow_changes"] = False
                 put(name, json.dumps(saved).encode())

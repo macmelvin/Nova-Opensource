@@ -74,7 +74,16 @@ async function openMail(accountId, messageId) {
     } finally { task.textContent = "Suggest a task"; }
   });
   const row = node("div", "row");
-  row.append(reply, task, button("Close", () => pane.replaceChildren()));
+  row.append(reply, task);
+  if (account?.can_delete) row.append(waButton("Delete", async () => {
+    const ask = await mailCall("askdelete", ids);
+    const text = `Delete this email?\n\nFrom: ${ask.from}\nSubject: ${ask.subject}\n${ask.time}\n\n${ask.note}`;
+    if (!confirm(ask.synthetic ? `${text}\n\nDemo: nothing real will be deleted.` : text)) return;
+    await mailCall("delete", { ...ids, approval: ask.approval });
+    pane.replaceChildren();
+    await loadMail();
+  }));
+  row.append(button("Close", () => pane.replaceChildren()));
   box.append(wish, row);
   for (const draft of mail.drafts.slice().reverse()) box.append(mailDraft(draft, ids));
   pane.replaceChildren(box);

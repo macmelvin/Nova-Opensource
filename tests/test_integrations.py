@@ -64,6 +64,14 @@ class Nova:
         return reply.status, data
 
 
+    def raw(self, path, method="GET", data=None, headers=None):
+        link = HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
+        self.case.addCleanup(link.close)
+        link.request(method, path, data, dict({"Cookie": self.cookie}, **(headers or {})))
+        reply = link.getresponse()
+        return reply.status, reply.read(), reply
+
+
 class AccountsTest(unittest.TestCase):
     def setUp(self):
         for target, value in (("nova.server.filevault_status", "On"),):
@@ -92,7 +100,7 @@ class AccountsTest(unittest.TestCase):
         nova = self.nova()
         code, data = self.add(nova)
         self.assertEqual(code, 200, data)
-        self.assertEqual(data["mail"], [{"address": "demo@gmail.com", "can_send": False}])
+        self.assertEqual(data["mail"], [{"address": "demo@gmail.com", "can_send": False, "can_delete": False}])
         self.assertEqual(self.stored["demo@gmail.com"], "good-app-password")
         self.assertFalse(nova.server.mail.connector.synthetic)  # used at once, no restart
         saved = (nova.dir / "data" / "connections.json").read_text()
@@ -157,6 +165,19 @@ class AccountsTest(unittest.TestCase):
         self.assertTrue(nova.server.mail.connector.accounts()[0]["can_send"])
         self.assertFalse(nova.call("/api/accounts/readonly", {})[1]["mail"][0]["can_send"])
         self.assertFalse(nova.server.mail.connector.accounts()[0]["can_send"])
+
+    def test_deleting_email_is_off_needs_passcode_and_approval_and_read_only_undoes_it(self):
+        nova = self.nova()
+        self.add(nova)
+        ask = {"address": "demo@gmail.com", "passcode": PASS}
+        self.assertEqual(nova.call("/api/accounts/status")[1]["mail"][0]["can_delete"], False)
+        self.assertEqual(nova.call("/api/accounts/allowdelete", ask)[0], 400)  # box not ticked
+        self.assertEqual(nova.call("/api/accounts/allowdelete", dict(ask, approved=True, passcode="wrong wrong wrong"))[0], 403)
+        self.assertEqual(nova.call("/api/accounts/allowdelete", dict(ask, approved=True))[1]["mail"][0]["can_delete"], True)
+        self.assertEqual(nova.call("/api/accounts/status")[1]["mail"][0]["can_send"], False)  # separate switch
+        self.assertTrue(nova.server.mail.connector.accounts()[0]["can_delete"])
+        self.assertFalse(nova.call("/api/accounts/readonly", {})[1]["mail"][0]["can_delete"])
+        self.assertFalse(nova.server.mail.connector.accounts()[0]["can_delete"])
 
     def test_calendar_connects_read_only_then_changes_need_approval(self):
         nova = self.nova()
@@ -287,6 +308,10 @@ def make_store(registry, slot, rows):
     db.close()
 
 
+def wa_png():
+    return whatsapp.SyntheticConnector._png()
+
+
 class BridgeTest(AccountsTest):
     ROWS = [("6500000001@s.whatsapp.net", "6500000001", "Dinner on Saturday?", 0),
             ("6500000001@s.whatsapp.net", "6500000001", "Yes, 7pm", 1)]
@@ -372,6 +397,103 @@ class BridgeTest(AccountsTest):
         no = wabridge.BridgeConnector(nova.server.bridge.registry, lambda r, timeout: Reply(False))
         with self.assertRaises(whatsapp.NotSent):
             no.send("account_1", "x", "hi", "k")
+
+    def media_store(self, nova, slot="account_1"):
+        registry = nova.server.bridge.registry
+        path = registry.database(slot)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)")
+        db.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, sender TEXT, content TEXT, timestamp TIMESTAMP, "
+                   "is_from_me BOOLEAN, media_type TEXT, filename TEXT, url TEXT, media_key BLOB, file_sha256 BLOB, "
+                   "file_enc_sha256 BLOB, file_length INTEGER, PRIMARY KEY (id, chat_jid))")
+        chat = "6500000001@s.whatsapp.net"
+        db.execute("INSERT INTO chats VALUES (?, 'Alex Tan', '2026-12-11 09:16:00+08:00')", (chat,))
+        rows = [("t1", "hello", None, None, None), ("p1", "", "image", "image_1.png", 90),
+                ("d1", "", "document", "../../evil.pdf", 90), ("v1", "", "voice-x", "x", 1)]
+        for n, (ident, text, kind, name, size) in enumerate(rows):
+            db.execute("INSERT INTO messages (id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, "
+                       "file_length) VALUES (?, ?, '6500000001', ?, ?, 0, ?, ?, ?)",
+                       (ident, chat, text, "2026-12-11 09:%02d:00.1+08:00" % (10 + n), kind, name, size))
+        db.commit()
+        db.close()
+        return chat, registry.folder(slot) / "store"
+
+    def test_pictures_are_listed_but_fetched_only_when_asked_and_only_from_the_bridge_folder(self):
+        nova = self.nova()
+        self.add_slot(nova)
+        chat, store = self.media_store(nova)
+        nova.call("/api/wa/select", {"account": "account_1", "chat": chat, "allowed": True})
+        messages = nova.call("/api/wa/messages", {"account": "account_1", "chat": chat})[1]["messages"]
+        self.assertEqual([(m["text"], m.get("media", {}).get("type")) for m in messages],
+                         [("hello", None), ("", "image"), ("", "document"), ("", "document")])  # unknown kinds are files
+        self.assertNotIn("/", messages[2]["media"]["name"])
+        asked = []
+        png = wa_png()
+        saved = store / chat / "image_1.png"
+
+        class Reply:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n=-1): return json.dumps({"success": True, "path": str(saved)}).encode()
+
+        def bridge(request, timeout):
+            asked.append(json.loads(request.data))
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            saved.write_bytes(png)
+            return Reply()
+        nova.server.wa.connector = wabridge.BridgeConnector(nova.server.bridge.registry, bridge)
+        self.assertEqual(asked, [])  # listing fetched nothing
+        from urllib.parse import urlencode
+        def fetch(ident, headers=None):
+            return nova.raw("/api/wa/file?" + urlencode({"account": "account_1", "chat": chat, "id": ident}), headers=headers)
+        status, body, reply = fetch("p1")
+        self.assertEqual((status, body, reply.getheader("Content-Type")), (200, png, "image/png"))
+        self.assertEqual(asked, [{"message_id": "p1", "chat_jid": chat}])
+        self.assertEqual(reply.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(fetch("p1")[0], 200)
+        self.assertEqual(len(asked), 1)  # already saved: not fetched twice
+        status, part, reply = fetch("p1", {"Range": "bytes=0-7"})  # video needs ranges; the same code serves them
+        self.assertEqual((status, part, reply.getheader("Content-Range")), (206, png[:8], "bytes 0-7/%d" % len(png)))
+        self.assertEqual(fetch("p1", {"Range": "bytes=9999-"})[0], 416)
+        for bad in ("d1", "v1", "nope", "../x"):  # files, unknown kinds, other ids
+            self.assertGreaterEqual(fetch(bad)[0], 400)
+        # a bridge that points outside its own folder, or a file that is not really a picture, is refused
+        elsewhere = nova.dir / "outside.png"
+        elsewhere.write_bytes(png)
+        saved.unlink()
+        saved.symlink_to(elsewhere)
+        self.assertEqual(fetch("p1")[0], 409)
+        saved.unlink()
+        saved.write_bytes(b"<html>not a picture</html>")
+        self.assertEqual(fetch("p1")[0], 415)
+        nova.server.customer = True  # customer builds never reach WhatsApp at all
+        self.assertEqual(fetch("p1")[0], 403)
+
+    def test_account_2_never_fetches_or_sends_media(self):
+        nova = self.nova()
+        self.add_slot(nova, "account_2", port=18082)
+        chat, _ = self.media_store(nova, "account_2")
+        with self.assertRaises(whatsapp.WhatsAppError):
+            nova.server.wa.connector.media("account_2", chat, "p1")
+        with self.assertRaises(whatsapp.NotSent):
+            nova.server.wa.connector.send("account_2", chat, "", "k", media={"path": "/x.png", "kind": "image"})
+
+    def test_media_goes_to_the_bridge_as_a_path_with_the_caption(self):
+        nova = self.nova()
+        self.add_slot(nova)
+        seen = []
+
+        class Reply:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps({"success": True}).encode()
+
+        connector = wabridge.BridgeConnector(nova.server.bridge.registry,
+                                             lambda request, timeout: seen.append((json.loads(request.data), timeout)) or Reply())
+        connector.send("account_1", "6500000001@s.whatsapp.net", "look", "k", media={"path": "/x/a.png", "kind": "image"})
+        self.assertEqual(seen[0][0], {"recipient": "6500000001@s.whatsapp.net", "message": "look", "media_path": "/x/a.png"})
+        self.assertGreater(seen[0][1], 20)  # video takes longer than a text
 
     def test_customer_installations_cannot_use_it(self):
         nova = self.nova(customer=True)
@@ -867,7 +989,7 @@ class GoogleTasksTest(AccountsTest):
         self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": "x", "client_secret": "y", "passcode": PASS})[0], 400)
         self.assertEqual(nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": "wrong"})[0], 403)
         status, data = nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": PASS})
-        self.assertEqual((status, data["gtasks"]), (200, {"has_client": True, "connected": False}))
+        self.assertEqual((status, data["gtasks"]), (200, {"has_client": True, "connected": False, "can_change": False}))
         raw = (nova.server.store.directory / "gtasks.json").read_bytes()
         self.assertNotIn(b"sekret-value", raw)
         url = nova.call("/api/gtasks/start", {})[1]["url"]
@@ -889,7 +1011,60 @@ class GoogleTasksTest(AccountsTest):
         self.assertIn("No date", titles)
         self.assertTrue(all(u.startswith(("https://oauth2.googleapis.com/", "https://tasks.googleapis.com/")) for u, _ in seen))
         self.assertTrue(all(auth is None or auth.startswith("Bearer ") for _, auth in seen))
-        self.assertEqual(nova.call("/api/accounts/gtasksremove", {})[1]["gtasks"], {"has_client": False, "connected": False})
+        self.assertEqual(nova.call("/api/accounts/gtasksremove", {})[1]["gtasks"], {"has_client": False, "connected": False, "can_change": False})
+
+    def test_editing_is_off_until_turned_on_then_changes_need_confirmation(self):
+        nova = self.nova()
+        nova.call("/api/accounts/gtasksclient", {"client_id": self.CLIENT, "client_secret": "sekret-value", "passcode": PASS})
+        seen = []
+        base = self._fake(seen)
+        calls = []
+        def fake(request, timeout=0):
+            if request.get_method() in ("PATCH", "DELETE"):
+                calls.append((request.get_method(), request.full_url, request.data and json.loads(request.data)))
+                class R:
+                    def __enter__(s): return s
+                    def __exit__(s, *a): return False
+                    def read(s, n): return b""
+                return R()
+            return base(request, timeout)
+        def sign_in(write):
+            url = nova.call("/api/gtasks/start", {"write": write})[1]["url"]
+            self.assertIn("auth%2Ftasks" + ("" if write else ".readonly"), url)
+            return url.split("state=")[1].split("&")[0]
+        change = {"list_id": "L1", "id": "t1", "title": "New title", "due": "2026-12-20", "notes": "n"}
+        with mock.patch.object(gtasks._opener, "open", side_effect=fake):
+            gtasks_callback(nova, sign_in(False), "code")
+            self.assertEqual(nova.call("/api/gtasks/tasks", method="GET")[1]["can_change"], False)
+            self.assertEqual(nova.call("/api/gtasks/update", dict(change, confirmed=True))[0], 403)  # editing is off
+            self.assertEqual(nova.call("/api/gtasks/delete", {"list_id": "L1", "id": "t1", "confirmed": True})[0], 403)
+            # Google must really grant the wider scope, or editing stays off.
+            gtasks_callback(nova, sign_in(True), "code")
+            self.assertFalse(nova.call("/api/accounts/status", {})[1]["gtasks"]["can_change"])
+            base2 = base
+            def granted(request, timeout=0):
+                if request.full_url.startswith(gtasks.TOKEN_URL) and b"authorization_code" in request.data:
+                    class R:
+                        def __enter__(s): return s
+                        def __exit__(s, *a): return False
+                        def read(s, n): return json.dumps({"refresh_token": "RT2", "scope": gtasks.SCOPE_WRITE}).encode()
+                    return R()
+                return fake(request, timeout)
+            with mock.patch.object(gtasks._opener, "open", side_effect=granted):
+                gtasks_callback(nova, sign_in(True), "code")
+                self.assertTrue(nova.call("/api/accounts/status", {})[1]["gtasks"]["can_change"])
+                self.assertEqual(nova.call("/api/gtasks/update", change)[0], 400)  # not confirmed
+                self.assertEqual(nova.call("/api/gtasks/update", dict(change, confirmed=True, due="soon"))[0], 400)
+                self.assertEqual(nova.call("/api/gtasks/update", dict(change, confirmed=True, id="../x"))[0], 400)
+                self.assertEqual(nova.call("/api/gtasks/update", dict(change, confirmed=True))[0], 200)
+                self.assertEqual(nova.call("/api/gtasks/delete", {"list_id": "L1", "id": "t1", "confirmed": True})[0], 200)
+                self.assertEqual(nova.call("/api/accounts/gtasksreadonly", {})[1]["gtasks"]["can_change"], False)
+                self.assertEqual(nova.call("/api/gtasks/delete", {"list_id": "L1", "id": "t1", "confirmed": True})[0], 403)
+        self.assertEqual(calls[0][0], "PATCH")
+        self.assertTrue(calls[0][1].startswith("https://tasks.googleapis.com/tasks/v1/lists/L1/tasks/t1"))
+        self.assertEqual(calls[0][2], {"title": "New title", "notes": "n", "due": "2026-12-20T00:00:00.000Z"})
+        self.assertEqual(calls[1][0], "DELETE")
+        self.assertEqual(len(calls), 2)
 
     def test_customer_edition_has_no_google_tasks(self):
         nova = self.nova(customer=True)

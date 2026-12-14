@@ -19,7 +19,7 @@ from .remote import Remote, RemoteError
 from .sysmon import filevault_status
 from .workflows import WorkflowError
 from .mcpclient import MCPError
-from . import whatsapp
+from . import wamedia, whatsapp
 from .auth import Auth, AuthError
 from .extract import draft_task
 from .memory import approved as memory_approved
@@ -58,6 +58,7 @@ FILES = {
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
     "/intel.js": ("intel.js", "text/javascript; charset=utf-8"),
     "/brainmap.js": ("brainmap.js", "text/javascript; charset=utf-8"),
+    "/gtasks.js": ("gtasks.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "/resampler.js": ("resampler.js", "text/javascript; charset=utf-8"),
     "/capture-worklet.js": ("capture-worklet.js", "text/javascript; charset=utf-8"),
@@ -378,6 +379,72 @@ class Handler(BaseHTTPRequestHandler):
             (vault.enable if body["on"] else vault.disable)(self.server.store.directory, key)
         self._json(200, {"ok": True, "encrypted": body["on"]})
 
+    def _wa_key(self):
+        key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
+        if key is None:
+            self._error(403, "WhatsApp needs a passcode.")
+        return key
+
+    def _wa_attach(self):
+        """A picture, video or voice note as raw bytes. It becomes a draft; nothing is sent."""
+        key = self._wa_key()
+        if key is None:
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if not 0 < length <= wamedia.MAX_MEDIA:
+            self.close_connection = True
+            return self._error(413, "Choose a file up to 30 MB.")
+        data = self.rfile.read(length)
+        query = parse_qs(urlsplit(self.path).query)
+        one = lambda name: query.get(name, [""])[0]
+        try:
+            draft = self.server.wa.attach(key, one("account"), one("chat"), one("name"), data, one("voice") == "1")
+        except (whatsapp.WhatsAppError, AuthError) as err:
+            return self._error(err.code, str(err))
+        except wamedia.MediaError as err:
+            return self._error(err.code, str(err))
+        self._json(200, draft)
+
+    def _wa_file(self, staged):
+        """Show a picture, video or voice note: one you are about to send, or one that was sent to you."""
+        key = self._wa_key()
+        if key is None:
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        one = lambda name: query.get(name, [""])[0]
+        try:
+            if staged:
+                path, ctype = self.server.wa.staged_file(key, one("account"), one("chat"), one("draft"))
+            else:
+                path, ctype = self.server.wa.incoming_file(key, one("account"), one("chat"), one("id"))
+            size = path.stat().st_size
+            start, end = 0, size - 1
+            ranged = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            if ranged and (ranged.group(1) or ranged.group(2)):  # video needs ranges to play and skip around
+                if ranged.group(1):
+                    start = int(ranged.group(1))
+                    end = min(int(ranged.group(2)), size - 1) if ranged.group(2) else size - 1
+                else:
+                    start = max(size - int(ranged.group(2)), 0)
+                if start > end or start >= size:
+                    return self._error(416, "That part of the file does not exist.")
+            with open(str(path), "rb") as handle:
+                handle.seek(start)
+                data = handle.read(end - start + 1)
+        except (whatsapp.WhatsAppError, AuthError) as err:
+            return self._error(err.code, str(err))
+        except OSError:
+            return self._error(404, "That file is not available.")
+        partial = bool(ranged and (ranged.group(1) or ranged.group(2)))
+        extra = [("Accept-Ranges", "bytes"), ("Content-Disposition", "inline")]
+        if partial:
+            extra.append(("Content-Range", "bytes %d-%d/%d" % (start, end, size)))
+        self._headers(206 if partial else 200, ctype, len(data), extra)
+        self.wfile.write(data)
+
     def _whatsapp(self, operation, body):
         key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None:
@@ -582,18 +649,20 @@ class Handler(BaseHTTPRequestHandler):
             return not self._locked()
         return False
 
-    def _headers(self, code, ctype, length=None):
+    def _headers(self, code, ctype, length=None, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         if length is not None:
             self.send_header("Content-Length", str(length))
+        for name, value in extra:
+            self.send_header(name, value)
         self.send_header("Cache-Control", "no-store")
         if getattr(self, "set_cookie", None):
             self.send_header("Set-Cookie", self.set_cookie)
             self.set_cookie = None
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; media-src blob:; "
+                         "default-src 'self'; media-src 'self' blob:; "
                          "frame-ancestors 'none'; base-uri 'none'")
         self.send_header("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
         self.end_headers()
@@ -851,6 +920,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.health.snapshot())
         if self.path == "/api/wa":
             return self._whatsapp("overview", {})
+        if urlsplit(self.path).path in ("/api/wa/file", "/api/wa/staged"):
+            return self._wa_file(urlsplit(self.path).path.endswith("staged"))
         if self.path == "/api/dashboard":
             return self._json(200, dashboard.overview(self.server))
         if self.path in FILES:
@@ -907,6 +978,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if urlsplit(self.path).path == "/api/voice/transcribe":
             return self._transcribe()
+        if urlsplit(self.path).path == "/api/wa/attach":
+            return self._wa_attach()
         body = self._body()
         if body is None:
             return
@@ -929,7 +1002,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._web_prepare(body)
         if self.path == "/api/gtasks/start":
             try:
-                return self._json(200, {"url": gtasks.start(self.server.store.directory, self.server.server_address[1])})
+                return self._json(200, {"url": gtasks.start(self.server.store.directory, self.server.server_address[1],
+                                                           write=body.get("write") is True)})
+            except gtasks.GTasksError as err:
+                return self._error(err.code, str(err))
+        if self.path in ("/api/gtasks/update", "/api/gtasks/delete"):
+            if body.get("confirmed") is not True:  # the page asks you first; nothing changes without that
+                return self._error(400, "Confirm the change first.")
+            try:
+                if self.path.endswith("update"):
+                    done = gtasks.update(self.server.store.directory, body.get("list_id"), body.get("id"),
+                                         body.get("title"), body.get("due"), body.get("notes"))
+                else:
+                    done = gtasks.delete(self.server.store.directory, body.get("list_id"), body.get("id"))
+                return self._json(200, done)
             except gtasks.GTasksError as err:
                 return self._error(err.code, str(err))
         if self.path == "/api/chatgpt":

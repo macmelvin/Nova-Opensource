@@ -237,6 +237,11 @@ async function suAccounts(data) {
       waButton("Disconnect", run("remove", { target: m.address }, "Disconnected. The saved password was deleted."))));
     if (!m.can_send) card.append(sendBox[1].parentNode ? sendBox[0] : sendBox[0], bkRow(code,
       waButton("Allow sending", run("allowsending", () => ({ address: m.address, passcode: code.value, approved: sendBox[1].checked })))));
+    const delBox = suKeepBox(`del-ok:${m.address}`, bkCheck("I understand NOVA will then be able to move emails from this account to Trash, one at a time, only after I confirm each one.", false));
+    const delCode = suKeep(`del-code:${m.address}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+    card.append(bkText(m.can_delete ? "Deleting: on. Each delete asks first and goes to Trash." : "Deleting: off.", ""));
+    if (!m.can_delete) card.append(delBox[0], bkRow(delCode,
+      waButton("Allow deleting", run("allowdelete", () => ({ address: m.address, passcode: delCode.value, approved: delBox[1].checked })))));
   }
   if (!a.mail.length) card.append(bkText("No email account connected.", ""));
   if (a.calendar) {
@@ -392,8 +397,15 @@ async function suGoogleTasks(data) {
   try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
   const g = a.gtasks;
   if (g.connected) {
-    card.append(bkText("Connected. Your Google tasks now show under Today.", ""),
-      bkRow(waButton("Disconnect", async () => { try { await acCall("gtasksremove"); await loadSetup(); } catch (err) { showError(err.message); } })));
+    card.append(bkText(g.can_change ? "Connected, with editing on. You can edit and delete tasks on the Google Tasks page; each change asks first." : "Connected, read-only. Your Google tasks show under Today.", ""),
+      bkRow(g.can_change
+        ? waButton("Back to read-only", async () => { try { await acCall("gtasksreadonly"); await loadSetup(); } catch (err) { showError(err.message); } })
+        : waButton("Turn on editing", async () => {
+          if (!confirm("NOVA will ask Google for permission to change your tasks. Google also needs the broader Tasks scope added on your client's Data Access page. Continue?")) return;
+          try { const { url } = await (await send("POST", "/api/gtasks/start", { write: true })).json(); window.open(url, "_blank", "noopener"); }
+          catch (err) { showError(err.message); }
+        }), waButton("Refresh status", () => loadSetup()),
+      waButton("Disconnect", async () => { try { await acCall("gtasksremove"); await loadSetup(); } catch (err) { showError(err.message); } })));
     return card;
   }
   if (g.has_client) {

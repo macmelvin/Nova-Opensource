@@ -62,7 +62,8 @@ class Accounts:
                            "has_key": bool(websearch.tavily_key(self.data))},
                 "openai": cloudai.status(self.data),
                 "gtasks": gtasks.status(self.data),
-                "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True}
+                "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True,
+                          "can_delete": a.get("allow_delete") is True}
                          for a in saved["mail"]],
                 "calendar": {"can_change": apple.get("allow_changes") is True} if apple else None,
                 "microsoft_note": "Outlook.com, Hotmail and Live work with an app password (two-step verification "
@@ -110,7 +111,7 @@ class Accounts:
             raise mail.MailError("Enter the app password (not your normal password).", 400)
         account = {"address": address, "label": address, "imap_host": imap_host, "imap_port": 993,
                    "smtp_host": smtp_host, "smtp_port": 587 if smtp_host == OUTLOOK[1] else 465,
-                   "allow_send": False}
+                   "allow_send": False, "allow_delete": False}
         try:
             mail._imap(account, password, self.imap).logout()
         except mail.MailError as err:
@@ -153,7 +154,7 @@ class Accounts:
             account = next((a for a in saved["mail"] if a["address"] == body.get("address")), None)
             if not account:
                 raise mail.MailError("That account isn't connected.", 404)
-            account["allow_send"] = True
+            account["allow_delete" if what == "delete" else "allow_send"] = True
         return self._save(saved)
 
     def read_only(self, body):
@@ -161,6 +162,7 @@ class Accounts:
         saved = connections.load(self.data)
         for account in saved["mail"]:
             account["allow_send"] = False
+            account["allow_delete"] = False
         if saved["calendar"]:
             saved["calendar"]["allow_changes"] = False
         return self._save(saved)
@@ -189,6 +191,8 @@ def handle(accounts, operation, body, local):
         return accounts.add_calendar(body)
     if operation == "allowsending":
         return accounts.widen(body, "mail")
+    if operation == "allowdelete":
+        return accounts.widen(body, "delete")
     if operation == "allowchanges":
         return accounts.widen(body, "calendar")
     if operation == "readonly":
@@ -199,7 +203,7 @@ def handle(accounts, operation, body, local):
         accounts._confirm(body.get("passcode"))
         websearch.save_key(accounts.data, body.get("key"))
         return accounts.status()
-    if operation in ("gtasksclient", "gtasksremove") and accounts.server.customer:
+    if operation in ("gtasksclient", "gtasksremove", "gtasksreadonly") and accounts.server.customer:
         raise mail.MailError("This is not part of this edition of NOVA.", 403)
     if operation == "gtasksclient":
         accounts._confirm(body.get("passcode"))
@@ -207,6 +211,9 @@ def handle(accounts, operation, body, local):
             gtasks.save_client(accounts.data, body.get("client_id"), body.get("client_secret"))
         except gtasks.GTasksError as err:
             raise mail.MailError(str(err), err.code)
+        return accounts.status()
+    if operation == "gtasksreadonly":
+        gtasks.set_read_only(accounts.data)
         return accounts.status()
     if operation == "gtasksremove":
         gtasks.remove(accounts.data)
