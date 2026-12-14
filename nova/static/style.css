@@ -269,6 +269,11 @@ dialog h2 { margin:0 0 8px; font-size:17px; }
 #lock form { display:flex; flex-direction:column; gap:12px; width:min(320px, 85vw); text-align:center; }
 #lock h2 { margin:0; }
 #lock-error { color:var(--bad); margin:0; }
+#licence { position:fixed; inset:0; z-index:31; background:var(--bg); display:flex; align-items:center; justify-content:center; }
+#licence form { display:flex; flex-direction:column; gap:12px; width:min(360px, 85vw); text-align:center; }
+#licence h2 { margin:0; }
+#licence textarea { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+#licence-error { color:var(--bad); margin:0; }
 
 /* Narrow windows: the sidebar slides over the page */
 @media (max-width:1000px) { .tiles { grid-template-columns:repeat(2, 1fr); } }

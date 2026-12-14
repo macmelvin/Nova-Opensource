@@ -42,6 +42,7 @@ async function api(path, options = {}) {
     throw new Error("Cannot reach NOVA. Is it still running?");
   }
   if (response.status === 401 && path !== "/api/auth/login") showLock();
+  if (response.status === 402) showLicence();
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || `Request failed (${response.status}).`);
@@ -73,7 +74,33 @@ fetch("/api/auth").then((r) => r.json()).then((a) => {
   document.getElementById("lock-now").hidden = !a.unlocked;
   document.body.classList.toggle("remote", !!a.remote); // hides what only works on the NOVA computer
   if (a.configured && !a.unlocked) showLock();
+  else checkLicence();
 }).catch(() => {});
+
+// Personal edition only: asks NOVA whether this copy's licence is valid, and shows the code box if not.
+async function checkLicence() {
+  try {
+    const status = await (await fetch("/api/licence")).json();
+    if (status.enforced && !status.valid) showLicence(status.message);
+  } catch { /* NOVA not reachable: the usual error shows */ }
+}
+function showLicence(message) {
+  const screen = document.getElementById("licence");
+  if (!screen.hidden) return;
+  screen.hidden = false;
+  document.getElementById("licence-error").textContent = message || "";
+  document.getElementById("licence-code").focus();
+}
+document.getElementById("licence-form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    const status = await (await send("POST", "/api/licence/activate", { code: document.getElementById("licence-code").value })).json();
+    if (status.valid) { location.reload(); return; }
+    document.getElementById("licence-error").textContent = status.message || "That code did not work.";
+  } catch (err) {
+    document.getElementById("licence-error").textContent = err.message;
+  }
+};
 
 const send = (method, path, body, signal) => api(path, {
   method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

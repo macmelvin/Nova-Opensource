@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import cloudai, briefing, config, platforms
+from . import cloudai, briefing, config, licence, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
 from . import accounts, gcalendar, gtasks, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
@@ -290,6 +290,12 @@ class Handler(BaseHTTPRequestHandler):
             if refusal:
                 self.close_connection = True
                 self._error(403, refusal)
+                return True
+        if not self.server.customer and licence.enforced() and not any(
+                path == p or path.startswith(p + "/") for p in licence.OPEN):
+            if not licence.status(self.server.store.directory)["valid"]:
+                self.close_connection = True
+                self._error(402, "Your NOVA licence has ended, or is missing. Paste a new licence code on the licence screen.")
                 return True
         if path == "/api/gtasks/callback":
             return False  # Google sends you back here from another site; the one-time state proves it is yours
@@ -983,6 +989,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, gtasks.tasks(self.server.store.directory, now_sg().strftime("%Y-%m-%d")))
             except gtasks.GTasksError as err:
                 return self._error(err.code, str(err))
+        if self.path == "/api/licence":
+            return self._json(200, licence.status(self.server.store.directory))
         if self.path == "/api/chatgpt":
             return self._json(200, dict(cloudai.status(self.server.store.directory), customer=bool(self.server.customer)))
         if self.path == "/api/web":
@@ -1025,6 +1033,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._transcribe()
         if urlsplit(self.path).path == "/api/wa/attach":
             return self._wa_attach()
+        if urlsplit(self.path).path == "/api/licence/activate":
+            body = self._body()
+            if body is None:
+                return
+            try:
+                return self._json(200, licence.activate(self.server.store.directory, body.get("code")))
+            except licence.LicenceError as err:
+                return self._error(err.code, str(err))
         body = self._body()
         if body is None:
             return

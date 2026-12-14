@@ -1,0 +1,127 @@
+"""Monthly licence codes for the Personal edition: signed offline, refused once the last day has passed."""
+import datetime
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from nova import licence, updates
+from tests.test_integrations import AccountsTest, Nova, PASS
+
+ROOT = Path(__file__).resolve().parent.parent
+import sys  # noqa: E402
+sys.path.insert(0, str(ROOT / "tools"))
+import make_licence  # noqa: E402
+import make_update  # noqa: E402
+
+KEYS = None
+TODAY = datetime.date(2027, 1, 10)
+
+
+def setUpModule():
+    global KEYS
+    if not shutil.which("openssl"):
+        raise unittest.SkipTest("openssl is needed to make test keys")
+    KEYS = tempfile.TemporaryDirectory()
+    make_update.new_key(Path(KEYS.name) / "mine", passphrase=False)
+    make_update.new_key(Path(KEYS.name) / "theirs", passphrase=False)
+
+
+def tearDownModule():
+    if KEYS:
+        KEYS.cleanup()
+
+
+def private(name="mine"):
+    return Path(KEYS.name) / name / "nova-update-private.pem"
+
+
+def key(name="mine"):
+    return updates.load_key(Path(KEYS.name) / name / "nova-update-public.json")
+
+
+def code(until="2027-01-31", holder="Customer 7", name="mine"):
+    return licence.make(make_licence.sign_with(private(name)), holder, until)
+
+
+class LicenceCodeTest(unittest.TestCase):
+    def test_a_good_code_works_up_to_and_including_its_last_day(self):
+        holder, until = licence.check(code(), key(), datetime.date(2027, 1, 31))
+        self.assertEqual((holder, until.isoformat()), ("Customer 7", "2027-01-31"))
+
+    def test_the_day_after_the_last_day_is_refused(self):
+        with self.assertRaisesRegex(licence.LicenceError, "ended on 2027-01-31"):
+            licence.check(code(), key(), datetime.date(2027, 2, 1))
+
+    def test_a_code_from_another_key_is_refused(self):
+        with self.assertRaisesRegex(licence.LicenceError, "not valid for this NOVA"):
+            licence.check(code(name="theirs"), key(), TODAY)
+
+    def test_an_edited_code_is_refused(self):
+        body, sig = code()[len(licence.PREFIX):].split(".")
+        forged = licence.make(lambda message: b"\x00" * 384, "Customer 7", "2099-12-31")
+        self.assertNotEqual(forged, code())
+        with self.assertRaises(licence.LicenceError):
+            licence.check(licence.PREFIX + body + "." + sig[:-2] + "AA", key(), TODAY)
+        with self.assertRaises(licence.LicenceError):
+            licence.check(forged, key(), TODAY)  # signed with nothing real
+
+    def test_rubbish_is_refused_without_a_crash(self):
+        for text in ("", "hello", "NOVA1.abc", "NOVA1.!!.??", "NOVA1." + "a" * 40 + ".b"):
+            with self.assertRaises(licence.LicenceError):
+                licence.check(text, key(), TODAY)
+
+
+class LicenceStatusTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def test_off_when_the_build_has_no_public_key(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(licence.status(self.dir)["enforced"], False)
+            self.assertEqual(licence.status(self.dir)["valid"], True)
+
+    def test_no_code_yet_then_activate_then_valid_then_expired(self):
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": str(Path(KEYS.name) / "mine" / "nova-update-public.json")}):
+            self.assertEqual(licence.status(self.dir, TODAY)["valid"], False)
+            self.assertIn("Paste", licence.status(self.dir, TODAY)["message"])
+            with self.assertRaises(licence.LicenceError):
+                licence.activate(self.dir, code(until="2027-01-01"), TODAY)  # expired codes are not kept
+            self.assertEqual(licence.status(self.dir, TODAY)["valid"], False)
+            result = licence.activate(self.dir, code(), TODAY)
+            self.assertEqual((result["valid"], result["until"]), (True, "2027-01-31"))
+            self.assertEqual(licence.status(self.dir, datetime.date(2027, 2, 1))["valid"], False)
+            saved = json.loads((self.dir / "licence.json").read_text(encoding="utf-8"))
+            self.assertIn("code", saved)
+
+
+class LicenceGateTest(AccountsTest):
+    def test_personal_copy_stops_until_a_valid_code_is_pasted(self):
+        pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": pub}):
+            nova = Nova(self, False)  # a brand-new copy: no passcode yet, and no licence
+            self.assertEqual(nova.call("/api/setup/passcode", {"passcode": PASS})[0], 402)  # licence comes first
+            self.assertEqual(nova.call("/api/licence", method="GET")[1]["valid"], False)
+            self.assertEqual(nova.call("/api/licence/activate", {"code": "junk"})[0], 400)
+            self.assertEqual(nova.call("/api/licence/activate", {"code": code()})[0], 200)
+            self.assertEqual(nova.call("/api/setup/passcode", {"passcode": PASS})[0], 200)
+            self.assertEqual(nova.call("/api/chatgpt", method="GET")[0], 200)
+            with mock.patch("nova.licence._today", return_value=datetime.date(2027, 2, 1)):
+                self.assertEqual(nova.call("/api/chatgpt", method="GET")[0], 402)  # the day after the last day
+                self.assertEqual(nova.call("/api/licence", method="GET")[1]["valid"], False)  # still reachable
+                self.assertEqual(nova.call("/api/licence/activate", {"code": code(until="2027-03-31")})[0], 200)
+                self.assertEqual(nova.call("/api/chatgpt", method="GET")[0], 200)  # a new code brings it back
+
+    def test_customer_edition_is_not_locked_by_it(self):
+        pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": pub}):
+            nova = self.nova(customer=True)
+            self.assertNotEqual(nova.call("/api/accounts/status", method="GET")[0], 402)
+
+
+if __name__ == "__main__":
+    unittest.main()
