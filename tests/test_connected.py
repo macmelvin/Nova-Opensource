@@ -423,6 +423,27 @@ class RealConnectorTest(unittest.TestCase):
         self.assertEqual(str(FakeImap.log).count("'select'"), 1)
         self.assertIn("('expunge', ('7,9',))", str(FakeImap.log))
 
+    def test_move_is_used_where_offered_and_a_refusal_says_why(self):
+        class Moves(FakeImap):
+            capabilities = ("IMAP4REV1", "UIDPLUS", "MOVE")
+            answer = "OK"
+
+            def list(self):
+                return "OK", [b'(\\Trash) "/" "[Gmail]/Trash"']
+
+            def uid(self, command, *args):
+                self.log.append((command, args))
+                return self.answer, [b"[CANNOT] not today"]
+        link = mail.ImapMail([dict(ACCOUNT, allow_delete=True)], lambda a: "app-password", imap=Moves, smtp=FakeSmtp)
+        account = link.accounts()[0]["id"]
+        FakeImap.log = []
+        self.assertEqual(link.delete_many(account, ["7", "9"]), 2)
+        self.assertEqual([entry[0] for entry in FakeImap.log if entry[0] in ("move", "copy", "store", "expunge")],
+                         ["move", "move"])
+        Moves.answer = "NO"
+        with self.assertRaisesRegex(mail.MailError, "not today"):
+            link.delete_many(account, ["7", "9"])
+
     def test_no_trash_folder_means_nothing_is_deleted(self):
         class NoTrash(FakeImap):
             def list(self):

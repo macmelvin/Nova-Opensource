@@ -122,6 +122,13 @@ class DemoMail:
         return len(message_ids)
 
 
+def _said(reply):
+    """The server's own short explanation, safe to show."""
+    text = " ".join(part.decode("utf-8", "replace") if isinstance(part, bytes) else str(part)
+                    for part in reply or [] if part)
+    return " ".join(re.sub(r"[^\x20-\x7e]", " ", text).split())[:150]
+
+
 def _plain(message):
     """The readable text of an email. HTML is reduced to text; nothing in it is loaded."""
     part = message.get_body(preferencelist=("plain", "html"))
@@ -245,26 +252,35 @@ class ImapMail:
         if not all(re.fullmatch(r"\d{1,12}", str(i)) for i in message_ids):
             raise MailError("That email could not be found.", 404)
         box = _imap(settings, self._password(settings), self.imap, readonly=False)
-        moved = []
+        moved, refused, failures = [], "", 0
         try:
             trash = self._trash_folder(box)
             if not trash:
                 raise MailError("This mail account has no Trash folder, so NOTHING was deleted.", 409)
+            capabilities = getattr(box, "capabilities", ())
+            direct = "MOVE" in capabilities  # one step, where the server offers it (Gmail does)
+            destination = '"%s"' % trash.replace('"', "")
             try:
                 for message_id in message_ids:
-                    status, _ = box.uid("copy", message_id, '"%s"' % trash.replace('"', ""))
+                    status, reply = box.uid("move" if direct else "copy", message_id, destination)
                     if status != "OK":
-                        break
-                    box.uid("store", message_id, "+FLAGS.SILENT", "(\\Deleted)")
+                        refused, failures = _said(reply), failures + 1
+                        if failures >= 3:  # not one odd message: the server will not do it
+                            break
+                        continue
+                    failures = 0
+                    if not direct:
+                        box.uid("store", message_id, "+FLAGS.SILENT", "(\\Deleted)")
                     moved.append(str(message_id))
             finally:
-                if moved and "UIDPLUS" in getattr(box, "capabilities", ()):
+                if moved and not direct and "UIDPLUS" in capabilities:
                     box.uid("expunge", ",".join(moved))  # only these, never others already marked
             if not moved:
-                raise MailError("The mail server would not move it to Trash. Nothing was deleted.", 502)
-        except (imaplib.IMAP4.error, OSError):
+                raise MailError("The mail server would not move it to Trash%s. Nothing was deleted."
+                                % (refused and " (it said: %s)" % refused), 502)
+        except (imaplib.IMAP4.error, OSError) as err:
             if not moved:
-                raise MailError("Could not delete it. Nothing was changed.", 502)
+                raise MailError("Could not delete it (%s). Nothing was changed." % _said([str(err)]), 502)
         finally:
             try:
                 box.logout()
