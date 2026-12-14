@@ -563,7 +563,7 @@ class SearchKeyTest(AccountsTest):
         self.assertEqual(nova.call("/api/accounts/searchkey", {"key": "not-a-key", "passcode": PASS})[0], 400)
         code, status = nova.call("/api/accounts/searchkey", {"key": self.KEY, "passcode": PASS})
         self.assertEqual(code, 200)
-        self.assertEqual((status["search"]["has_key"], status["search"]["provider"]), (True, "Tavily web search"))
+        self.assertEqual((status["search"]["has_key"], status["search"]["provider"]), (True, "DuckDuckGo (free web search), or Tavily if it refuses"))
         self.assertNotIn(self.KEY, json.dumps(status))  # never shown again
         self.assertNotIn(self.KEY, json.dumps(nova.call("/api/settings", method="GET")[1]))
         nova.call("/api/accounts/searchkeyremove", {})

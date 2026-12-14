@@ -361,20 +361,20 @@ fetch("/api/version").then((r) => r.json()).then(async (v) => {
 }).catch(() => {});
 
 
-// Optional web search. Wikipedia works with no setup; a free Tavily key adds full web search.
+// Web search works with no setup; a free Tavily key is an optional, steadier backup.
 async function suSearch(data) {
   const card = bkCard("Web search", bkText("NOVA asks before it searches, and only your question leaves this computer.", ""));
   if (!data.passcode) { card.append(bkText("Set your passcode first (step 3).", "warn")); return card; }
   let a;
   try { a = await acCall("status"); } catch (err) { card.append(bkText(err.message, "warn")); return card; }
-  card.append(bkText(a.search.has_key ? `Using ${a.search.provider}. A key is saved on this computer.` : "Using Wikipedia only (facts and general knowledge, not local places).", ""));
+  card.append(bkText(a.search.has_key ? `Using ${a.search.provider}. A key is saved on this computer.` : `Using ${a.search.provider}.`, ""));
   if (a.search.has_key) {
-    card.append(bkRow(waButton("Remove key", async () => { try { await acCall("searchkeyremove"); await loadSetup(); showError("Key removed. NOVA searches Wikipedia."); } catch (err) { showError(err.message); } })));
+    card.append(bkRow(waButton("Remove key", async () => { try { await acCall("searchkeyremove"); await loadSetup(); showError("Key removed."); } catch (err) { showError(err.message); } })));
     return card;
   }
   const key = suKeep("search-key", bkInput("password", "", { autocomplete: "off", placeholder: "Tavily key (starts with tvly-)" }));
   const code = suKeep("search-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
-  card.append(bkText("For full web search, make a free key yourself at app.tavily.com (1,000 searches a month, no card). Paste it here once. NOVA never shows it again.", ""),
+  card.append(bkText("Optional backup: make a free key yourself at app.tavily.com (1,000 searches a month, no card). Paste it here once. NOVA never shows it again.", ""),
     bkField("Tavily key", key), bkField("Your NOVA passcode", code),
     bkRow(waButton("Save key", async () => {
       try {

@@ -519,5 +519,21 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("/api/mail/overview", {}, {"Origin": "http://evil.example"})[0], 403)
 
 
+class RepeatingEventsTest(unittest.TestCase):
+    def test_repeating_events_are_hidden_but_still_clash(self):
+        from nova import calendars
+        demo = calendars.DemoCalendar()
+        demo.items[0]["repeats"] = True
+        hidden = demo.items[0]
+        service = calendars.Calendar(demo)
+        seen = service.agenda()
+        self.assertNotIn(hidden["title"], [e["title"] for e in seen["today"] + seen["upcoming"]])
+        self.assertEqual(service.search(hidden["title"])["results"], [])
+        warnings = service.approve({"action": "create", "event": {
+            "title": "New", "start": hidden["start"], "end": hidden["end"]}})["warnings"]
+        self.assertTrue(any(hidden["title"] in w for w in warnings))
+        self.assertEqual(len(demo.items), 7)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -125,11 +125,42 @@ class ProviderTest(unittest.TestCase):
 
     def test_provider_choice(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(ws.choose_provider(folder).name, "wikipedia")
+            self.assertEqual(ws.choose_provider(folder).backup.name, "wikipedia")
+            with mock.patch.object(ws.config, "CUSTOMER", True):
+                self.assertEqual(ws.choose_provider(folder).name, "wikipedia")
             (Path(folder) / "tavily.key").write_text("tvly-x\n")
-            self.assertEqual(ws.choose_provider(folder).name, "tavily")
+            self.assertEqual(ws.choose_provider(folder).name, "duckduckgo")
+            self.assertEqual(ws.choose_provider(folder).backup.name, "tavily")
             self.assertEqual(ws.choose_provider(folder, "wikipedia").name, "wikipedia")
             self.assertIsNone(ws.choose_provider(folder, "off"))
+
+
+class DuckTest(unittest.TestCase):
+    PAGE = (b'<div class="result result--ad"><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a></div>'
+            b'<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Ftea&amp;rut=x">Green <b>tea</b></a>'
+            b'<a class="result__snippet" href="#">Tea is a <b>drink</b> &amp; more.</a>')
+
+    class Backup(ws.Provider):
+        name = "tavily"
+
+        def search(self, query):
+            return [{"title": "backup"}]
+
+    def test_reads_results_and_skips_advertisements(self):
+        found = ws.DuckDuckGo(self.Backup(), lambda url: self.PAGE).search("tea")
+        self.assertEqual([(r["title"], r["url"], r["text"]) for r in found],
+                         [("Green tea", "https://example.org/tea", "Tea is a drink & more.")])
+
+    def test_a_robot_check_uses_the_backup_and_is_left_alone(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            return b'<form id="challenge-form"></form>'
+        duck = ws.DuckDuckGo(self.Backup(), fetch)
+        self.assertEqual(duck.search("tea"), [{"title": "backup"}])
+        self.assertEqual(duck.search("coffee"), [{"title": "backup"}])
+        self.assertEqual(len(asked), 1)
 
 
 class FakeProvider(ws.Provider):

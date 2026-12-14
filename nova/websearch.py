@@ -19,13 +19,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
-from . import knowledge, untrusted, vault
+from . import config, knowledge, untrusted, vault
 from .auth import AuthError
 from .memory import terms
 
-ALLOWED_HOSTS = {"en.wikipedia.org", "zh.wikipedia.org", "api.tavily.com"}
+ALLOWED_HOSTS = {"en.wikipedia.org", "zh.wikipedia.org", "api.tavily.com", "html.duckduckgo.com"}
 USER_AGENT = "NOVA-local-assistant/0.7 (personal, non-commercial)"
 TIMEOUT = 12
 MAX_RESPONSE_BYTES = 2_000_000
@@ -130,7 +131,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect())
 
 
-def fetch_json(url, body=None, headers=None):
+def fetch_bytes(url, body=None, headers=None):
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS or parts.port not in (None, 443):
         raise WebError("Blocked: NOVA only contacts its search provider.")
@@ -156,6 +157,11 @@ def fetch_json(url, body=None, headers=None):
         raise WebError(OFFLINE, 503)
     if len(data) > MAX_RESPONSE_BYTES:
         raise WebError("The search service sent too much data.")
+    return data
+
+
+def fetch_json(url, body=None, headers=None):
+    data = fetch_bytes(url, body, headers)
     try:
         return json.loads(data)
     except ValueError:
@@ -279,6 +285,77 @@ class Tavily(Provider):
                 for r in data.get("results", []) if isinstance(r, dict)]
 
 
+class _DuckResults(HTMLParser):
+    """The titles, links and summaries on DuckDuckGo's plain results page."""
+
+    def __init__(self):
+        super().__init__()
+        self.results, self.part = [], None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = (attrs.get("class") or "").split()
+        if tag != "a":
+            return
+        if "result__a" in classes:
+            self.results.append({"href": attrs.get("href") or "", "title": "", "text": ""})
+            self.part = "title"
+        elif "result__snippet" in classes and self.results:
+            self.part = "text"
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self.part = None
+
+    def handle_data(self, data):
+        if self.part:
+            self.results[-1][self.part] += data
+
+
+def _destination(href):
+    """The page a result leads to, or "" for an advertisement."""
+    url = urllib.parse.urljoin("https://duckduckgo.com/", href)
+    parts = urllib.parse.urlsplit(url)
+    if parts.hostname == "duckduckgo.com":
+        if parts.path != "/l/":
+            return ""
+        url = urllib.parse.parse_qs(parts.query).get("uddg", [""])[0]
+    return "" if urllib.parse.urlsplit(url).hostname == "duckduckgo.com" else url
+
+
+class DuckDuckGo(Provider):
+    """Free, no account. It has no official service for this, so it may refuse an automated
+    request with a robot check. NOVA never tries to get past one: it leaves DuckDuckGo
+    alone for a while and uses the backup."""
+
+    name = "duckduckgo"
+    PAUSE = 600  # seconds to stay away after a refusal
+
+    def __init__(self, backup, fetch=fetch_bytes):
+        self.backup, self.fetch = backup, fetch
+        self.label = "DuckDuckGo (free web search), or %s if it refuses" % backup.name.title()
+        self.refused_at = None
+
+    def _duck(self, query):
+        page = self.fetch("https://html.duckduckgo.com/html/?"
+                          + urllib.parse.urlencode({"q": query})).decode("utf-8", "replace")
+        found = _DuckResults()
+        found.feed(page)
+        if not found.results and ("challenge-form" in page or "anomaly" in page):
+            raise WebError("DuckDuckGo asked for a robot check.", 429)
+        return [{"title": clean(r["title"], 200), "url": _destination(r["href"]),
+                 "text": clean(r["text"], PASSAGE_CHARS), "date": "", "date_label": ""}
+                for r in found.results if _destination(r["href"])]
+
+    def search(self, query):
+        if self.refused_at is None or time.time() - self.refused_at >= self.PAUSE:
+            try:
+                return self._duck(query)
+            except WebError:
+                self.refused_at = time.time()
+        return self.backup.search(query)
+
+
 def tavily_key(data_dir):
     key = os.environ.get("NOVA_TAVILY_KEY", "").strip()
     if key:
@@ -308,25 +385,35 @@ def remove_key(data_dir):
 
 
 def choose_provider(data_dir, name=None):
-    """Tavily if you have saved a key, otherwise Wikipedia. NOVA_SEARCH_PROVIDER overrides."""
+    """DuckDuckGo, backed by Tavily if you have saved a key and Wikipedia if not. Customer
+    builds leave DuckDuckGo out. NOVA_SEARCH_PROVIDER overrides."""
     name = name or os.environ.get("NOVA_SEARCH_PROVIDER", "")
     if name == "off":
         return None
     key = tavily_key(data_dir)
-    if key and name != "wikipedia":
-        return Tavily(key)
-    return Wikipedia()
+    if name == "wikipedia":
+        return Wikipedia()
+    backup = Tavily(key) if key else Wikipedia()
+    if name == "tavily" or config.CUSTOMER:
+        return backup
+    return DuckDuckGo(backup)
 
 
 class Web:
     def __init__(self, data_dir, provider=None):
         self.data_dir = data_dir
         self.fixed = provider
+        self.kept = None  # (key, provider): kept so that a refusal is remembered
         self.recent = []
         self.lock = threading.Lock()
 
     def provider(self):
-        return self.fixed or choose_provider(self.data_dir)
+        if self.fixed:
+            return self.fixed
+        key = tavily_key(self.data_dir)
+        if self.kept is None or self.kept[0] != key:
+            self.kept = (key, choose_provider(self.data_dir))
+        return self.kept[1]
 
     def search(self, query):
         problem = query_problem(query)

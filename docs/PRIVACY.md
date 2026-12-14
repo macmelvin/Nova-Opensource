@@ -17,7 +17,7 @@ Only for features you use:
 | You do this | What is sent | To |
 |---|---|---|
 | Download the AI model | A download request | ollama.com |
-| Approve a web search | The search words you approved | Wikipedia, or Tavily with your key |
+| Approve a web search | The search words you approved | DuckDuckGo, and if it refuses, Tavily (with your key) or Wikipedia |
 | Connect an email account | What email needs to work | Your email provider |
 | Add a tool server and allow it to use the network | Whatever that tool sends | Its maker |
 | Save backups into a synced folder | The encrypted backup file | Your sync provider |

@@ -182,10 +182,15 @@ class Calendar:
     def _events(self, start, end):
         return sorted(self.connector.events(start, end), key=lambda e: (e["start"], e["title"]))
 
+    def _shown(self, start, end):
+        """What NOVA lists: one-off events only. Repeating ones stay in your calendar, and
+        are still counted when a change is checked for clashes."""
+        return [e for e in self._events(start, end) if not e.get("repeats")]
+
     def agenda(self, days=14, now=None):
         now = now or now_sg()
         midnight = datetime(now.year, now.month, now.day)
-        events = self._events(midnight, midnight + timedelta(days=days + 1))
+        events = self._shown(midnight, midnight + timedelta(days=days + 1))
         today = midnight.strftime("%Y-%m-%d")
         tomorrow = (midnight + timedelta(days=1)).strftime("%Y-%m-%d")
         return dict(
@@ -202,7 +207,7 @@ class Calendar:
         wanted = query.strip().casefold()
         now = now or now_sg()
         base = datetime(now.year, now.month, now.day)
-        found = [e for e in self._events(base - timedelta(days=90), base + timedelta(days=365))
+        found = [e for e in self._shown(base - timedelta(days=90), base + timedelta(days=365))
                  if any(wanted in e[field].casefold() for field in ("title", "location", "notes"))]
         return dict(self._info(), results=found[:50])
 
