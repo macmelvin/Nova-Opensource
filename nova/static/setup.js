@@ -324,12 +324,13 @@ async function suAccounts(data) {
         api.rel = "noreferrer";
         const first = node("p", "", "Uses the same Google client as Google Tasks. First ");
         first.append(api, " in that same project (once).");
+        const gcode = suKeep("gcal-connect-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
         card.append(first, bkText("Read only: NOVA can never add, change or cancel a Google event. Repeating events are not listed.", ""),
-          bkField("Your NOVA passcode", code),
+          bkField("Your NOVA passcode", gcode),
           bkRow(waButton("Connect Google Calendar", async () => {
-            try { const { url } = await acCall("gcalendar", { passcode: code.value }); window.open(url, "_blank", "noopener"); }
+            try { const { url } = await acCall("gcalendar", { passcode: gcode.value }); window.open(url, "_blank", "noopener"); }
             catch (err) { showError(err.message); }
-          }), waButton("I have signed in", () => { delete suDraft["cal-connect-code"]; loadSetup(); })));
+          }), waButton("I have signed in", () => { delete suDraft["gcal-connect-code"]; loadSetup(); })));
       } else {
         card.append(bkText("First save your Google client under Google Tasks on this page, then come back here.", ""));
       }
