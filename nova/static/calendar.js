@@ -78,7 +78,7 @@ async function loadCalendar() {
 }
 
 // Google tasks (read-only). Shown only once Google Tasks is connected in Setup; failures show nothing here.
-async function googleTasksCard(today, within = null) {
+async function googleTasksCard(today) {
   let data;
   try { data = await (await api("/api/gtasks/tasks")).json(); }
   catch (err) {
@@ -87,20 +87,14 @@ async function googleTasksCard(today, within = null) {
     card.append(node("h2", "", "Google Tasks"), node("p", "task-meta", `Could not read your Google tasks. ${err.message}`));
     return card;
   }
-  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
-  if (within !== null) {  // Today: what is overdue, due today, or due in the next `within` days
-    const last = new Date(Date.now() + within * 86400000).toLocaleDateString("sv-SE");
-    data.tasks = data.tasks.filter((t) => t.due && t.due <= last);
-  }
+  data.tasks = data.tasks.filter((t) => t.due === today);  // that day only
   const card = node("section", "brief-card");
   card.append(node("h2", "", `Google Tasks (${data.tasks.length})`));
-  if (!data.tasks.length) card.append(node("p", "task-meta", within !== null ? "No Google tasks due today or tomorrow." : "No open Google tasks in the next 14 days."));
+  if (!data.tasks.length) card.append(node("p", "task-meta", "No Google tasks due today."));
   const list = node("ul");
   for (const task of data.tasks) {
     const row = node("li", "brief-item"), body = node("div", "task-body");
-    const when = !task.due ? "No date" : task.due < today ? `Overdue · ${dayName(task.due)}` : task.due === today ? "Today" : task.due === tomorrow ? "Tomorrow" : dayName(task.due);
-    body.append(node("div", "task-title", task.title), node("div", "task-meta", [when, task.list].filter(Boolean).join(" · ")));
-    if (task.due && task.due < today) body.append(node("div", "warn", "Overdue"));
+    body.append(node("div", "task-title", task.title), node("div", "task-meta", ["Today", task.list].filter(Boolean).join(" · ")));
     row.append(body); list.append(row);
   }
   card.append(list, button("Open Google Tasks", () => showView("gtasks")));

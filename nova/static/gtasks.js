@@ -2,12 +2,6 @@
    and every change is shown and confirmed first. Task text is only ever inserted with textContent. */
 const gtCall = (path, body) => send("POST", `/api/gtasks/${path}`, body).then((r) => r.json());
 
-function gtWhen(task, today, tomorrow) {
-  if (!task.due) return "No date";
-  if (task.due < today) return `Overdue · ${dayName(task.due)}`;
-  return task.due === today ? "Today" : task.due === tomorrow ? "Tomorrow" : dayName(task.due);
-}
-
 function gtEditor(task, row, reload) {
   const form = node("form", "brain-row");
   const title = node("input"); title.value = task.title; title.maxLength = 300; title.setAttribute("aria-label", "Task title");
@@ -36,14 +30,14 @@ async function loadGTasks() {
     $("gtasks-note").textContent = "";
     return;
   }
-  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
+  data.tasks = data.tasks.filter((t) => t.due === data.today_date);  // that day only
   $("gtasks-note").textContent = data.can_change ? "You can edit and delete. Each change asks first." : "Read-only. Turn on editing in Setup & updates.";
-  if (!data.tasks.length) { list.replaceChildren(node("p", "empty", "No open Google tasks in the next 14 days.")); return; }
+  if (!data.tasks.length) { list.replaceChildren(node("p", "empty", "No Google tasks due today.")); return; }
   const ul = node("ul");
   for (const task of data.tasks) {
     const row = node("li", "brief-item"), body = node("div", "task-body");
     body.append(node("div", "task-title", task.title),
-      node("div", "task-meta", [gtWhen(task, data.today_date, tomorrow), task.list].filter(Boolean).join(" · ")));
+      node("div", "task-meta", ["Today", task.list].filter(Boolean).join(" · ")));
     if (task.notes) body.append(node("div", "task-meta", task.notes));
     row.append(body);
     if (data.can_change) {

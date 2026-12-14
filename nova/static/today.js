@@ -159,6 +159,6 @@ setInterval(() => { if (!$("today-view").hidden) loadToday().catch(() => {}); },
 
 // Google tasks under Today (read-only). Nothing shows until Google Tasks is connected in Setup.
 async function loadTodayGoogleTasks() {
-  const card = await googleTasksCard(new Date().toLocaleDateString("sv-SE"), 1);
+  const card = await googleTasksCard(new Date().toLocaleDateString("sv-SE"));
   $("today-gtasks").replaceChildren(...(card ? [card] : []));
 }
