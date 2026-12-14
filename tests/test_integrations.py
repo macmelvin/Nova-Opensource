@@ -301,6 +301,7 @@ def make_store(registry, slot, rows):
                "is_from_me BOOLEAN, PRIMARY KEY (id, chat_jid))")
     db.execute("INSERT INTO chats VALUES ('6500000001@s.whatsapp.net', 'Alex Tan', '2026-12-11 09:16:00+08:00')")
     db.execute("INSERT INTO chats VALUES ('120363@g.us', 'Family group', '2026-12-10 20:00:00+08:00')")
+    db.execute("INSERT INTO chats VALUES ('status@broadcast', 'status', '2026-12-12 09:00:00+08:00')")
     for n, (chat, sender, text, mine) in enumerate(rows):
         db.execute("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?)",
                    ("m%d" % n, chat, sender, text, "2026-12-11 09:%02d:00.123456789+08:00" % (10 + n), mine))
@@ -348,6 +349,7 @@ class BridgeTest(AccountsTest):
         self.assertFalse(overview["synthetic"])
         chats = {c["name"]: c for c in overview["accounts"][0]["chats"]}
         self.assertTrue(chats["Family group"]["group"])
+        self.assertNotIn("status@broadcast", [c["id"] for c in chats.values()])  # Status is not a chat
         self.assertFalse(any(c["selected"] for c in chats.values()))  # nothing is read until you tick
         chat = chats["Alex Tan"]["id"]
         nova.call("/api/wa/select", {"account": "account_1", "chat": chat, "allowed": True})

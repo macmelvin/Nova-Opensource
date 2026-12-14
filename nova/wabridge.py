@@ -104,7 +104,9 @@ class BridgeConnector(whatsapp.Connector):
                 "AND m.is_from_me = 0 AND " + shown + " "
                 "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-7 day') "
                 "AND m.timestamp > COALESCE((SELECT MAX(x.timestamp) FROM messages x WHERE x.chat_jid = c.jid "
-                "AND x.is_from_me = 1), '')) FROM chats c ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
+                "AND x.is_from_me = 1), '')) FROM chats c "
+                "WHERE c.jid != 'status@broadcast' "  # Status updates are not a conversation
+                "ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
         names = self._contacts(account)
         return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99)}
                 for jid, name, n in rows]
