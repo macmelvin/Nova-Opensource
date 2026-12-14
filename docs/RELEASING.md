@@ -30,3 +30,26 @@ A change to `packaging/mac/NOVA.swift` or `nova/boot.py` needs the new `.dmg`; a
 file only replaces the program.
 
 Do not give NOVA to anyone yet: see [ACCEPTANCE.md](ACCEPTANCE.md).
+
+## Monthly licence codes (Personal edition)
+
+The Personal installer checks a licence code each time it runs. It is switched on only when the build includes
+the public update key, and the same key signs the codes. Keep the private key safe: anyone with it can make codes.
+
+**Once: make the key** (you will be asked for a passphrase; run this yourself in Terminal):
+
+    python3 tools/make_update.py new-key ~/nova-signing-key
+
+**Your own copy: a code that never ends** (paste it into the licence screen once):
+
+    python3 tools/make_licence.py ~/nova-signing-key/nova-update-private.pem "Your name" lifetime
+
+**A customer: a code that works up to and including a day** (give it to them before that day):
+
+    python3 tools/make_licence.py ~/nova-signing-key/nova-update-private.pem "Customer reference" 2027-01-31
+
+**Building the Personal installer with the check on** (includes the public key, so it is enforced):
+
+    python3 tools/build_mac.py --update-key ~/nova-signing-key/nova-update-public.json
+
+Without `--update-key` the installer has no licence check and refuses updates.
