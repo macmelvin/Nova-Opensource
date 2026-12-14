@@ -128,6 +128,9 @@ func NewMessageStore() (*MessageStore, error) {
 			PRIMARY KEY (id, chat_jid),
 			FOREIGN KEY (chat_jid) REFERENCES chats(jid)
 		);
+
+		-- NOVA reads conversation by conversation; without this every count scans all messages.
+		CREATE INDEX IF NOT EXISTS nova_messages_chat ON messages(chat_jid, timestamp);
 	`)
 	if err != nil {
 		db.Close()

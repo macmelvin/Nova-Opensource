@@ -149,8 +149,9 @@ async function drawBridge() {
 
 let waFilter = "unread"; // "unread" | "all"
 
-async function loadWhatsApp() {
-  drawBridge();
+// `settings` false refreshes only the chats: clicking around must not rebuild Account settings each time.
+async function loadWhatsApp(settings = true) {
+  if (settings) drawBridge();
   let data;
   try { data = await (await api("/api/wa")).json(); }
   catch (err) {
@@ -271,19 +272,19 @@ function chatItem(account, chat) {
   if (chat.unread) item.append(node("span", "wa-badge-count", String(chat.unread)));
   // Opening is your decision to let NOVA read it: it ticks the chat, shows the thread and marks it read.
   item.onclick = () => waRun(item, async () => {
-    if (waOpen[account.id] && waOpen[account.id] !== chat.id) await waClose(account.id);  // the one you left
+    if (waOpen[account.id] && waOpen[account.id] !== chat.id) await waClose(account.id, false);  // the one you left
     if (!chat.selected) {
       await waCall("select", { account: account.id, chat: chat.id, allowed: true });
       waTemp[account.id] = chat.id;
     }
     await openWaChat(account.id, chat.id);  // opening marks it read
-    await loadWhatsApp();
+    await loadWhatsApp(false);
   });
   return item;
 }
 
 // Close an account's open conversation. If only your click ticked it, it is unticked again (a tick you made stays).
-async function waClose(accountId) {
+async function waClose(accountId, refresh = true) {
   const chat = waOpen[accountId];
   delete waOpen[accountId];
   waPlaceholder(accountId);
@@ -291,7 +292,7 @@ async function waClose(accountId) {
     delete waTemp[accountId];
     await waCall("select", { account: accountId, chat, allowed: false });
   }
-  await loadWhatsApp();
+  if (refresh) await loadWhatsApp(false);
 }
 
 const waDay = (stamp) => String(stamp).slice(0, 10);
