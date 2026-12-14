@@ -196,6 +196,7 @@ function waPlaceholder(id) {
 function drawWaList() {
   $("wa-f-unread").classList.toggle("on", waFilter === "unread");
   $("wa-f-waiting").classList.toggle("on", waFilter === "waiting");
+  $("wa-f-groups").classList.toggle("on", waFilter === "groups");
   $("wa-f-all").classList.toggle("on", waFilter === "all");
   const boxes = waAccounts.map((account) => {
     const column = waColumn(account.id);
@@ -210,6 +211,7 @@ function drawWaList() {
 }
 $("wa-f-unread").onclick = () => { waFilter = "unread"; drawWaList(); };
 $("wa-f-waiting").onclick = () => { waFilter = "waiting"; drawWaList(); };
+$("wa-f-groups").onclick = () => { waFilter = "groups"; drawWaList(); };
 $("wa-f-all").onclick = () => { waFilter = "all"; drawWaList(); };
 $("wa-filter").oninput = () => drawWaList();
 
@@ -235,7 +237,7 @@ function accountBox(account) {
   }
   if (!account.chats.length) { box.append(node("p", "task-meta", "No conversations yet. Connect the account and link your phone first.")); return box; }
   const q = $("wa-filter").value.trim().toLowerCase();
-  const shown = account.chats.filter((c) => (waFilter === "all" || (waFilter === "waiting" ? c.waiting : c.unread)) && (!q || c.name.toLowerCase().includes(q)));
+  const shown = account.chats.filter((c) => (waFilter === "all" || (waFilter === "waiting" ? c.waiting : waFilter === "groups" ? c.group : c.unread)) && (!q || c.name.toLowerCase().includes(q)));
   // Tick or untick what is shown. Ticking lets NOVA read those chats, so it asks first.
   const more = node("details", "wa-more");
   more.append(node("summary", "", "⋯"));

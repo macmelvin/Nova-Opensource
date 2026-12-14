@@ -637,6 +637,26 @@ class UnreadProxyTest(AccountsTest):
         self.assertEqual(found("account_1", "waiting@s.whatsapp.net", "h_llo"), [])
 
 
+class GroupListTest(AccountsTest):
+    def test_groups_are_listed_by_their_real_latest_message_and_never_fall_off(self):
+        nova = self.nova()
+        nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
+                                            confirm="PAIR ACCOUNT 1"))
+        registry = nova.server.bridge.registry
+        make_store(registry, "account_1", [])
+        db = sqlite3.connect(registry.database("account_1"))
+        for n in range(320):
+            db.execute("INSERT INTO chats VALUES (?, ?, '2026-12-12 09:00:00+08:00')", ("%d@s.whatsapp.net" % n, "p"))
+        db.execute("INSERT INTO chats VALUES ('old@g.us', 'Quiet group', '2025-01-01 09:00:00+08:00')")
+        db.execute("INSERT INTO chats VALUES ('busy@g.us', 'Busy group', '2025-01-01 09:00:00+08:00')")
+        db.execute("INSERT INTO messages VALUES ('b', 'busy@g.us', 'x', 'hi', '2026-12-13 09:00:00+08:00', 0)")
+        db.commit()
+        db.close()
+        chats = nova.server.wa.connector.chats("account_1")
+        self.assertEqual(chats[0]["name"], "Busy group")
+        self.assertIn("Quiet group", [c["name"] for c in chats])
+
+
 class ModesAndNotifierTest(AccountsTest):
     class Stub(whatsapp.Connector):
         synthetic = False

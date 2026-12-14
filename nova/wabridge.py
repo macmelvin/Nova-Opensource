@@ -99,7 +99,13 @@ class BridgeConnector(whatsapp.Connector):
                 else "(m.content IS NOT NULL AND m.content != '')"
             # The bridge does not store WhatsApp's read marks. "Unread" here means: messages they sent
             # in the last 7 days after the last one you sent, so chats you've already answered stay quiet.
+            # A chat's saved date can lag far behind its messages (groups especially), so the real latest
+            # message decides the order. Every group is listed, however quiet.
             rows = db.execute(
+                "WITH listed AS (SELECT c.jid, c.name, COALESCE(r.t, c.last_message_time) AS latest FROM chats c "
+                "LEFT JOIN (SELECT chat_jid, MAX(timestamp) AS t FROM messages GROUP BY chat_jid) r "
+                "ON r.chat_jid = c.jid WHERE c.jid != 'status@broadcast'), "  # Status updates are not a conversation
+                "picked AS (SELECT jid FROM listed ORDER BY latest DESC LIMIT 300) "
                 "SELECT c.jid, COALESCE(c.name, c.jid), (SELECT COUNT(*) FROM messages m WHERE m.chat_jid = c.jid "
                 "AND m.is_from_me = 0 AND " + shown + " "
                 "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-7 day') "
@@ -108,9 +114,9 @@ class BridgeConnector(whatsapp.Connector):
                 # Not replied: in the last 30 days, the latest message is theirs.
                 "COALESCE((SELECT m.is_from_me = 0 FROM messages m WHERE m.chat_jid = c.jid AND " + shown + " "
                 "AND m.timestamp >= strftime('%Y-%m-%d', 'now', '-30 day') "
-                "ORDER BY m.timestamp DESC LIMIT 1), 0) FROM chats c "
-                "WHERE c.jid != 'status@broadcast' "  # Status updates are not a conversation
-                "ORDER BY c.last_message_time DESC LIMIT 300").fetchall()
+                "ORDER BY m.timestamp DESC LIMIT 1), 0) FROM listed c "
+                "WHERE c.jid IN (SELECT jid FROM picked) OR c.jid LIKE '%@g.us' "
+                "ORDER BY c.latest DESC").fetchall()
         names = self._contacts(account)
         return [{"id": jid, "name": self._label(jid, name, names), "group": jid.endswith("@g.us"), "unread": min(n, 99),
                  "waiting": bool(theirs) and not jid.endswith("@g.us")}  # a group is rarely waiting for you
