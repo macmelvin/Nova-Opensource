@@ -59,6 +59,20 @@ function suModel(data) {
   return card;
 }
 
+function suChangePasscode() {
+  const field = (auto, hint) => bkInput("password", "", { autocomplete: auto, placeholder: hint });
+  const old = field("current-password", "Current passcode");
+  const one = field("new-password", "New passcode");
+  const two = field("new-password", "New passcode again");
+  const box = node("details");
+  box.append(node("summary", "", "Change passcode"), old, one, two, bkRow(waButton("Change passcode", async () => {
+    if (one.value !== two.value) return showError("The new passcodes do not match.");
+    try { await setupCall("changepasscode", { current: old.value, passcode: one.value }); await loadSetup(); }
+    catch (err) { showError(err.message); }
+  })));
+  return box;
+}
+
 function suPasscode(data) {
   if (data.passcode) {
     const code = bkInput("password", "", { autocomplete: "current-password" });
@@ -67,7 +81,8 @@ function suPasscode(data) {
       : "Encrypt my chats, tasks and memories. If I forget the passcode, only a backup can bring them back.", false);
     if (data.customer && data.encrypted) {
       return bkCard("3. Passcode and encryption",
-        bkText("Set. Your data is encrypted on this computer, and NOVA locks after 8 hours without use.", ""));
+        bkText("Set. Your data is encrypted on this computer, and NOVA locks after 8 hours without use.", ""),
+        suChangePasscode());
     }
     return bkCard("3. Passcode and encryption",
       bkText("Set. NOVA locks after 8 hours without use.", ""),
@@ -79,7 +94,7 @@ function suPasscode(data) {
         await setupCall("encryption", { on: !data.encrypted, passcode: code.value,
                                         approved: box.checked });
         await loadSetup();
-      })));
+      })), suChangePasscode());
   }
   const one = bkInput("password", "", { autocomplete: "new-password", placeholder: "At least 8 characters" });
   const two = bkInput("password", "", { autocomplete: "new-password" });
@@ -303,12 +318,25 @@ async function suVoice() {
   }
   if (v.download.error) card.append(bkText(v.download.error, "warn"));
   if (!v.input && !v.download.active) card.append(bkText(v.detail, "warn"));
-  const actions = [waButton("Check again", loadSetup)];
+  const heard = bkText("", "");
+  const actions = [waButton("Check again", loadSetup), waButton("Test microphone", () => testMicrophone((text) => { heard.textContent = text; }))];
   if (!v.model && !v.download.active) actions.unshift(waButton("Download speech model", async () => {
     try { await setupCall("getvoice"); await loadSetup(); } catch (err) { showError(err.message); }
   }));
-  card.append(bkRow(...actions));
-  if (v.input) card.append(bkText("Ready. Hold the microphone button in Chat while you speak. Your browser asks once to allow the microphone; it must be allowed for this page, and your Mac's Privacy & Security › Microphone must allow the browser.", ""));
+  if ((!v.program || !v.ffmpeg) && !v.programs.active) {
+    actions.push(waButton("Install voice programs", async () => {
+      if (!v.brew) return showError("First install Homebrew (free): download the installer package from brew.sh and open it. Then press this again.");
+      if (!confirm("Install the free whisper.cpp and ffmpeg programs with Homebrew?")) return;
+      try { await setupCall("getprograms"); await loadSetup(); } catch (err) { showError(err.message); }
+    }));
+  }
+  if (v.programs.active) {
+    card.append(bkText("Installing the voice programs. This can take a few minutes…"));
+    setTimeout(() => { if (!$("setup-view").hidden && !suTyping()) loadSetup().catch(() => {}); }, 3000);
+  }
+  if (v.programs.error) card.append(bkText(v.programs.error, "warn"));
+  card.append(bkRow(...actions), heard);
+  if (v.input) card.append(bkText("Ready. In Chat, hold the microphone button while you speak, or click it to start and click again to finish. Your browser asks once to allow the microphone; it must be allowed for this page, and your Mac's Privacy & Security › Microphone must allow the browser.", ""));
   return card;
 }
 

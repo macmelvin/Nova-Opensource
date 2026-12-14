@@ -9,6 +9,7 @@ Command Line Tools. Nothing is downloaded or uploaded.
 """
 import argparse
 import hashlib
+import os
 import plistlib
 import shutil
 import subprocess
@@ -19,6 +20,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from nova import __version__, updates  # noqa: E402
+
+
+def build_bridge(folder):
+    """Compile NOVA's copy of the WhatsApp bridge (bridge/, MIT). Needs Go on the build Mac only."""
+    go = shutil.which("go") or "/opt/homebrew/bin/go"
+    if not os.path.exists(go):
+        raise SystemExit("Building the Personal edition needs Go (brew install go).")
+    folder.mkdir()
+    subprocess.run([go, "build", "-trimpath", "-ldflags", "-s -w", "-o", str(folder / "nova-whatsapp-bridge"), "."],
+                   cwd=str(ROOT / "bridge"), check=True,
+                   env=dict(os.environ, CGO_ENABLED="1", GOOS="darwin", GOARCH="arm64", GOFLAGS="-mod=readonly"))
+    shutil.copy(str(ROOT / "bridge" / "LICENSE"), str(folder / "LICENSE"))
+    run("codesign", "--force", "--sign", "-", folder / "nova-whatsapp-bridge")
 
 
 def run(*command):
@@ -58,6 +72,8 @@ def build(output, update_key=None, dmg=True, customer=False):
 
     run("swiftc", "-O", "-target", "arm64-apple-macos14.0", "-o", programs / "NOVA",
         ROOT / "packaging" / "mac" / "NOVA.swift")
+    if not customer:  # the WhatsApp connector: Personal edition only
+        build_bridge(resources / "bridge")
     # Only the program. Never data, logs, models or tests.
     shutil.copytree(str(ROOT / "nova"), str(resources / "app" / "nova"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))

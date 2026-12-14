@@ -459,7 +459,7 @@ class LoginServerTest(unittest.TestCase):
     def test_whatsapp_is_unavailable_without_a_passcode_but_the_rest_works(self):
         status, body, _ = self.call("/api/wa")
         self.assertEqual(status, 403)
-        self.assertIn(b"nova.auth", body)
+        self.assertIn(b"Setup", body)
         self.assertEqual(self.call("/api/wa/send", {})[0], 403)
         self.assertEqual(self.call("/api/conversations")[0], 200)
 

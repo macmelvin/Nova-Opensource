@@ -154,7 +154,7 @@ class Health:
             return _service("model", "Local AI model", DOWN, "Ollama is not answering.",
                             "Start NOVA with %s, or open Ollama. Tasks and calendar still work." % platforms.start_command())
         return _service("model", "Local AI model", DOWN, "%s is not installed." % model["selected"],
-                        "In a terminal: ollama pull %s" % model["selected"])
+                        "Download it in Setup & updates › AI model.")
 
     def _tasks(self):
         tasks = self.server.tasks.list()
@@ -256,12 +256,12 @@ class Health:
             return _service(identifier, name, UNTESTED, "Connected. Not tested since NOVA started.",
                             "Press Test connections.")
         state, summary = self.connections[identifier]
-        advice = "" if state == OK else "Check your internet connection, then run: python3 -m nova.connect"
+        advice = "" if state == OK else "Check your internet connection, then reconnect it in Setup & updates."
         return _service(identifier, name, state, summary, advice)
 
     def _inbox(self):
         if not self.server.auth.configured():
-            return _service("inbox", "Smart Inbox", UNSET, "Needs a passcode.", "Run: python3 -m nova.auth")
+            return _service("inbox", "Smart Inbox", UNSET, "Needs a passcode.", "Set one in Setup & updates.")
         return _service("inbox", "Smart Inbox", OK, "Gathers from the services listed here.")
 
     def _whatsapp(self):
@@ -310,13 +310,13 @@ class Health:
             return _service("voice", "Voice", OK, "Speaking and listening are available.")
         if status["output"]:
             return _service("voice", "Voice", UNSET, "NOVA can speak. Voice input is not set up.",
-                            "Run: tools/setup_voice.sh")
+                            "Open Setup & updates › Voice input.")
         return _service("voice", "Voice", DOWN, "Speech is not available on this computer.")
 
     def _security(self):
         if not self.server.auth.configured():
             return _service("security", "Passcode lock", UNSET, "NOVA is open to anyone at this computer.",
-                            "Run: python3 -m nova.auth")
+                            "Set one in Setup & updates.")
         return _service("security", "Passcode lock", OK, "On. Locks after 8 hours without use.")
 
     def services(self, model):

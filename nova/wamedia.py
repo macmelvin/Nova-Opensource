@@ -91,8 +91,8 @@ def to_voice_note(data, ext):
         return data
     ffmpeg = find_tool("ffmpeg")
     if not ffmpeg:
-        raise MediaError("Voice notes need ffmpeg, which is free. In Terminal run: brew install ffmpeg "
-                         "(or send a recording that is already an .ogg Opus file).", 422)
+        raise MediaError("Voice notes need ffmpeg, which is free: open Setup & updates › Voice input and press "
+                         "Install voice programs (or send a recording that is already an .ogg Opus file).", 422)
     done = _convert(data, ext, "ogg", lambda a, b: [
         ffmpeg, "-nostdin", "-y", "-i", a, "-vn", "-map_metadata", "-1", "-c:a", "libopus", "-b:a", "32k",
         "-ar", "48000", "-ac", "1", "-f", "ogg", b])

@@ -42,7 +42,7 @@ function deviceRows(s) {
       : `Not run here. ${d.why}`, "", d.scheduling ? "ok" : "off"),
     settingRow("Remote access", !r.enabled ? "Off. Only this computer can reach NOVA."
         : r.listening ? `On for paired devices at ${r.address}` : "Switched on. Restart NOVA to open it.",
-      r.enabled ? "" : "Turning it on is done in a terminal: python3 -m nova.remote", r.enabled ? "ok" : "off"),
+      r.enabled ? "" : "Advanced. Turning it on is deliberately done in Terminal: cd /Applications/NOVA.app/Contents/Resources/app && python3 -m nova.remote", r.enabled ? "ok" : "off"),
   ];
   // Shutting devices out is offered here; letting them in is not.
   if (s.on_this_computer !== false) {
@@ -73,9 +73,9 @@ async function loadSettings() {
     appearanceRow(),
     group("This computer"),
     settingRow("AI model", `${s.model} · runs on this computer`,
-      "For the larger model, restart with: NOVA_MODEL=qwen3.5:9b ./run.sh", "ok"),
+      "Choose the model in Setup & updates.", "ok"),
     settingRow("Passcode", s.passcode ? "On. NOVA locks after 8 idle hours." : "Off — anyone using this computer can open NOVA",
-      `${s.passcode ? "Change" : "Set"} it in a terminal, in the NOVA folder: python3 -m nova.auth`, s.passcode ? "ok" : "off"),
+      `${s.passcode ? "Change" : "Set"} it in Setup & updates.`, s.passcode ? "ok" : "off"),
     settingRow(s.system === "mac" ? "Disk encryption (FileVault)" : "Disk encryption", s.filevault,
       "Chats, tasks, memory and the document index are protected by this, not by NOVA."),
     settingRow("Your data", s.data),
@@ -85,10 +85,10 @@ async function loadSettings() {
     settingRow("Daily briefing, tasks and memory", "Stored on this computer.", "", "ok"),
     ...(s.customer ? [] : [settingRow("AI Brain", "Reads only the folders you add.", "", "ok")]),
     settingRow("Web search", s.search || "Off",
-      wiki ? "Encyclopaedia only. For wider search, add a free Tavily key: tools/setup_search.sh" : "You approve each search before it is sent.",
+      wiki ? "Encyclopaedia only. For wider search, add a free Tavily key in Setup & updates." : "You approve each search before it is sent.",
       s.search ? "ok" : "off"),
     settingRow("Voice", s.voice ? "Hold the microphone button to talk." : "Speech input needs setting up.",
-      s.voice ? "" : "Run: tools/setup_voice.sh", s.voice ? "ok" : "off"),
+      s.voice ? "" : "Set it up in Setup & updates › Voice input.", s.voice ? "ok" : "off"),
     settingRow("Calendar", s.calendar.demo ? "Made-up events. Your real calendar is not connected."
         : `Apple Calendar · ${s.calendar.can_change ? "changes ask you first" : "read-only"}`,
       s.calendar.demo ? "To connect: Setup & updates › Email and calendar › Connect Apple Calendar. macOS will ask you to allow Calendar access." : "",

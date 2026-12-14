@@ -611,3 +611,5 @@ audio.wa-media { width:260px; }
 .wa-composer button.recording { background:#d33; border-color:#d33; }
 .wa-composer > button:not(:last-child) { padding:0 12px; background:var(--panel); color:var(--text); border-color:var(--line); }
 .wa-draft img.wa-media, .wa-draft video.wa-media { margin:6px 0; }
+
+.wa-qr{display:block;width:240px;max-width:100%;margin:8px 0;background:#fff;padding:12px;border-radius:8px;image-rendering:pixelated}

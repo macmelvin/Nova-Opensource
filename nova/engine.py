@@ -61,7 +61,7 @@ class OllamaEngine(Engine):
         except urllib.error.HTTPError as err:
             if err.code == 404:
                 raise EngineError(
-                    "Model %s is not installed. Run: ollama pull %s" % (self.model, self.model))
+                    "Model %s is not installed. Download it in Setup & updates › AI model." % self.model)
             raise EngineError("The model server returned an error (HTTP %d)." % err.code)
         except (urllib.error.URLError, OSError):
             raise EngineError("Cannot reach Ollama. Start it with: %s" % platforms.start_command())
@@ -74,7 +74,7 @@ class OllamaEngine(Engine):
             return {"ready": False, "model": self.model, "detail": str(err)}
         if self.model not in names:
             return {"ready": False, "model": self.model,
-                    "detail": "Model not installed. Run: ollama pull %s" % self.model}
+                    "detail": "Model not installed. Download it in Setup & updates › AI model."}
         return {"ready": True, "model": self.model, "detail": "Running locally"}
 
     def models(self):

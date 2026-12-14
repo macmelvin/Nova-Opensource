@@ -257,7 +257,7 @@ class VoiceSetupTest(unittest.TestCase):
         with mock.patch("nova.platforms.is_mac", return_value=True):
             gone = voice.Voice(whisper=str(folder / "nope"), model=folder / "m.bin")
             (folder / "m.bin").write_bytes(b"x")
-            self.assertIn("brew install whisper.cpp", gone.status()["detail"])
+            self.assertIn("Install voice programs", gone.status()["detail"])
 
     def test_model_downloads_checks_its_fingerprint_and_is_put_in_place(self):
         folder = Path(tempfile.mkdtemp())

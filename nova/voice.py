@@ -19,7 +19,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from . import config, platforms
+from . import config, platforms, wamedia
 
 SAMPLE_RATE = 16000
 MIN_SECONDS, MAX_SECONDS = 0.3, 60
@@ -104,6 +104,7 @@ class Voice:
         self.listening = threading.Lock()
         self.fetching = threading.Lock()
         self.download = {"active": False, "done": 0, "total": 0, "error": ""}
+        self.programs = {"active": False, "error": ""}
 
     def status(self):
         program, model = os.access(self.whisper, os.X_OK), self.model.is_file()
@@ -113,16 +114,45 @@ class Voice:
             detail = ("Voice input needs a speech model (190 MB, downloaded once). "
                       "Open Setup & updates › Voice input and press Download.")
         elif not program and platforms.is_mac():
-            detail = ("Voice input needs the free whisper.cpp program. In Terminal run: "
-                      "brew install whisper.cpp (Homebrew is at brew.sh), then press Check again "
-                      "in Setup & updates › Voice input.")
+            detail = ("Voice input needs the free whisper.cpp program. Open Setup & updates › Voice input "
+                      "and press Install voice programs.")
         elif platforms.is_mac():
-            detail = "Voice input is not set up. Run tools/setup_voice.sh."
+            detail = "Voice input is not set up. Open Setup & updates › Voice input."
         else:
             detail = "Voice input needs whisper.cpp and its model: see docs/PLATFORMS.md."
+        ffmpeg = wamedia.find_tool("ffmpeg") is not None
         return {"input": program and model, "output": bool(self.say), "program": program, "model": model,
+                "ffmpeg": ffmpeg, "brew": wamedia.find_tool("brew") is not None, "programs": dict(self.programs),
                 "detail": "" if detail == "" else "%s Typing works as usual." % detail,
                 "download": dict(self.download)}
+
+    def get_programs(self, run=subprocess.run):
+        """Install the free speech programs with Homebrew, when you press the button."""
+        brew = wamedia.find_tool("brew")
+        if not brew:
+            raise VoiceError("First install Homebrew (free) from brew.sh: download its installer "
+                             "package and open it. Then press this again.", 409)
+        wanted = [name for name, here in (("whisper-cpp", os.access(self.whisper, os.X_OK)),
+                                          ("ffmpeg", wamedia.find_tool("ffmpeg"))) if not here]
+        with self.fetching:
+            if self.programs["active"]:
+                raise VoiceError("The installation is already running.", 409)
+            if not wanted:
+                raise VoiceError("The voice programs are already installed.", 409)
+            self.programs = {"active": True, "error": ""}
+
+        def work():
+            error = ""
+            try:
+                environment = dict(os.environ, NONINTERACTIVE="1", PATH="%s:/usr/bin:/bin:/usr/sbin:/sbin"
+                                   % os.path.dirname(brew))
+                if run([brew, "install"] + wanted, env=environment, stdin=subprocess.DEVNULL,
+                       capture_output=True, timeout=1800).returncode:
+                    error = "Homebrew could not install them. Check your internet connection and try again."
+            except (OSError, subprocess.SubprocessError):
+                error = "The installation did not finish. Try again."
+            self.programs = {"active": False, "error": error}
+        threading.Thread(target=work, daemon=True).start()
 
     def get_model(self, url=MODEL_URL, sha=MODEL_SHA, size=MODEL_BYTES):
         """Download the speech model once, check its fingerprint, then put it in place."""

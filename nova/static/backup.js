@@ -172,7 +172,8 @@ function bkRestore(data) {
       await loadBackup();
     })));
   if (data.restored) {
-    card.append(bkText(`Restored on ${data.restored.time} from the backup of ${data.restored.from}. To run automations and reminders here again: python3 -m nova.device claim --old-device-gone`),
+    card.append(bkText(`Restored on ${data.restored.time} from the backup of ${data.restored.from}. Automations and reminders stay paused here until you take them over.`),
+      waClaim(),
       bkRow(waButton("Undo the restore", async () => { await backupCall("rollback"); await loadBackup(); })));
   }
   return card;
@@ -183,3 +184,13 @@ async function loadBackup() {
   $("backup-cards").replaceChildren(bkStatus(data), bkKey(data), bkSettings(data), bkHistory(data), bkRestore(data));
 }
 $("tab-backup").onclick = () => showView("backup");
+
+// After a restore: make this computer the one that runs scheduled work.
+function waClaim() {
+  const code = bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" });
+  return bkRow(code, waButton("Run automations on this computer", async () => {
+    if (!confirm("Only do this if the other computer no longer runs NOVA's automations. Continue?")) return;
+    try { await setupCall("claim", { passcode: code.value }); await loadBackup(); }
+    catch (err) { showError(err.message); }
+  }));
+}

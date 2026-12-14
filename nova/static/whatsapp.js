@@ -24,6 +24,43 @@ const waName = (accountId, chatId) => {
   return { account, chat: account.chats.find((c) => c.id === chatId) };
 };
 
+const WA_STATES = {
+  off: "Not connected.", starting: "Starting…", connecting: "Connecting…", connected: "Connected.",
+  waiting_qr: "On your phone: WhatsApp › Settings › Linked devices › Link a device, then scan this code.",
+  disconnected: "Lost the connection. Reconnecting…", logged_out: "Your phone unlinked NOVA. Press Connect to link it again.",
+  expired: "The code expired. Press Connect for a new one.", error: "Could not link.",
+  older: "A bridge you started earlier is still running for this account.",
+};
+let waLinkTimer = null;
+
+function waLink(s) {
+  const box = node("div", "wa-link");
+  const link = s.link || { state: "off" };
+  box.append(node("p", link.state === "connected" ? "task-meta" : "warn", WA_STATES[link.state] || link.state));
+  if (link.state === "error" && link.detail) box.append(node("p", "warn", link.detail));
+  if (link.qr) {
+    const image = node("img", "wa-qr");
+    image.alt = "WhatsApp linking code";
+    image.src = `/api/wa/qr?slot=${s.id}&t=${Date.now()}`;
+    box.append(image);
+  }
+  if (link.code) box.append(node("p", "", `On your phone choose “Link with phone number instead” and type: ${link.code}`));
+  const call = (operation, body) => async () => {
+    try { await send("POST", `/api/wa/${operation}`, Object.assign({ slot: s.id }, body())); await drawBridge(); }
+    catch (err) { showError(err.message); await drawBridge(); }
+  };
+  if (link.running) {
+    box.append(waButton("Disconnect", call("bridgedisconnect", () => ({}))));
+    if (link.state !== "connected") box.append(waButton("New code", call("bridgeconnect", () => ({}))));
+  } else if (link.state === "older") {
+    box.append(waButton("Take over", call("bridgeconnect", () => ({ replace: true }))));
+  } else {
+    const number = suKeep(`wa-number:${s.id}`, bkInput("tel", "", { placeholder: "Optional: phone number to get a code instead of QR", autocomplete: "off" }));
+    box.append(number, waButton("Connect", call("bridgeconnect", () => ({ number: number.value }))));
+  }
+  return box;
+}
+
 async function drawBridge() {
   const area = $("wa-bridge");
   let b;
@@ -32,15 +69,15 @@ async function drawBridge() {
   const card = node("div", "wa-account");
   card.append(node("h3", "", "Real WhatsApp accounts (optional, off until you add one)"),
     node("p", "warn", `Risk: ${b.risk}`),
-    node("p", "task-meta", "NOVA does not pair for you. Set up the bridge yourself (steps in docs/WHATSAPP-BRIDGE.md), scan its QR code in WhatsApp › Linked devices, then add the account here. Never point NOVA at another program's bridge: NOVA only uses the folders below."));
+    node("p", "task-meta", "Add an account, press Connect, then scan the QR code in WhatsApp › Settings › Linked devices. Everything stays on this computer."));
+  if (!b.program) card.append(node("p", "warn", "This copy of NOVA has no WhatsApp connector inside it. Install the latest Personal edition."));
   for (const s of b.slots) {
     const row = node("div", "wa-row");
     row.append(node("b", "", s.name || s.label), node("span", "task-meta", s.restricted
       ? " · view only: NOVA does not read, store, summarise or send for this account" : (s.restricted_by_default ? " · read and reply switched on by you" : "")));
     card.append(row);
     if (s.added) {
-      card.append(node("p", "task-meta", `Bridge folder: ${s.folder} · port ${s.port} · ${s.store_found ? "bridge store found" : "waiting for the bridge to create its store"}`),
-        waButton(`Remove ${s.label}`, async () => { await send("POST", "/api/wa/bridgeremove", { slot: s.id }); await loadWhatsApp(); }));
+      card.append(waLink(s), waButton(`Remove ${s.label}`, async () => { await send("POST", "/api/wa/bridgeremove", { slot: s.id }); await loadWhatsApp(); }));
       const nameBox = suKeep(`wa-name:${s.id}`, bkInput("text", s.name || "", { placeholder: `Name for ${s.label}, e.g. its number`, maxLength: 40, autocomplete: "off" }));
       card.append(nameBox, waButton("Rename", async () => {
         try { await send("POST", "/api/wa/bridgerename", { slot: s.id, name: nameBox.value }); delete suDraft[`wa-name:${s.id}`]; await loadWhatsApp(); }
@@ -69,19 +106,22 @@ async function drawBridge() {
       }
       continue;
     }
-    const port = suKeep(`wa-port:${s.id}`, bkInput("number", "", { placeholder: "Bridge port, e.g. 18081 (not 8080)" }));
     const [ackWrap, ack] = suKeepBox(`wa-ack:${s.id}`, bkCheck("I accept that WhatsApp may suspend this number.", false));
     const code = suKeep(`wa-code:${s.id}`, bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
     const phrase = suKeep(`wa-phrase:${s.id}`, bkInput("text", "", { placeholder: `Type: ${s.phrase}`, autocomplete: "off" }));
-    card.append(node("p", "task-meta", `Folder for its bridge: ${s.folder}`), port, ackWrap, code, phrase,
+    card.append(ackWrap, code, phrase,
       waButton(`Add ${s.label}`, async () => {
         try {
-          await send("POST", "/api/wa/bridgeadd", { slot: s.id, port: Number(port.value), risk_ack: ack.checked,
+          await send("POST", "/api/wa/bridgeadd", { slot: s.id, risk_ack: ack.checked,
                                                      passcode: code.value, confirm: phrase.value });
-          for (const k of ["port", "ack", "code", "phrase"]) delete suDraft[`wa-${k}:${s.id}`];
+          for (const k of ["ack", "code", "phrase"]) delete suDraft[`wa-${k}:${s.id}`];
           await loadWhatsApp();
         } catch (err) { code.value = ""; delete suDraft[`wa-code:${s.id}`]; showError(err.message); }
       }));
+  }
+  clearTimeout(waLinkTimer);
+  if (b.slots.some((s) => s.link?.running && s.link.state !== "connected")) {
+    waLinkTimer = setTimeout(() => { if (!$("whatsapp-view").hidden && !suTyping()) drawBridge(); }, 2500);
   }
   const note = node("div", "wa-account");
   let n = {};
@@ -158,12 +198,12 @@ function accountBox(account) {
   const head = node("div", "wa-acc-head");
   head.append(node("h3", "", account.label));
   box.append(head);
-  if (account.number === "bridge not started") box.append(node("p", "warn", "Bridge not running. Start it in its Terminal tab."));
+  if (account.number === "bridge not started") box.append(node("p", "warn", "Not connected. Press Connect above."));
   if (account.restricted) {
     box.append(node("p", "task-meta", "View only. NOVA does not read, store, summarise or send for this account."));
     return box;
   }
-  if (!account.chats.length) { box.append(node("p", "task-meta", "No conversations yet. The bridge has to be installed, running and linked first.")); return box; }
+  if (!account.chats.length) { box.append(node("p", "task-meta", "No conversations yet. Connect the account and link your phone first.")); return box; }
   const q = $("wa-filter").value.trim().toLowerCase();
   const shown = account.chats.filter((c) => (waFilter === "all" || c.unread) && (!q || c.name.toLowerCase().includes(q)));
   // Tick or untick what is shown. Ticking lets NOVA read those chats, so it asks first.

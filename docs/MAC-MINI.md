@@ -128,3 +128,9 @@ temporary folder, made-up data: 32/32.
 
 Not verified: any Mac mini; running beside BCOS or its load; a reboot or power cut; days
 of continuous running; remote access from a second device; a separate user account.
+
+## Upgrading (0.34.0)
+- Quit NOVA, open the DMG, run `Install NOVA.command`. Data in Application Support is kept.
+- WhatsApp needs no Go or Terminal: the bridge is inside the app. NOVA picks a free local port, never 8080, and
+  only manages bridges in its own folders, so another system's bridge or ports are not touched.
+- Voice needs Homebrew once, then **Setup & updates › Voice input › Install voice programs**.

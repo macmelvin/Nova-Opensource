@@ -144,7 +144,7 @@ def fetch_json(url, body=None, headers=None):
         if err.code == 429:
             raise WebError("The search service says too many requests. Try again in a minute.", 429)
         if err.code in (401, 403) and parts.hostname == "api.tavily.com":
-            raise WebError("The search key was rejected. Check it with tools/setup_search.sh.")
+            raise WebError("The search key was rejected. Check it in Setup & updates › Web search.")
         if err.code in (432, 433):
             raise WebError("This month's free searches are used up.", 429)
         raise WebError("The search service is unavailable (error %d)." % err.code)

@@ -159,7 +159,7 @@ def build_prompt(history, user_text, memories=(), style_note=""):
 # All a customer installation will do before it has a passcode.
 BEFORE_PASSCODE = {"/api/status", "/api/settings", "/api/setup/status", "/api/setup/passcode",
                    "/api/setup/ollama", "/api/setup/model", "/api/setup/pull",
-                   "/api/setup/voice", "/api/setup/getvoice"}
+                   "/api/setup/voice", "/api/setup/getvoice", "/api/setup/getprograms"}
 
 
 class NovaServer(ThreadingHTTPServer):
@@ -191,7 +191,7 @@ class NovaServer(ThreadingHTTPServer):
         self.mail = email or mail.Mail(store.directory, mail.ImapMail(
             saved["mail"], connections.read_password) if saved["mail"] else None)
         self.accounts = accounts.Accounts(self)
-        self.bridge = wabridge.Bridge(self)
+        self.bridge = wabridge.Bridge(self, notify=notify)
         self.preferences = modes.Preferences(store.directory)
         self.wa.proof = self.preferences.prove
         self.notifier = modes.Notifier(self, notify or (lambda *a: False))
@@ -227,6 +227,7 @@ class NovaServer(ThreadingHTTPServer):
 
     def server_close(self):
         vault.forget(self.store.directory)
+        self.bridge.runner.close()  # quitting NOVA stops the bridges it started
         self.installation.close()
         super().server_close()
 
@@ -328,10 +329,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.set_cookie = self._cookie(token)
                 self.server.unlock_data(self.server.auth.key(token, False))
                 return self._json(200, {"ok": True})
+            if operation == "changepasscode":  # the data key stays; only what unlocks it changes
+                if self.client_address[0] not in accounts.LOCAL or not self.server.auth.configured():
+                    return self._error(403, "Change the passcode on the computer NOVA runs on.")
+                self.server.accounts._confirm(body.get("current"))
+                self.server.auth.set_passcode(body.get("passcode"), body.get("current"))
+                token = self.server.auth.login(body.get("passcode"))
+                self.set_cookie = self._cookie(token)
+                self.server.unlock_data(self.server.auth.key(token, False))
+                return self._json(200, {"ok": True})
             if operation == "choose":
                 return self._json(200, {"path": choose_folder()})
             if operation == "voice":
                 return self._json(200, self.server.voice.status())
+            if operation == "getprograms":
+                if self.client_address[0] not in accounts.LOCAL:
+                    return self._error(403, "Install programs from the computer NOVA runs on.")
+                self.server.voice.get_programs()
+                return self._json(200, {"ok": True})
+            if operation == "claim":
+                if self.client_address[0] not in accounts.LOCAL or not self.server.auth.configured():
+                    return self._error(403, "Do this on the computer NOVA runs on, with a passcode set.")
+                self.server.accounts._confirm(body.get("passcode"))
+                self.server.installation.claim(old_device_gone=True)
+                return self._json(200, {"ok": True})
             if operation == "getvoice":
                 self.server.voice.get_model()
                 return self._json(200, {"ok": True})
@@ -347,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
         except VoiceError as err:
             return self._error(err.code, str(err))
         except (wizard.SetupError, migrate.MigrationError, updates.UpdateError, knowledge.BrainError,
-                backup.BackupError) as err:
+                backup.BackupError, AuthError, DeviceError) as err:
             return self._error(err.code, str(err))
         except OSError as err:
             return self._error(500, "That didn't work: %s." % (err.strerror or type(err).__name__))
@@ -445,11 +466,20 @@ class Handler(BaseHTTPRequestHandler):
         self._headers(206 if partial else 200, ctype, len(data), extra)
         self.wfile.write(data)
 
+    def _wa_qr(self):
+        """The linking code: shown only to the unlocked owner at this computer."""
+        if self._wa_key() is None or self.client_address[0] not in accounts.LOCAL:
+            return self._error(403, "Unlock NOVA on this computer to link WhatsApp.")
+        data = self.server.bridge.qr(parse_qs(urlsplit(self.path).query).get("slot", [""])[0])
+        if data is None:
+            return self._error(404, "There is no code to show.")
+        self._headers(200, "image/png", len(data))
+        self.wfile.write(data)
+
     def _whatsapp(self, operation, body):
         key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None:
-            return self._error(403, "WhatsApp needs a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "WhatsApp needs a passcode. Set one in Setup & updates.")
         thinks = operation in ("summary", "suggest")
         if thinks and not self.server.generating.acquire(blocking=False):
             return self._error(409, "NOVA is still answering. Wait or press Stop.")
@@ -474,25 +504,19 @@ class Handler(BaseHTTPRequestHandler):
         """Calendar and email: private, so they need a passcode and an unlocked session."""
         key = self.server.auth.key(self._token(), False) if self.server.auth.configured() else None
         if key is None and kind == "mcp":
-            return self._error(403, "MCP tools need a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "MCP tools need a passcode. Set one in Setup & updates.")
         if key is None and kind == "auto":
-            return self._error(403, "Automations need a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "Automations need a passcode. Set one in Setup & updates.")
         if key is None and kind == "inbox":
-            return self._error(403, "Smart Inbox needs a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "Smart Inbox needs a passcode. Set one in Setup & updates.")
         if key is None and kind == "notes":
-            return self._error(403, "Notes need a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "Notes need a passcode. Set one in Setup & updates.")
         if key is None and kind == "accounts":
             return self._error(403, "Connecting accounts needs a passcode: set one in Setup & updates.")
         if key is None and kind == "backup":
-            return self._error(403, "Backups need a passcode. In a terminal, in the NOVA folder, "
-                                    "run: python3 -m nova.auth")
+            return self._error(403, "Backups need a passcode. Set one in Setup & updates.")
         if key is None:
-            return self._error(403, "Calendar and email need a passcode. In a terminal, in the "
-                                    "NOVA folder, run: python3 -m nova.auth")
+            return self._error(403, "Calendar and email need a passcode. Set one in Setup & updates.")
         # An automation run takes the model lock itself, only while it needs it.
         thinks = operation in ("summary", "suggest", "task", "ask", "draft")
         if thinks and not self.server.generating.acquire(blocking=False):
@@ -920,6 +944,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.health.snapshot())
         if self.path == "/api/wa":
             return self._whatsapp("overview", {})
+        if urlsplit(self.path).path == "/api/wa/qr":
+            return self._wa_qr()
         if urlsplit(self.path).path in ("/api/wa/file", "/api/wa/staged"):
             return self._wa_file(urlsplit(self.path).path.endswith("staged"))
         if self.path == "/api/dashboard":
@@ -1263,6 +1289,8 @@ def main():
             show_notification("NOVA", "Locked", "Unlock NOVA to get your reminders")
     server.studio.start()
     server.notifier.start()
+    if not server.customer:
+        server.bridge.runner.run()  # reconnects the accounts you connected before
     server.backups.start(lambda: server.studio.key)
     scheduling, why = server.installation.scheduling()
     if scheduling:
