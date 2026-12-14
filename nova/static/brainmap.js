@@ -100,7 +100,7 @@ function paintBrainMap(seen, fresh) {
     || { settings: { calendar: {}, email: {}, whatsapp: {} }, accounts: {}, personal: null, business: null };
   const wa = settings.whatsapp || {};
   const state = {
-    calendar: settings.calendar.demo ? "demo" : "on",
+    calendar: settings.calendar.off ? "off" : settings.calendar.demo ? "demo" : "on",
     email: settings.email.demo ? "demo" : "on",
     whatsapp: wa.customer ? "off" : wa.demo ? "demo" : "on",
     auto: "on",
@@ -109,7 +109,7 @@ function paintBrainMap(seen, fresh) {
     gtasks: accounts.gtasks && accounts.gtasks.connected ? "on" : "off",
   };
   const sub = {
-    calendar: settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · asks first" : "read-only",
+    calendar: settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · asks first" : "read-only",
     email: settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`,
     whatsapp: wa.customer ? "off in this edition" : wa.demo ? "demo data" : `${wa.accounts} linked${wa.view_only ? ` · ${wa.view_only} view only` : ""}`,
     auto: "runs while NOVA is open",
@@ -183,7 +183,7 @@ function paintBrainMap(seen, fresh) {
   side.append(
     card("AI BRAIN · PERSONAL", [["Documents", personal ? `${personal.files} files` : "none"], ["Passages", personal ? String(personal.passages) : "0"], ["Search", "keywords, with sources"]]),
     card("AI BRAIN · BUSINESS", [["Documents", business ? `${business.files} files` : "none"], ["Passages", business ? String(business.passages) : "0"]]),
-    card("AGENT · CALENDAR", [["Status", settings.calendar.demo ? "demo data" : "connected"], ["Access", settings.calendar.can_change ? "read · changes ask first" : "read-only"]]),
+    card("AGENT · CALENDAR", [["Status", settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : "connected"], ["Access", settings.calendar.can_change ? "read · changes ask first" : "read-only"]]),
     card("AGENT · EMAIL", [["Status", settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`], ["Sending", settings.email.can_send ? "asks first" : "off"]]),
     card("AGENT · WHATSAPP", [["Status", sub.whatsapp], ["Sending", "you press Send"]]),
     card("AGENT · SMART TASKS", [["Status", "stored on this computer"]]),

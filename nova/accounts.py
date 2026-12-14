@@ -10,7 +10,7 @@ import imaplib
 import re
 import smtplib
 
-from . import calendars, cloudai, connections, gtasks, mail, platforms, websearch
+from . import calendars, cloudai, connections, gcalendar, gtasks, mail, platforms, websearch
 from .auth import AuthError
 
 LOCAL = ("127.0.0.1", "::1")
@@ -65,7 +65,8 @@ class Accounts:
                 "mail": [{"address": a["address"], "can_send": a.get("allow_send") is True,
                           "can_delete": a.get("allow_delete") is True}
                          for a in saved["mail"]],
-                "calendar": {"can_change": apple.get("allow_changes") is True} if apple else None}
+                "calendar": {"source": apple.get("source", "apple"),
+                             "can_change": apple.get("allow_changes") is True} if apple else None}
 
     def _confirm(self, passcode):
         """Ask for the passcode again, with the same slow-down on wrong guesses as signing in."""
@@ -80,8 +81,12 @@ class Accounts:
         mail_now = mail.ImapMail(saved["mail"], connections.read_password, self.imap, self.smtp) \
             if saved["mail"] else mail.DemoMail()
         apple = saved["calendar"]
-        calendar_now = self.calendar(writable=apple.get("allow_changes") is True) \
-            if apple else calendars.DemoCalendar()
+        if apple and apple.get("source") == "google":
+            calendar_now = gcalendar.GoogleCalendar(self.data)
+        elif apple:
+            calendar_now = self.calendar(writable=apple.get("allow_changes") is True)
+        else:
+            calendar_now = calendars.NoCalendar() if saved["mail"] else calendars.DemoCalendar()
         self.server.mail.connector, self.server.calendar.connector = mail_now, calendar_now
         return self.status()
 
@@ -135,6 +140,19 @@ class Accounts:
         saved["calendar"] = {"source": "apple", "allow_changes": False}
         return self._save(saved)
 
+    def google_calendar(self, body):
+        """The Google page to sign in on. Nothing changes until Google sends you back."""
+        self._guard(body)
+        try:
+            return {"url": gtasks.start(self.data, self.server.server_address[1], calendar=True)}
+        except gtasks.GTasksError as err:
+            raise mail.MailError(str(err), err.code)
+
+    def use_google_calendar(self):
+        saved = connections.load(self.data)
+        saved["calendar"] = {"source": "google", "allow_changes": False}
+        self._save(saved)
+
     def widen(self, body, what):
         self._guard(body)
         if body.get("approved") is not True:
@@ -143,6 +161,8 @@ class Accounts:
         if what == "calendar":
             if not saved["calendar"]:
                 raise mail.MailError("Apple Calendar isn't connected.", 404)
+            if saved["calendar"].get("source") == "google":
+                raise mail.MailError("Google Calendar is read-only in NOVA.", 400)
             saved["calendar"]["allow_changes"] = True
         else:
             account = next((a for a in saved["mail"] if a["address"] == body.get("address")), None)
@@ -166,6 +186,7 @@ class Accounts:
         saved = connections.load(self.data)
         if target == "calendar":
             saved["calendar"] = None
+            gtasks.forget_calendar(self.data)
         elif any(a["address"] == target for a in saved["mail"]):
             connections.delete_password(target)
             saved["mail"] = [a for a in saved["mail"] if a["address"] != target]
@@ -183,6 +204,10 @@ def handle(accounts, operation, body, local):
         return accounts.add_email(body)
     if operation == "calendar":
         return accounts.add_calendar(body)
+    if operation == "gcalendar":
+        if accounts.server.customer:
+            raise mail.MailError("This is not part of this edition of NOVA.", 403)
+        return accounts.google_calendar(body)
     if operation == "allowsending":
         return accounts.widen(body, "mail")
     if operation == "allowdelete":

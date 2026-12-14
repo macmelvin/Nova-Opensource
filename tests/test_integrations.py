@@ -685,6 +685,63 @@ class TwinChatTest(AccountsTest):
         self.assertNotIn("Bei", [c["name"] for c in connector.chats("account_1")])
 
 
+class NoCalendarTest(AccountsTest):
+    def test_with_real_email_and_no_calendar_there_are_no_made_up_events(self):
+        nova = self.nova()
+        self.assertTrue(nova.server.calendar.connector.synthetic)  # a fresh install still shows the demo
+        self.assertEqual(self.add(nova)[0], 200)
+        self.assertTrue(nova.call("/api/settings", method="GET")[1]["calendar"]["off"])
+        agenda = nova.server.calendar.agenda()
+        self.assertEqual((agenda["today"], agenda["upcoming"], agenda["synthetic"]), ([], [], False))
+
+
+class GoogleCalendarTest(AccountsTest):
+    ITEMS = [{"id": "e1", "summary": "Supplier visit", "start": {"dateTime": "2026-12-20T02:00:00Z"},
+              "end": {"dateTime": "2026-12-20T03:00:00Z"}},
+             {"id": "e2", "summary": "Weekly", "recurringEventId": "w", "start": {"dateTime": "2026-12-20T10:00:00+08:00"},
+              "end": {"dateTime": "2026-12-20T11:00:00+08:00"}},
+             {"id": "e3", "summary": "Leave", "start": {"date": "2026-12-21"}, "end": {"date": "2026-12-22"}},
+             {"id": "e4", "summary": "Declined", "start": {"date": "2026-12-21"}, "end": {"date": "2026-12-22"},
+              "attendees": [{"self": True, "responseStatus": "declined"}]}]
+
+    def test_events_are_read_in_local_time_and_cannot_be_changed(self):
+        import datetime
+        from nova import calendars, gcalendar
+
+        def fetch(token, path, query):
+            if path == "/users/me/calendarList":
+                return {"items": [{"id": "me@example.com", "summary": "Me", "primary": True},
+                                  {"id": "hidden", "summary": "Other"}]}
+            self.assertEqual((path, query["singleEvents"]), ("/calendars/me%40example.com/events", "true"))
+            return {"items": self.ITEMS}
+        google = gcalendar.GoogleCalendar("unused", fetch=fetch)
+        with mock.patch.object(gcalendar.gtasks, "calendar_access", lambda data: "token"):
+            found = google.events(datetime.datetime(2026, 12, 20), datetime.datetime(2026, 12, 30))
+        self.assertEqual([(e["title"], e["start"], e["all_day"], e["repeats"]) for e in found],
+                         [("Supplier visit", "2026-12-20 10:00", False, False),
+                          ("Weekly", "2026-12-20 10:00", False, True), ("Leave", "2026-12-21 00:00", True, False)])
+        self.assertEqual(found[2]["end"], "2026-12-21 23:59")
+        with self.assertRaises(calendars.CalendarError):
+            google.cancel(found[0])
+
+    def test_signing_in_connects_it_and_needs_the_passcode_and_the_permission(self):
+        from nova import gtasks
+        nova = self.nova()
+        gtasks.save_client(nova.server.store.directory, "1234567890-abc.apps.googleusercontent.com", "s" * 20)
+        self.assertEqual(nova.call("/api/accounts/gcalendar", {"passcode": "wrong wrong wrong"})[0], 403)
+        url = nova.call("/api/accounts/gcalendar", {"passcode": PASS})[1]["url"]
+        self.assertIn("calendar.readonly", url)
+        state = url.split("state=")[1].split("&")[0]
+        with mock.patch.object(gtasks, "_post_form", lambda u, f: {"refresh_token": "r", "scope": gtasks.SCOPE_CALENDAR}):
+            self.assertEqual(gtasks.finish(nova.server.store.directory, state, "code"), "calendar")
+        nova.server.accounts.use_google_calendar()
+        self.assertEqual(nova.server.calendar.connector.name, "Google Calendar")
+        self.assertFalse(gtasks.status(nova.server.store.directory)["connected"])  # Tasks is a separate sign-in
+        self.assertEqual(nova.call("/api/accounts/allowchanges", {"passcode": PASS, "approved": True})[0], 400)
+        nova.call("/api/accounts/remove", {"target": "calendar"})
+        self.assertFalse((nova.server.store.directory / gtasks.CALENDAR_FILE).exists())
+
+
 class ModesAndNotifierTest(AccountsTest):
     class Stub(whatsapp.Connector):
         synthetic = False

@@ -120,7 +120,7 @@ function applyHub() {
   if (!s) return;
   const state = {
     email: s.email.demo ? "demo" : "on",
-    calendar: s.calendar.demo ? "demo" : "on",
+    calendar: s.calendar.off ? "off" : s.calendar.demo ? "demo" : "on",
     whatsapp: s.whatsapp.customer ? "off" : s.whatsapp.demo ? "demo" : "on",
   };
   for (const key of Object.keys(state)) {

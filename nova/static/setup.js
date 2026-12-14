@@ -282,9 +282,9 @@ async function suAccounts(data) {
   if (a.calendar) {
     const ok = suKeepBox("cal-ok", bkCheck("I understand NOVA will then be able to add, edit and cancel events, only after I approve each change.", false));
     const code = suKeep("cal-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
-    card.append(bkRow(bkText(`Apple Calendar: ${a.calendar.can_change ? "can change events, after you approve each change" : "read only"}`, ""),
+    card.append(bkRow(bkText(`${a.calendar.source === "google" ? "Google" : "Apple"} Calendar: ${a.calendar.can_change ? "can change events, after you approve each change" : "read only"}`, ""),
       waButton("Disconnect", run("remove", { target: "calendar" }))));
-    if (!a.calendar.can_change) card.append(ok[0], bkRow(code,
+    if (!a.calendar.can_change && a.calendar.source !== "google") card.append(ok[0], bkRow(code,
       waButton("Allow changes", run("allowchanges", () => ({ passcode: code.value, approved: ok[1].checked })))));
   }
   if (a.mail.length || a.calendar) card.append(bkRow(waButton("Make everything read only", run("readonly", {}, "Everything is read only."))));
@@ -315,6 +315,25 @@ async function suAccounts(data) {
     })));
   if (!a.calendar) {
     const code = suKeep("cal-connect-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+    if (!data.customer) {
+      card.append(node("h3", "", "Use Google Calendar"));
+      if (a.gtasks.has_client) {
+        const api = node("a", "", "turn on the Google Calendar API");
+        api.href = "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com";
+        api.target = "_blank";
+        api.rel = "noreferrer";
+        const first = node("p", "", "Uses the same Google client as Google Tasks. First ");
+        first.append(api, " in that same project (once).");
+        card.append(first, bkText("Read only: NOVA can never add, change or cancel a Google event. Repeating events are not listed.", ""),
+          bkField("Your NOVA passcode", code),
+          bkRow(waButton("Connect Google Calendar", async () => {
+            try { const { url } = await acCall("gcalendar", { passcode: code.value }); window.open(url, "_blank", "noopener"); }
+            catch (err) { showError(err.message); }
+          }), waButton("I have signed in", () => { delete suDraft["cal-connect-code"]; loadSetup(); })));
+      } else {
+        card.append(bkText("First save your Google client under Google Tasks on this page, then come back here.", ""));
+      }
+    }
     card.append(node("h3", "", "Use Apple Calendar"),
       bkText("Covers iCloud, Google and Exchange calendars already added to this Mac. macOS will ask you to allow it. Read only to start.", ""),
       bkField("Your NOVA passcode", code),

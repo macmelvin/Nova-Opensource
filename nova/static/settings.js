@@ -89,10 +89,10 @@ async function loadSettings() {
       s.search ? "ok" : "off"),
     settingRow("Voice", s.voice ? "Hold the microphone button to talk." : "Speech input needs setting up.",
       s.voice ? "" : "Set it up in Setup & updates › Voice input.", s.voice ? "ok" : "off"),
-    settingRow("Calendar", s.calendar.demo ? "Made-up events. Your real calendar is not connected."
-        : `Apple Calendar · ${s.calendar.can_change ? "changes ask you first" : "read-only"}`,
-      s.calendar.demo ? "To connect: Setup & updates › Email and calendar › Connect Apple Calendar. macOS will ask you to allow Calendar access." : "",
-      s.calendar.demo ? "demo" : "ok"),
+    settingRow("Calendar", s.calendar.off ? "Not connected. Nothing is shown." : s.calendar.demo ? "Made-up events. Your real calendar is not connected."
+        : `${s.calendar.source} · ${s.calendar.can_change ? "changes ask you first" : "read-only"}`,
+      s.calendar.demo || s.calendar.off ? "To connect: Setup & updates › Email and calendar › Connect Google Calendar or Apple Calendar." : "",
+      s.calendar.off ? "off" : s.calendar.demo ? "demo" : "ok"),
     settingRow("Email", s.email.demo ? "Made-up email. No real account is connected."
         : `${s.email.accounts} account(s) · ${s.email.can_send ? "sending asks you first" : "read-only"}`,
       s.email.demo ? "To connect: Setup & updates › Email and calendar. Gmail needs an app password." : "",

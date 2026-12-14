@@ -84,3 +84,9 @@ read only and compare with your own apps.
 ![Confirm event](screenshots/calendar-email/3-confirm-event.jpg)
 ![Confirm email](screenshots/calendar-email/4-confirm-email.jpg)
 ![Email](screenshots/calendar-email/5-email-light.jpg)
+
+## Google Calendar (read only)
+
+Setup & updates › Email and calendar › Use Google Calendar. It uses the Google client you saved for Google Tasks;
+turn on the Google Calendar API in that project once. NOVA asks only for `calendar.readonly`, keeps the sign-in
+encrypted, and sends nothing but the date range to Google. Repeating events are not listed.

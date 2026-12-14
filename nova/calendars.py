@@ -120,6 +120,22 @@ def _local(seconds):
     return datetime.fromtimestamp(seconds, ZONE).strftime(FORMAT)
 
 
+class NoCalendar:
+    """Real accounts are in use and no calendar is connected: show nothing rather than made-up events."""
+    synthetic = False
+    writable = False
+    off = True
+    name = "No calendar"
+
+    def events(self, start, end):
+        return []
+
+    def _none(self, *args, **kwargs):
+        raise CalendarError("No calendar is connected. Connect Apple Calendar in Setup & updates.", 409)
+
+    create = update = cancel = _none
+
+
 class AppleCalendar:
     """The calendars already set up on this Mac (iCloud, Google, Exchange…)."""
     synthetic = False

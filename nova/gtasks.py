@@ -25,6 +25,8 @@ API = "https://tasks.googleapis.com/tasks/v1"
 SCOPE = "https://www.googleapis.com/auth/tasks.readonly"
 SCOPE_WRITE = "https://www.googleapis.com/auth/tasks"  # only asked for when you turn editing on
 FILE = "gtasks.json"
+SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
+CALENDAR_FILE = "gcalendar.json"  # the Calendar sign-in is kept apart, so disconnecting one keeps the other
 CLIENT_ID = re.compile(r"[0-9A-Za-z._-]{10,200}\.apps\.googleusercontent\.com")
 SECRET = re.compile(r"[0-9A-Za-z_-]{8,200}")
 PENDING_SECONDS = 600
@@ -80,7 +82,7 @@ def remove(data_dir):
         pass
 
 
-def start(data_dir, port, write=False):
+def start(data_dir, port, write=False, calendar=False):
     """The Google page to open. The return address is NOVA itself on this computer."""
     saved = _load(data_dir)
     if not saved.get("client_id"):
@@ -90,10 +92,10 @@ def start(data_dir, port, write=False):
         del _pending[state]
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     redirect = "http://127.0.0.1:%d/api/gtasks/callback" % int(port)
-    _pending[state] = (verifier, redirect, now + PENDING_SECONDS, bool(write))
+    _pending[state] = (verifier, redirect, now + PENDING_SECONDS, "calendar" if calendar else bool(write))
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     query = urllib.parse.urlencode({
-        "client_id": saved["client_id"], "redirect_uri": redirect, "response_type": "code", "scope": SCOPE_WRITE if write else SCOPE,
+        "client_id": saved["client_id"], "redirect_uri": redirect, "response_type": "code", "scope": SCOPE_CALENDAR if calendar else SCOPE_WRITE if write else SCOPE,
         "access_type": "offline", "prompt": "consent", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
     return AUTH_URL + "?" + query
@@ -145,8 +147,13 @@ def finish(data_dir, state, code):
     refresh = answer.get("refresh_token") if isinstance(answer, dict) else None
     if not refresh:
         raise GTasksError("Google did not give a lasting sign-in. Try again.", 502)
-    saved["refresh_token"] = refresh
     granted = str(answer.get("scope") or "").split()
+    if entry[3] == "calendar":
+        if SCOPE_CALENDAR not in granted:
+            raise GTasksError("The calendar permission wasn't ticked, so nothing was connected.", 400)
+        vault.write(Path(data_dir) / CALENDAR_FILE, json.dumps({"refresh_token": refresh}).encode("utf-8"))
+        return "calendar"
+    saved["refresh_token"] = refresh
     saved["write"] = bool(entry[3]) and SCOPE_WRITE in granted  # editing is on only if Google really granted it
     _store(data_dir, saved)
 
@@ -159,6 +166,22 @@ def _access(saved):
     if not token:
         raise GTasksError("Google did not accept the saved sign-in. Connect again in Setup.", 401)
     return token
+
+
+def calendar_access(data_dir):
+    """A short-lived token for reading Google Calendar."""
+    try:
+        refresh = json.loads(vault.read_text(Path(data_dir) / CALENDAR_FILE))["refresh_token"]
+    except (OSError, ValueError, KeyError, TypeError, AuthError, vault.Locked):
+        raise GTasksError("Google Calendar is not connected, or NOVA is locked.", 409)
+    return _access(dict(_load(data_dir), refresh_token=refresh))
+
+
+def forget_calendar(data_dir):
+    try:
+        (Path(data_dir) / CALENDAR_FILE).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def _get(token, path, query=None, method="GET", body=None):

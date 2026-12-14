@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import cloudai, briefing, config, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
 from . import websearch
-from . import accounts, gtasks, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
+from . import accounts, gcalendar, gtasks, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
 from .sysmon import filevault_status
@@ -196,8 +196,10 @@ class NovaServer(ThreadingHTTPServer):
         # Real accounts only if the owner connected them in a terminal; otherwise demo data.
         saved = connections.load(store.directory)
         apple = saved["calendar"]
-        self.calendar = calendar or calendars.Calendar(calendars.AppleCalendar(
-            writable=apple.get("allow_changes") is True) if apple else None)
+        self.calendar = calendar or calendars.Calendar(
+            gcalendar.GoogleCalendar(store.directory) if apple and apple.get("source") == "google" else
+            calendars.AppleCalendar(writable=apple.get("allow_changes") is True) if apple
+            else calendars.NoCalendar() if saved["mail"] else None)
         self.mail = email or mail.Mail(store.directory, mail.ImapMail(
             saved["mail"], connections.read_password) if saved["mail"] else None)
         self.accounts = accounts.Accounts(self)
@@ -637,6 +639,8 @@ class Handler(BaseHTTPRequestHandler):
             "search": provider.label if provider else None,
             "voice": bool(self.server.voice.status().get("input")),
             "calendar": {"demo": self.server.calendar.connector.synthetic,
+                         "off": getattr(self.server.calendar.connector, "off", False),
+                         "source": self.server.calendar.connector.name,
                          "can_change": self.server.calendar.connector.writable},
             "email": {"demo": self.server.mail.connector.synthetic,
                       "accounts": len(self.server.mail.connector.accounts()),
@@ -911,8 +915,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if query.get("error"):
                 raise gtasks.GTasksError("Google did not allow it. Nothing was connected.", 400)
-            gtasks.finish(self.server.store.directory, (query.get("state") or [""])[0], (query.get("code") or [""])[0])
-            message = "Google Tasks is connected. You can close this tab and go back to NOVA."
+            done = gtasks.finish(self.server.store.directory, (query.get("state") or [""])[0],
+                                 (query.get("code") or [""])[0])
+            if done == "calendar":
+                self.server.accounts.use_google_calendar()
+            message = "Google %s is connected. You can close this tab and go back to NOVA." % (
+                "Calendar" if done == "calendar" else "Tasks")
         except gtasks.GTasksError as err:
             message = str(err)
         page = ("<!doctype html><meta charset=utf-8><title>NOVA</title><body style='font:18px system-ui;"
