@@ -72,6 +72,21 @@ async function drawBridge() {
     node("p", "warn", `Risk: ${b.risk}`),
     node("p", "task-meta", "Add an account, press Connect, then scan the QR code in WhatsApp › Settings › Linked devices. Everything stays on this computer."));
   if (!b.program) card.append(node("p", "warn", "This copy of NOVA has no WhatsApp connector inside it. Install the latest Personal edition."));
+  if (!b.risk_accepted) {
+    // Nothing can be added or connected until this is ticked and the passcode given (the server checks both too).
+    const [ackWrap, ack] = suKeepBox("wa-risk-ack", bkCheck(b.accept, false));
+    const code = suKeep("wa-risk-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
+    card.append(node("p", "warn", "You must accept this before NOVA will add or connect any WhatsApp account."), ackWrap, code,
+      waButton("Accept and continue", async () => {
+        try {
+          await send("POST", "/api/wa/bridgeriskaccept", { risk_ack: ack.checked, passcode: code.value });
+          delete suDraft["wa-risk-ack"]; delete suDraft["wa-risk-code"];
+          await loadWhatsApp();
+        } catch (err) { code.value = ""; delete suDraft["wa-risk-code"]; showError(err.message); }
+      }));
+    area.replaceChildren(card);
+    return;
+  }
   for (const s of b.slots) {
     const row = node("div", "wa-row");
     row.append(node("b", "", s.name || s.label), node("span", "task-meta", s.restricted

@@ -86,9 +86,11 @@ class AccountsTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def nova(self, customer=False):
+    def nova(self, customer=False, accept=True):
         nova = Nova(self, customer)
         self.assertEqual(nova.call("/api/setup/passcode", {"passcode": PASS})[0], 200)
+        if accept and not customer:  # the WhatsApp risk box is ticked once; tests that need it unticked pass accept=False
+            self.assertEqual(nova.call("/api/wa/bridgeriskaccept", {"risk_ack": True, "passcode": PASS})[0], 200)
         return nova
 
     def add(self, nova, **over):
@@ -311,6 +313,21 @@ def wa_png():
 class BridgeTest(AccountsTest):
     ROWS = [("6500000001@s.whatsapp.net", "6500000001", "Dinner on Saturday?", 0),
             ("6500000001@s.whatsapp.net", "6500000001", "Yes, 7pm", 1)]
+
+    def test_nothing_connects_until_the_risk_box_is_ticked_and_passcode_given(self):
+        nova = self.nova(accept=False)
+        status, data = nova.call("/api/wa/bridgestatus", {})
+        self.assertEqual((status, data["risk_accepted"]), (200, False))
+        self.assertIn("banned", data["accept"])
+        self.assertEqual(self.add_slot(nova)[0], 409)  # refused before the box is ticked
+        self.assertEqual(nova.call("/api/wa/bridgeconnect", {"slot": "account_1"})[0], 409)
+        self.assertEqual(nova.call("/api/wa/bridgeriskaccept", {"risk_ack": False, "passcode": PASS})[0], 400)
+        self.assertEqual(nova.call("/api/wa/bridgeriskaccept", {"risk_ack": True, "passcode": "wrong"})[0], 403)
+        self.assertFalse(self.add_slot(nova)[0] == 200)
+        status, data = nova.call("/api/wa/bridgeriskaccept", {"risk_ack": True, "passcode": PASS})
+        self.assertEqual((status, data["risk_accepted"]), (200, True))
+        self.assertEqual(self.add_slot(nova)[0], 200)  # now it works
+        self.assertEqual(nova.call("/api/wa/bridgestatus", {})[1]["risk_accepted"], True)
 
     def add_slot(self, nova, slot="account_1", port=18081, **over):
         label = wabridge.SLOTS[slot]["label"]

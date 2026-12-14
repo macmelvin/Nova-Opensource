@@ -27,6 +27,10 @@ RESERVED_PORTS = {8080}
 RISK = ("WhatsApp does not allow unofficial apps. Linking this account through the bridge can get the "
         "number temporarily or permanently suspended, and a suspension also logs out every device on it. "
         "Use a number you can afford to lose, never one your business depends on.")
+# The owner accepts this once, in WhatsApp > Setup, before any account can be added or connected.
+ACCEPT_VERSION = 1
+ACCEPT = ("Using NOVA with the unofficial WhatsApp bridge can get my WhatsApp account banned. "
+          "I use it at my own risk.")
 WHEN = re.compile(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)")
 
 
@@ -50,6 +54,15 @@ class Registry:
 
     def save(self, accounts):
         write_private(self.path, json.dumps({"accounts": accounts}, indent=2).encode())
+
+    def accepted(self):
+        try:
+            return json.loads((self.path.parent / "whatsapp-risk.json").read_text(encoding="utf-8")).get("version") == ACCEPT_VERSION
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def accept(self):
+        write_private(self.path.parent / "whatsapp-risk.json", json.dumps({"version": ACCEPT_VERSION}).encode())
 
     def folder(self, slot):
         return self.root / slot
@@ -359,7 +372,8 @@ class Bridge:
 
     def status(self):
         saved = self.registry.load()
-        return {"risk": RISK, "program": self.runner.available(), "slots": [
+        return {"risk": RISK, "accept": ACCEPT, "risk_accepted": self.registry.accepted(),
+                "program": self.runner.available(), "slots": [
             {"id": slot, "label": info["label"], "restricted": self.registry.restricted(slot),
              "restricted_by_default": info["restricted"], "name": saved.get(slot, {}).get("name") or "", "access": saved.get(slot, {}).get("access") is True,
              "access_phrase": "READ AND REPLY ON " + info["label"].upper(), "added": slot in saved,
@@ -372,6 +386,7 @@ class Bridge:
         slot = body.get("slot")
         if slot not in SLOTS:
             raise whatsapp.WhatsAppError("Unknown account.", 400)
+        self._need_acceptance()
         if body.get("risk_ack") is not True:
             raise whatsapp.WhatsAppError("Tick the box to accept the suspension risk.", 400)
         self.server.accounts._confirm(body.get("passcode"))
@@ -438,6 +453,7 @@ class Bridge:
         number = re.sub(r"[ +()-]", "", str(body.get("number") or ""))
         if number and not re.fullmatch(r"\d{8,15}", number):
             raise whatsapp.WhatsAppError("Type the full phone number with country code, digits only.", 400)
+        self._need_acceptance()
         if slot not in self.registry.load():
             raise whatsapp.WhatsAppError("Add this account first.", 400)
         problem = self.runner.start(slot, number=number, replace=body.get("replace") is True)
@@ -447,6 +463,18 @@ class Bridge:
         if problem:
             raise whatsapp.WhatsAppError(problem, 409)
         self.apply()
+        return self.status()
+
+    def _need_acceptance(self):
+        if not self.registry.accepted():
+            raise whatsapp.WhatsAppError("Tick the WhatsApp risk box in WhatsApp > Setup first.", 409)
+
+    def accept_risk(self, body):
+        """Once, for all accounts: the owner accepts that the unofficial bridge can get the number banned."""
+        self.server.accounts._confirm(body.get("passcode"))
+        if body.get("risk_ack") is not True:
+            raise whatsapp.WhatsAppError("Tick the box to accept the risk.", 400)
+        self.registry.accept()
         return self.status()
 
     def disconnect(self, body):
@@ -477,6 +505,8 @@ def handle(bridge, operation, body, local):
         return bridge.status()
     if not local:
         raise whatsapp.WhatsAppError("Accounts can only be changed from the computer NOVA runs on.", 403)
+    if operation == "bridgeriskaccept":
+        return bridge.accept_risk(body)
     if operation == "bridgeconnect":
         return bridge.connect(body)
     if operation == "bridgedisconnect":
