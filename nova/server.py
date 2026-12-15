@@ -297,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 self._error(402, "Your NOVA licence has ended, or is missing. Paste a new licence code on the licence screen.")
                 return True
+        if path == "/api/licence/activate":
+            return False  # a valid signed code is the only thing kept; the passcode lock must not block it
         if path == "/api/gtasks/callback":
             return False  # Google sends you back here from another site; the one-time state proves it is yours
         # Only requests made while you are using NOVA keep you signed in. This is the one place

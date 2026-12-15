@@ -116,6 +116,17 @@ class LicenceGateTest(AccountsTest):
                 self.assertEqual(nova.call("/api/licence/activate", {"code": code(until="2027-03-31")})[0], 200)
                 self.assertEqual(nova.call("/api/chatgpt", method="GET")[0], 200)  # a new code brings it back
 
+    def test_a_code_can_be_pasted_while_nova_is_locked(self):
+        pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": pub}):
+            nova = Nova(self, False)
+            self.assertEqual(nova.call("/api/licence/activate", {"code": code()})[0], 200)
+            self.assertEqual(nova.call("/api/setup/passcode", {"passcode": PASS})[0], 200)
+            (nova.server.store.directory / "licence.json").unlink()  # the licence has gone missing
+            nova.cookie = ""  # locked: no passcode session
+            self.assertEqual(nova.call("/api/licence/activate", {"code": code()})[0], 200)
+            self.assertEqual(nova.call("/api/licence/activate", {"code": "junk"})[0], 400)
+
     def test_customer_edition_is_not_locked_by_it(self):
         pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")
         with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": pub}):
