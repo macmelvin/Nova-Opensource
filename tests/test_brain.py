@@ -86,6 +86,32 @@ class RetrievalTest(BrainCase):
         self.assertEqual(self.brain.path.stat().st_mode & 0o777, 0o600)
 
 
+class StatusTest(BrainCase):
+    def test_status_says_indexing_at_once_while_the_index_is_being_built(self):
+        self.brain.add_folder(str(self.docs))
+        ready = self.brain.status()
+        self.assertNotIn("indexing", ready)
+        self.assertGreater(ready["files"], 0)
+        holding, release = threading.Event(), threading.Event()
+
+        def build():  # stands in for a long index build, which holds the same lock
+            with self.brain.lock:
+                holding.set()
+                release.wait(5)
+
+        worker = threading.Thread(target=build)
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(release.set)
+        holding.wait(5)
+        busy = self.brain.status()  # must come back at once, not wait for the build
+        self.assertTrue(busy["indexing"])
+        self.assertEqual((busy["files"], busy["passages"]), (0, 0))
+        release.set()
+        worker.join()
+        self.assertNotIn("indexing", self.brain.status())
+
+
 class SafetyTest(BrainCase):
     def test_symlinks_cannot_escape(self):
         outside = self.root / "outside"

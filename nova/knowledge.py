@@ -507,7 +507,11 @@ class Brain:
         return memory
 
     def status(self):
-        with self.lock:
+        # While the index is being built (the first look after NOVA starts reads every document), the answer is
+        # "indexing" at once, so a page asking for it can show that instead of hanging until the build is done.
+        if not self.lock.acquire(blocking=False):
+            return {"folders": [], "files": 0, "passages": 0, "skipped": [], "indexing": True}
+        try:
             if not self._exists():
                 return {"folders": [], "files": 0, "passages": 0, "skipped": []}
             db = self._connect()
@@ -523,6 +527,8 @@ class Brain:
                         "passages": db.execute("SELECT count(*) FROM passages").fetchone()[0]}
             finally:
                 db.close()
+        finally:
+            self.lock.release()
 
     def search(self, query, limit=MAX_PASSAGES, also=(), notes=()):
         """Best passages for a question, always checked against the files first.

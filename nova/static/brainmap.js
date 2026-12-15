@@ -41,7 +41,7 @@ function mapBrain(g, cx, cy, w, h, title, tag, detail, accent, onClick) {
   mapOrb(card, left + r + 18, cy, r, accent);
   card.append(svgEl("text", { x: text, y: cy - (detail ? 8 : 2), class: "bm-title" }, title));
   card.append(svgEl("text", { x: text, y: cy + (detail ? 10 : 16), class: "bm-tag" }, tag));
-  if (detail) card.append(svgEl("text", { x: text, y: cy + 28, class: "bm-sub" }, detail));
+  if (detail) card.append(svgEl("text", { x: text, y: cy + 28, class: "bm-sub", "data-files": accent }, detail));
   if (onClick) {
     card.onclick = onClick;
     card.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
@@ -80,23 +80,55 @@ function mapUnread(svg, rows, whatsappOn) {
 
 let brainSeen = null; // what the last visit found, shown at once while it is checked again
 
-// The orbs are drawn straight away; what each connection reports is filled in when it arrives.
+// What a brain's card says: still asking, reading the documents (the first look after NOVA starts), or the counts.
+function brainText(found) {
+  if (found === undefined) return "checking…";
+  if (found && found.indexing) return "reading your documents…";
+  return found ? `${found.files} files · ${found.passages} passages` : "no folders yet";
+}
+
+// Updates only the brain numbers on the map, so the rest of it is never redrawn or emptied.
+function applyBrainStatus(workspace, found) {
+  const host = $("brain-map");
+  for (const el of host.querySelectorAll(`[data-files="${workspace}"]`)) el.textContent = brainText(found);
+  const reading = found === undefined || (found && found.indexing);
+  const docs = host.querySelector(`[data-brain="${workspace}-docs"]`), passages = host.querySelector(`[data-brain="${workspace}-passages"]`);
+  if (docs) docs.textContent = reading ? (found === undefined ? "checking…" : "reading…") : found ? `${found.files} files` : "none";
+  if (passages) passages.textContent = reading ? (found === undefined ? "checking…" : "reading…") : found ? String(found.passages) : "0";
+}
+
+let brainDraw = 0; // a newer visit makes an older one stop
+
+// The map is drawn straight away; every part fills in on its own as it arrives, so a slow one never holds up the rest.
 async function drawBrainMap() {
+  const mine = ++brainDraw;
   paintBrainMap(brainSeen, false);
   const settings = (async () => {
     try { return await (await api("/api/settings")).json(); } catch (err) { throw new Error(`settings: ${err.message}`); }
   })();
   const accounts = send("POST", "/api/accounts/status", {}).then((r) => r.json()).catch(() => ({})); // locked
-  const status = (workspace) => send("POST", "/api/brain/status", { workspace }).then((r) => r.json()).catch(() => null);
-  const [s, a, personal, business] = await Promise.all([settings, accounts, status("personal"), status("business")]);
-  brainSeen = { settings: s, accounts: a, personal, business };
+  const [s, a] = await Promise.all([settings, accounts]);
+  if (mine !== brainDraw) return;
+  brainSeen = { settings: s, accounts: a, personal: brainSeen ? brainSeen.personal : undefined, business: brainSeen ? brainSeen.business : undefined };
   paintBrainMap(brainSeen, true);
+  const load = (workspace) => {
+    const slow = setTimeout(() => { if (mine === brainDraw && brainSeen[workspace] === undefined) applyBrainStatus(workspace, { indexing: true }); }, 2500);
+    send("POST", "/api/brain/status", { workspace }).then((r) => r.json()).catch(() => null).then((found) => {
+      clearTimeout(slow);
+      if (mine !== brainDraw) return;
+      brainSeen[workspace] = found;
+      applyBrainStatus(workspace, found);
+      if (found && found.indexing) setTimeout(() => { if (mine === brainDraw) load(workspace); }, 4000);
+    });
+  };
+  load("personal");
+  load("business");
 }
 
 function paintBrainMap(seen, fresh) {
   const host = $("brain-map");
   const { settings, accounts, personal, business } = seen
-    || { settings: { calendar: {}, email: {}, whatsapp: {} }, accounts: {}, personal: null, business: null };
+    || { settings: { calendar: {}, email: {}, whatsapp: {} }, accounts: {}, personal: undefined, business: undefined };
   const wa = settings.whatsapp || {};
   const state = {
     calendar: settings.calendar.off ? "off" : settings.calendar.demo ? "demo" : "on",
@@ -117,7 +149,6 @@ function paintBrainMap(seen, fresh) {
     gtasks: accounts.gtasks && accounts.gtasks.connected ? (accounts.gtasks.can_change ? "edit · asks first" : "read-only") : "not connected",
   };
   if (!seen) for (const key of Object.keys(sub)) { sub[key] = "checking…"; state[key] = "off"; }
-  const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : seen ? "no folders yet" : "checking…");
 
   const svg = svgEl("svg", { viewBox: "0 0 760 500", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
   const defs = svgEl("defs");
@@ -142,8 +173,8 @@ function paintBrainMap(seen, fresh) {
 
   const pick = (workspace) => { const select = $("brain-workspace"); if ([...select.options].some((o) => o.value === workspace)) { select.value = workspace; loadBrain().catch((err) => showError(err.message)); } };
   mapBrain(brains, NOVA[0], NOVA[1], 300, 64, "NOVA", "Chief of staff · AI Brain", "", "nova", null);
-  mapBrain(brains, PERSONAL[0], PERSONAL[1], 320, 92, "Personal", "Second brain", files(personal), "personal", () => pick("personal"));
-  mapBrain(brains, BUSINESS[0], BUSINESS[1], 320, 92, "Business", "Business brain", files(business), "business", () => pick("business"));
+  mapBrain(brains, PERSONAL[0], PERSONAL[1], 320, 92, "Personal", "Second brain", brainText(personal), "personal", () => pick("personal"));
+  mapBrain(brains, BUSINESS[0], BUSINESS[1], 320, 92, "Business", "Business brain", brainText(business), "business", () => pick("business"));
 
   for (const [k, label, [x, y], view] of [...personalAgents, ...businessAgents]) {
     const open = k === "chatgpt" ? () => { showView("chat"); setTimeout(() => $("always-chatgpt").focus(), 80); } : () => showView(view);
@@ -155,14 +186,19 @@ function paintBrainMap(seen, fresh) {
   const card = (heading, rows) => {
     const el = node("div", "bm-card");
     el.append(node("div", "bm-card-title", heading));
-    for (const [name, value] of rows) { const r = node("div", "bm-row"); r.append(node("span", "", name), node("b", "", value)); el.append(r); }
+    for (const [name, value, key] of rows) {
+      const r = node("div", "bm-row"), b = node("b", "", value);
+      if (key) b.dataset.brain = key;
+      r.append(node("span", "", name), b);
+      el.append(r);
+    }
     return el;
   };
   const side = node("div", "bm-side");
   const unread = { email: node("b", "", "checking…"), whatsapp: node("b", "", wa.customer ? "off" : "checking…") };
   side.append(
-    card("AI Brain · Personal", [["Documents", personal ? `${personal.files} files` : "none"], ["Passages", personal ? String(personal.passages) : "0"], ["Search", "keywords, with sources"]]),
-    card("AI Brain · Business", [["Documents", business ? `${business.files} files` : "none"], ["Passages", business ? String(business.passages) : "0"]]),
+    card("AI Brain · Personal", [["Documents", "", "personal-docs"], ["Passages", "", "personal-passages"], ["Search", "keywords, with sources"]]),
+    card("AI Brain · Business", [["Documents", "", "business-docs"], ["Passages", "", "business-passages"]]),
     card("Calendar", [["Status", settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : "connected"], ["Access", settings.calendar.can_change ? "read · changes ask first" : "read-only"]]),
     card("Email", [["Status", settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`], ["Sending", settings.email.can_send ? "asks first" : "off"]]),
     card("WhatsApp", [["Status", sub.whatsapp], ["Sending", "you press Send"]]),
@@ -182,5 +218,7 @@ function paintBrainMap(seen, fresh) {
   if (!seen) side.replaceChildren(card("Connections", [["Status", "checking…"]]));
   wrap.append(stage, side);
   host.replaceChildren(wrap);
+  applyBrainStatus("personal", personal);
+  applyBrainStatus("business", business);
   if (fresh) mapUnread(svg, unread, !wa.customer);
 }
