@@ -94,7 +94,12 @@ function showLicence(message) {
 document.getElementById("licence-form").onsubmit = async (event) => {
   event.preventDefault();
   try {
-    const status = await (await send("POST", "/api/licence/activate", { code: document.getElementById("licence-code").value })).json();
+    const customer = document.getElementById("licence-customer").value.trim();
+    if (customer) await send("POST", "/api/licence/customer", { customer_id: customer });
+    const code = document.getElementById("licence-code").value;
+    const status = code
+      ? await (await send("POST", "/api/licence/activate", { code })).json()
+      : await (await send("GET", "/api/licence")).json();
     if (status.valid) { location.reload(); return; }
     document.getElementById("licence-error").textContent = status.message || "That code did not work.";
   } catch (err) {

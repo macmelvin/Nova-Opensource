@@ -99,6 +99,79 @@ class LicenceStatusTest(unittest.TestCase):
             self.assertIn("code", saved)
 
 
+class Reply:
+    def __init__(self, body): self.body = body
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self, n): return self.body
+
+
+class FetchTest(unittest.TestCase):
+    CID = "abcdefghijklmnop1234"
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.pub = mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": str(Path(KEYS.name) / "mine" / "nova-update-public.json")})
+        self.pub.start()
+        self.addCleanup(self.pub.stop)
+        self.now = datetime.datetime(2026, 12, 15, 8, 0, tzinfo=datetime.timezone.utc)
+        self.asked = []
+
+    def opener(self, body):
+        def open_(request, timeout=0):
+            self.asked.append(request.full_url)
+            return Reply(body)
+        return open_
+
+    def test_customer_id_is_checked_and_kept_without_a_name(self):
+        with self.assertRaises(licence.LicenceError):
+            licence.set_customer(self.dir, "short")
+        licence.set_customer(self.dir, self.CID)
+        self.assertEqual(json.loads((self.dir / "licence.json").read_text())["customer"], self.CID)
+
+    def test_a_published_code_is_fetched_and_kept(self):
+        licence.set_customer(self.dir, self.CID)
+        ok = licence.refresh(self.dir, today=TODAY, now=self.now, opener=self.opener(code().encode()))
+        self.assertTrue(ok)
+        self.assertTrue(self.asked[0].endswith("/licences/%s.txt" % self.CID))
+        self.assertTrue(licence.status(self.dir, TODAY)["valid"])
+
+    def test_refused_when_forged_too_big_or_expired(self):
+        licence.set_customer(self.dir, self.CID)
+        self.assertFalse(licence.refresh(self.dir, today=TODAY, now=self.now, opener=self.opener(code(name="theirs").encode())))
+        self.assertFalse(licence.refresh(self.dir, today=TODAY, now=self.now + datetime.timedelta(days=2),
+                                         opener=self.opener(b"x" * 5000)))
+        self.assertFalse(licence.refresh(self.dir, today=datetime.date(2027, 9, 1), now=self.now + datetime.timedelta(days=4),
+                                         opener=self.opener(code().encode())))
+        self.assertNotIn("code", json.loads((self.dir / "licence.json").read_text()))
+
+    def test_asks_at_most_about_once_a_day_and_never_without_an_ID(self):
+        self.assertFalse(licence.refresh(self.dir, today=TODAY, now=self.now, opener=self.opener(code().encode())))
+        licence.set_customer(self.dir, self.CID)
+        licence.refresh(self.dir, today=TODAY, now=self.now, opener=self.opener(b""))
+        licence.refresh(self.dir, today=TODAY, now=self.now + datetime.timedelta(hours=3), opener=self.opener(code().encode()))
+        self.assertEqual(len(self.asked), 1)
+
+    def test_offline_keeps_what_there_is(self):
+        licence.set_customer(self.dir, self.CID)
+        def down(request, timeout=0):
+            raise OSError("no network")
+        self.assertFalse(licence.refresh(self.dir, today=TODAY, now=self.now, opener=down))
+
+
+class CustomerIdOnScreenTest(AccountsTest):
+    def test_customer_id_can_be_given_while_locked(self):
+        pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": pub}):
+            nova = Nova(self, False)
+            self.assertEqual(nova.call("/api/licence/activate", {"code": code()})[0], 200)
+            self.assertEqual(nova.call("/api/setup/passcode", {"passcode": PASS})[0], 200)
+            nova.cookie = ""
+            self.assertEqual(nova.call("/api/licence/customer", {"customer_id": "bad"})[0], 400)
+            self.assertEqual(nova.call("/api/licence/customer", {"customer_id": "abcdefghijklmnop1234"})[0], 200)
+
+
 class LicenceGateTest(AccountsTest):
     def test_personal_copy_stops_until_a_valid_code_is_pasted(self):
         pub = str(Path(KEYS.name) / "mine" / "nova-update-public.json")

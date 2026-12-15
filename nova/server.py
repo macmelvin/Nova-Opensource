@@ -294,11 +294,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.customer and licence.enforced() and not any(
                 path == p or path.startswith(p + "/") for p in licence.OPEN):
             if not licence.status(self.server.store.directory)["valid"]:
+                licence.refresh(self.server.store.directory)  # a customer's new code, if one has been published
+            if not licence.status(self.server.store.directory)["valid"]:
                 self.close_connection = True
                 self._error(402, "Your NOVA licence has ended, or is missing. Paste a new licence code on the licence screen.")
                 return True
-        if path == "/api/licence/activate":
-            return False  # a valid signed code is the only thing kept; the passcode lock must not block it
+        if path in ("/api/licence/activate", "/api/licence/customer"):
+            return False  # only a signed code or a customer ID is kept; the passcode lock must not block them
         if path == "/api/gtasks/callback":
             return False  # Google sends you back here from another site; the one-time state proves it is yours
         # Only requests made while you are using NOVA keep you signed in. This is the one place
@@ -992,6 +994,8 @@ class Handler(BaseHTTPRequestHandler):
             except gtasks.GTasksError as err:
                 return self._error(err.code, str(err))
         if self.path == "/api/licence":
+            if not licence.status(self.server.store.directory)["valid"]:
+                licence.refresh(self.server.store.directory)
             return self._json(200, licence.status(self.server.store.directory))
         if self.path == "/api/chatgpt":
             return self._json(200, dict(cloudai.status(self.server.store.directory), customer=bool(self.server.customer)))
@@ -1035,6 +1039,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._transcribe()
         if urlsplit(self.path).path == "/api/wa/attach":
             return self._wa_attach()
+        if urlsplit(self.path).path == "/api/licence/customer":
+            body = self._body()
+            if body is None:
+                return
+            try:
+                licence.set_customer(self.server.store.directory, body.get("customer_id"))
+                licence.refresh(self.server.store.directory)
+                return self._json(200, licence.status(self.server.store.directory))
+            except licence.LicenceError as err:
+                return self._error(err.code, str(err))
         if urlsplit(self.path).path == "/api/licence/activate":
             body = self._body()
             if body is None:
