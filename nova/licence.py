@@ -18,7 +18,7 @@ from .auth import write_private
 
 FILE = "licence.json"
 # Where a customer's new code is published each month: one private, unguessable file per customer ID.
-SOURCE = "https://macmelvin.github.io/Nova-Opensource/licences/%s.txt"
+SOURCE = "https://licence.scamguardsos.com/licences/%s.txt"
 CUSTOMER = re.compile(r"[A-Za-z0-9]{16,40}")
 MAX_BYTES = 4096
 TIMEOUT = 15
