@@ -23,14 +23,25 @@ function mapNode(g, cx, cy, w, h, label, sub, state, onClick) {
   g.append(node);
 }
 
-// A bigger card for NOVA itself and for each brain. Same look, a coloured edge on the left.
+// NOVA's orb, as on the Dashboard: a soft glowing sphere, a dotted ring and a slowly turning arc.
+function mapOrb(g, cx, cy, r, accent) {
+  const orb = svgEl("g", { class: `bm-orb ${accent}` });
+  orb.append(svgEl("circle", { cx, cy, r: r * 1.3, fill: `url(#bm-glow-${accent})` }),
+    svgEl("circle", { cx, cy, r, fill: `url(#bm-core-${accent})` }),
+    svgEl("circle", { cx, cy, r: r * 1.12, class: "bm-orb-dots" }),
+    svgEl("circle", { cx, cy, r: r * 0.82, class: "bm-orb-arc", "stroke-dasharray": `${r * 1.6} ${r * 6}` }));
+  g.append(orb);
+}
+
+// A bigger card for NOVA itself and for each brain. Same look, with the orb on the left.
 function mapBrain(g, cx, cy, w, h, title, tag, detail, accent, onClick) {
   const card = svgEl("g", { class: `bm-node bm-brain ${accent}`, tabindex: 0, role: "button", "aria-label": `${title}: ${detail || tag}` });
-  card.append(svgEl("rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: 14, class: "bm-disc" }));
-  card.append(svgEl("rect", { x: cx - w / 2, y: cy - h / 2 + 10, width: 4, height: h - 20, rx: 2, class: "bm-edge" }));
-  card.append(svgEl("text", { x: cx - w / 2 + 20, y: cy - (detail ? 8 : 2), class: "bm-title" }, title));
-  card.append(svgEl("text", { x: cx - w / 2 + 20, y: cy + (detail ? 10 : 16), class: "bm-tag" }, tag));
-  if (detail) card.append(svgEl("text", { x: cx - w / 2 + 20, y: cy + 28, class: "bm-sub" }, detail));
+  const r = Math.round(h * 0.3), left = cx - w / 2, text = left + r * 2 + 34;
+  card.append(svgEl("rect", { x: left, y: cy - h / 2, width: w, height: h, rx: 14, class: "bm-disc" }));
+  mapOrb(card, left + r + 18, cy, r, accent);
+  card.append(svgEl("text", { x: text, y: cy - (detail ? 8 : 2), class: "bm-title" }, title));
+  card.append(svgEl("text", { x: text, y: cy + (detail ? 10 : 16), class: "bm-tag" }, tag));
+  if (detail) card.append(svgEl("text", { x: text, y: cy + 28, class: "bm-sub" }, detail));
   if (onClick) {
     card.onclick = onClick;
     card.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
@@ -109,6 +120,16 @@ function paintBrainMap(seen, fresh) {
   const files = (b) => (b ? `${b.files} files · ${b.passages} passages` : seen ? "no folders yet" : "checking…");
 
   const svg = svgEl("svg", { viewBox: "0 0 760 500", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
+  const defs = svgEl("defs");
+  // Fixed colours, like NOVA's own logo orb, so it looks the same in light and dark.
+  for (const [accent, colour, light] of [["nova", "#8b5cf6", "#ddd2ff"], ["personal", "#3b82f6", "#cfe3ff"], ["business", "#f59e0b", "#ffe9bd"]]) {
+    const glow = svgEl("radialGradient", { id: `bm-glow-${accent}` });
+    glow.append(svgEl("stop", { offset: "50%", "stop-color": colour, "stop-opacity": ".4" }), svgEl("stop", { offset: "100%", "stop-color": colour, "stop-opacity": "0" }));
+    const core = svgEl("radialGradient", { id: `bm-core-${accent}`, cx: "35%", cy: "30%" });
+    core.append(svgEl("stop", { offset: "0%", "stop-color": light }), svgEl("stop", { offset: "55%", "stop-color": colour }), svgEl("stop", { offset: "100%", "stop-color": colour, "stop-opacity": ".6" }));
+    defs.append(glow, core);
+  }
+  svg.append(defs);
 
   const NOVA = [380, 56], PERSONAL = [190, 190], BUSINESS = [570, 190];
   const links = svgEl("g"), brains = svgEl("g"), nodes = svgEl("g");

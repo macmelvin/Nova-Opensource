@@ -580,10 +580,12 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .bm-disc { fill:var(--raise); stroke:var(--line); stroke-width:1.5; }
 .bm-node:hover .bm-disc, .bm-node:focus-visible .bm-disc { stroke:var(--violet); }
 .bm-node.static:hover .bm-disc { stroke:var(--line); }
-.bm-edge { fill:var(--muted); }
-.bm-brain.nova .bm-edge { fill:var(--violet); }
-.bm-brain.personal .bm-edge { fill:var(--blue); }
-.bm-brain.business .bm-edge { fill:var(--warn); }
+.bm-orb { pointer-events:none; }
+.bm-orb-dots { fill:none; stroke:var(--line2); stroke-width:1.5; stroke-dasharray:1 5; stroke-linecap:round; transform-box:fill-box; transform-origin:center; animation:spin 40s linear infinite; }
+.bm-orb-arc { fill:none; stroke-width:2.5; stroke-linecap:round; transform-box:fill-box; transform-origin:center; animation:spin 9s linear infinite; }
+.bm-orb.nova .bm-orb-arc { stroke:var(--violet); }
+.bm-orb.personal .bm-orb-arc { stroke:var(--blue); }
+.bm-orb.business .bm-orb-arc { stroke:var(--warn); }
 .bm-state { fill:var(--muted); }
 .bm-state.on { fill:var(--ok); }
 .bm-state.demo { fill:var(--warn); }
