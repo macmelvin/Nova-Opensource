@@ -78,9 +78,20 @@ async function loadWorkspaces() {
 async function loadBrain() {
   drawBrainMap().catch((err) => $("brain-map").replaceChildren(node("p", "task-meta", `The map could not load: ${err.message}`)));  // never blocks the folder list
   await loadWorkspaces();
+  await loadFolders();
+}
+
+// The folder list. Right after NOVA starts the index is still being built, and then the status has no folders in it yet:
+// say so and ask again, never show "no folders" (that would look as if your folders were gone).
+async function loadFolders() {
   const shown = workspace();
   const status = await brainCall("status");
   if (shown !== workspace()) return; // you switched while it loaded
+  if (status.indexing) {
+    $("brain-summary").textContent = "Reading your documents…";
+    setTimeout(() => { if (shown === workspace()) loadFolders().catch((err) => showError(err.message)); }, 4000);
+    return;
+  }
   $("brain-manage").open = !status.folders.length;  // once a folder is added, the folder controls tuck away
   $("brain-summary").textContent = status.folders.length
     ? `${status.files} files · ${status.passages} passages indexed`

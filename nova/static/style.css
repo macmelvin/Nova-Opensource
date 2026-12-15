@@ -583,9 +583,9 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .bm-orb { pointer-events:none; }
 .bm-orb-dots { fill:none; stroke:var(--line2); stroke-width:1.5; stroke-dasharray:1 5; stroke-linecap:round; transform-box:fill-box; transform-origin:center; animation:spin 40s linear infinite; }
 .bm-orb-arc { fill:none; stroke-width:2.5; stroke-linecap:round; transform-box:fill-box; transform-origin:center; animation:spin 9s linear infinite; }
-.bm-orb.nova .bm-orb-arc { stroke:var(--violet); }
-.bm-orb.personal .bm-orb-arc { stroke:var(--blue); }
-.bm-orb.business .bm-orb-arc { stroke:var(--warn); }
+.bm-orb.nova .bm-orb-arc { stroke:#c4b5fd; }  /* light arcs, like the Dashboard orb: they read as a highlight in light and dark */
+.bm-orb.personal .bm-orb-arc { stroke:#bfdbfe; }
+.bm-orb.business .bm-orb-arc { stroke:#fde68a; }
 .bm-state { fill:var(--muted); }
 .bm-state.on { fill:var(--ok); }
 .bm-state.demo { fill:var(--warn); }
