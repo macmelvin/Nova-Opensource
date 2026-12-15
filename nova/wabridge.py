@@ -141,10 +141,14 @@ class BridgeConnector(whatsapp.Connector):
                 "ORDER BY c.latest DESC").fetchall()
         names = self._contacts(account)
         twins = self._twins(account, names)
-        found = {}
+        found, borrowed = {}, None
         for jid, name, n, theirs in rows:  # newest first, so a merged person keeps their newest place
             chat = twins.get(jid, jid)
             label = self._label(jid, name, names)
+            if label.startswith("+") and label[1:].isdigit():  # only a number: perhaps your other account knows who it is
+                if borrowed is None:
+                    borrowed = self._borrowed(account)
+                label = borrowed.get(label[1:], label)
             if chat not in found:
                 found[chat] = {"id": chat, "name": label, "group": chat.endswith("@g.us"), "unread": min(n, 99),
                                "waiting": bool(theirs) and not chat.endswith("@g.us")}  # a group is rarely waiting
@@ -199,6 +203,30 @@ class BridgeConnector(whatsapp.Connector):
             return {"media_type", "filename", "file_length"} <= {r[1] for r in db.execute("PRAGMA table_info(messages)")}
         except sqlite3.Error:
             return False
+
+    def _borrowed(self, account):
+        """Names your OTHER accounts know, by phone number: a person saved on one phone but not on the other.
+        Only accounts NOVA may read are used (a view-only account is never opened), and only to label a chat."""
+        found = {}
+        for other in self._slots():
+            if other == account or self.registry.restricted(other) or not self.registry.database(other).is_file():
+                continue
+            known = self._contacts(other)
+            for jid, name in known["names"].items():
+                found.setdefault(jid.split("@")[0], name)
+            try:
+                db = self._open(other)
+                with db:
+                    rows = db.execute("SELECT jid, name FROM chats WHERE jid NOT LIKE '%@g.us' AND jid != 'status@broadcast'").fetchall()
+                db.close()
+            except (whatsapp.WhatsAppError, sqlite3.Error):
+                continue
+            for jid, name in rows:
+                user = jid.split("@")[0]
+                number = known["numbers"].get(user, user if jid.endswith("@s.whatsapp.net") else None)
+                if number and name and name.strip() not in (jid, user) and not name.strip().isdigit():
+                    found.setdefault(number, name.strip())
+        return found
 
     def _contacts(self, account):
         """Names the bridge's own session store knows (read-only). Empty when it has none."""

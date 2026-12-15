@@ -622,6 +622,54 @@ class ContactNameTest(AccountsTest):
         self.assertEqual(names["120363@g.us"], "Family group")
 
 
+class BorrowedNamesTest(unittest.TestCase):
+    def test_a_number_takes_the_name_your_other_account_has_for_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp).resolve() / "data"
+            data.mkdir()
+            registry = wabridge.Registry(data)
+            registry.save({"account_1": {"port": 18081}, "account_2": {"port": 18082, "access": True}})
+            for slot, rows in (("account_1", [("6500000009@s.whatsapp.net", "Jo Lim"), ("6500000010@s.whatsapp.net", "6500000010")]),
+                               ("account_2", [("6500000009@s.whatsapp.net", "6500000009"), ("6500000011@s.whatsapp.net", "6500000011")])):
+                path = registry.database(slot)
+                path.parent.mkdir(parents=True)
+                db = sqlite3.connect(path)
+                db.execute("CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)")
+                db.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, sender TEXT, content TEXT, timestamp TIMESTAMP, "
+                           "is_from_me BOOLEAN, PRIMARY KEY (id, chat_jid))")
+                for jid, name in rows:
+                    db.execute("INSERT INTO chats VALUES (?, ?, '2026-12-11 09:00:00+08:00')", (jid, name))
+                db.commit()
+                db.close()
+            connector = wabridge.BridgeConnector(registry)
+            second = {c["id"]: c["name"] for c in connector.chats("account_2")}
+            self.assertEqual(second["6500000009@s.whatsapp.net"], "Jo Lim")  # saved on the other phone
+            self.assertEqual(second["6500000011@s.whatsapp.net"], "+6500000011")  # nobody knows this one
+            first = {c["id"]: c["name"] for c in connector.chats("account_1")}
+            self.assertEqual(first["6500000010@s.whatsapp.net"], "+6500000010")
+
+    def test_a_view_only_account_is_never_used_for_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp).resolve() / "data"
+            data.mkdir()
+            registry = wabridge.Registry(data)
+            registry.save({"account_1": {"port": 18081}, "account_2": {"port": 18082}})  # account 2: view only
+            for slot, rows in (("account_1", [("6500000009@s.whatsapp.net", "6500000009")]),
+                               ("account_2", [("6500000009@s.whatsapp.net", "Jo Lim")])):
+                path = registry.database(slot)
+                path.parent.mkdir(parents=True)
+                db = sqlite3.connect(path)
+                db.execute("CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)")
+                db.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, sender TEXT, content TEXT, timestamp TIMESTAMP, "
+                           "is_from_me BOOLEAN, PRIMARY KEY (id, chat_jid))")
+                for jid, name in rows:
+                    db.execute("INSERT INTO chats VALUES (?, ?, '2026-12-11 09:00:00+08:00')", (jid, name))
+                db.commit()
+                db.close()
+            names = {c["id"]: c["name"] for c in wabridge.BridgeConnector(registry).chats("account_1")}
+            self.assertEqual(names["6500000009@s.whatsapp.net"], "+6500000009")  # account 2 stays unread
+
+
 class UnreadProxyTest(AccountsTest):
     def test_answered_and_old_chats_are_quiet_and_waiting_chats_count(self):
         import datetime
