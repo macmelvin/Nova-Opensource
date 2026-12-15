@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import cloudai, briefing, config, licence, platforms
 from . import knowledge, migrate, sysmon, updates, vault, wizard
-from . import websearch
+from . import websearch, support
 from . import accounts, gcalendar, gtasks, backup, dashboard, modes, wabridge, calendars, connections, health, inbox, mail, mcphub, studio, workspaces
 from .device import Device, DeviceError
 from .remote import Remote, RemoteError
@@ -985,7 +985,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.wfile.write(data)
         if self.path == "/api/version":
             return self._json(200, {"build": self.server.build, "customer": self.server.customer,
-                                    "restart_required": source_build() != self.server.build})
+                                    "restart_required": source_build() != self.server.build,
+                                    "support_whatsapp": support.whatsapp()})
         if urlsplit(self.path).path == "/api/gtasks/callback":
             return self._gtasks_callback()
         if self.path == "/api/gtasks/tasks":

@@ -82,7 +82,25 @@ async function checkLicence() {
   try {
     const status = await (await fetch("/api/licence")).json();
     if (status.enforced && !status.valid) showLicence(status.message);
+    else if (status.enforced && status.warning) warnLicence(status.warning);
   } catch { /* NOVA not reachable: the usual error shows */ }
+}
+// A heads-up in the last days before the licence ends. It can be dismissed; it comes back the next day.
+function warnLicence(text) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (localStorage.getItem("nova-licence-warning-dismissed") === today || document.getElementById("licence-warn")) return;
+  const bar = document.createElement("p");
+  bar.id = "licence-warn";
+  bar.setAttribute("role", "alert");
+  const message = document.createElement("span");
+  message.textContent = text;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.setAttribute("aria-label", "Dismiss");
+  close.textContent = "×";
+  close.onclick = () => { localStorage.setItem("nova-licence-warning-dismissed", today); bar.remove(); };
+  bar.append(message, close);
+  document.body.prepend(bar);
 }
 function showLicence(message) {
   const screen = document.getElementById("licence");
@@ -465,3 +483,23 @@ async function openChatGPT(text) {
 })();
 
 wireHub(document.querySelector(".hub-mini"));  // the small buttons in the chat header work from every conversation
+
+// A floating "contact us on WhatsApp" button. It appears only in builds that include a support number.
+// The number comes from the program, never from this file, and nothing is sent until you click it.
+(function supportButton() {
+  fetch("/api/version").then((r) => r.json()).then((v) => {
+    const number = String(v.support_whatsapp || "");
+    if (!/^[0-9]{8,15}$/.test(number) || document.getElementById("support-whatsapp")) return;
+    const link = document.createElement("a");
+    link.id = "support-whatsapp";
+    link.href = "https://wa.me/" + number;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = "Message support on WhatsApp";
+    link.setAttribute("aria-label", "Message support on WhatsApp");
+    link.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" ' +
+      'd="M12 2a10 10 0 0 0-8.6 15l-1.3 4.9 5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.700 6.700 0 0 1-3.300-2.900c-.2-.4.200-.4.700-1.300.1-.2 0-.3 0-.5l-.8-1.800c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.300 3 3 0 0 0-.9 2.200c0 1.300.9 2.500 1 2.700.1.200 1.800 2.800 4.400 3.900 1.600.7 2.200.7 3 .6.500-.1 1.500-.6 1.700-1.200.2-.6.2-1.100.1-1.200-.1-.1-.2-.2-.5-.3z"/></svg>' +
+      '<span>Support</span>';
+    document.body.appendChild(link);
+  }).catch(() => {});
+})();

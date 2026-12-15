@@ -17,6 +17,7 @@ from . import updates
 from .auth import write_private
 
 FILE = "licence.json"
+WARN_DAYS = 7  # how many days before the last day NOVA starts showing a heads-up
 # Where a customer's new code is published each month: one private, unguessable file per customer ID.
 SOURCE = "https://licence.scamguardsos.com/licences/%s.txt"
 CUSTOMER = re.compile(r"[A-Za-z0-9]{16,40}")
@@ -74,7 +75,8 @@ def check(code, key, today):
     if not updates.signed_by(key, payload, sig):
         raise LicenceError("That licence code is not valid for this NOVA.")
     if today > until:
-        raise LicenceError("This licence ended on %s. Ask for a new code." % until.isoformat())
+        raise LicenceError("This licence ended on %s. NOVA checks for a renewal by itself; "
+                           "if none arrives, ask for a new code." % until.isoformat())
     return holder, until
 
 
@@ -93,8 +95,13 @@ def status(data_dir, today=None):
         holder, until = check(saved, key, today)
     except LicenceError as err:
         return {"enforced": True, "valid": False, "holder": "", "until": "", "message": str(err)}
-    return {"enforced": True, "valid": True, "holder": holder, "until": until.isoformat(),
-            "message": "Licensed until %s." % until.isoformat()}
+    left = (until - today).days
+    result = {"enforced": True, "valid": True, "holder": holder, "until": until.isoformat(), "days_left": left,
+              "message": "Licensed until %s." % until.isoformat()}
+    if left <= WARN_DAYS:
+        when = "today" if left == 0 else "tomorrow" if left == 1 else "in %d days (%s)" % (left, until.isoformat())
+        result["warning"] = "Your NOVA licence ends %s - Contact the support to renew it" % when
+    return result
 
 
 def activate(data_dir, code, today=None):

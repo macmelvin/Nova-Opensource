@@ -98,6 +98,21 @@ class LicenceStatusTest(unittest.TestCase):
             saved = json.loads((self.dir / "licence.json").read_text(encoding="utf-8"))
             self.assertIn("code", saved)
 
+    def test_a_heads_up_appears_only_in_the_last_week(self):
+        with mock.patch.dict(os.environ, {"NOVA_UPDATE_KEY": str(Path(KEYS.name) / "mine" / "nova-update-public.json")}):
+            licence.activate(self.dir, code(until="2027-01-31"), TODAY)
+            early = licence.status(self.dir, datetime.date(2027, 1, 20))  # 11 days left
+            self.assertEqual(early["days_left"], 11)
+            self.assertNotIn("warning", early)
+            soon = licence.status(self.dir, datetime.date(2027, 1, 24))  # 7 days left
+            self.assertEqual(soon["warning"], "Your NOVA licence ends in 7 days (2027-01-31) - Contact the support to renew it")
+            self.assertIn("tomorrow", licence.status(self.dir, datetime.date(2027, 1, 30))["warning"])
+            self.assertIn("today", licence.status(self.dir, datetime.date(2027, 1, 31))["warning"])
+            after = licence.status(self.dir, datetime.date(2027, 2, 1))
+            self.assertEqual(after["valid"], False)
+            self.assertIn("ended on 2027-01-31", after["message"])
+            self.assertNotIn("warning", after)
+
 
 class Reply:
     def __init__(self, body): self.body = body

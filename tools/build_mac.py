@@ -4,11 +4,15 @@ Command Line Tools. Nothing is downloaded or uploaded.
 
   python3 tools/build_mac.py                          without update support
   python3 tools/build_mac.py --update-key KEY.json    updates signed with that key are accepted
+  python3 tools/build_mac.py --update-key KEY.json --support-whatsapp 6591234567
+                                                       adds a floating "contact us on WhatsApp" button
+                                                       (use your own number; never commit it)
   python3 tools/build_mac.py --customer --update-key KEY.json     the customer edition
   python3 tools/build_mac.py --customer --no-updates              customer edition, no updates
 """
 import argparse
 import hashlib
+import json
 import os
 import plistlib
 import shutil
@@ -19,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from nova import __version__, updates  # noqa: E402
+from nova import __version__, support, updates  # noqa: E402
 
 
 def build_bridge(folder):
@@ -58,7 +62,7 @@ READ_ME = """INSTALLING NOVA %s
 """
 
 
-def build(output, update_key=None, dmg=True, customer=False):
+def build(output, update_key=None, dmg=True, customer=False, support_whatsapp=None):
     output = Path(output)
     app = output / "NOVA.app"
     shutil.rmtree(str(app), ignore_errors=True)
@@ -81,6 +85,12 @@ def build(output, update_key=None, dmg=True, customer=False):
         if updates.load_key(update_key) is None:
             raise SystemExit("That is not a NOVA public update key.")
         shutil.copy(str(update_key), str(resources / "update_key.json"))
+    if support_whatsapp:
+        if not support.valid(support_whatsapp):
+            raise SystemExit("The WhatsApp number must be digits only, country code first, with no + or spaces "
+                             "(for example 6591234567).")
+        (resources / "support_contact.json").write_text(
+            json.dumps({"whatsapp": support_whatsapp}) + "\n", encoding="utf-8")
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "NOVA", "CFBundleDisplayName": "NOVA",
         "CFBundleIdentifier": "local.nova.app", "CFBundleExecutable": "NOVA",
@@ -120,11 +130,14 @@ def main():
     parser.add_argument("--output", default=str(ROOT / "build"))
     parser.add_argument("--customer", action="store_true", help="build the customer edition")
     parser.add_argument("--no-updates", action="store_true", help="customer build without an update key")
+    parser.add_argument("--support-whatsapp", help="your support WhatsApp number, digits only with country code "
+                        "(e.g. 6591234567); adds a floating contact button. Never commit this number.")
     options = parser.parse_args()
     if options.customer and not (options.update_key or options.no_updates):
         raise SystemExit("A customer build needs --update-key, or --no-updates to say it will never update.")
     Path(options.output).mkdir(parents=True, exist_ok=True)
-    app, image = build(options.output, options.update_key, customer=options.customer)
+    app, image = build(options.output, options.update_key, customer=options.customer,
+                       support_whatsapp=options.support_whatsapp)
     print("Built %s" % app)
     print("Built %s (%.1f MB)" % (image, image.stat().st_size / 1e6))
     if not options.update_key:

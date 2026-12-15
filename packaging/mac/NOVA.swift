@@ -84,6 +84,7 @@ final class App: NSObject, NSApplicationDelegate {
         env["PYTHONDONTWRITEBYTECODE"] = "1"  // never write inside the app
         env["PYTHONPATH"] = program.path
         env["NOVA_UPDATE_KEY"] = resources.appendingPathComponent("update_key.json").path
+        env["NOVA_SUPPORT_CONTACT"] = resources.appendingPathComponent("support_contact.json").path
         // The edition is fixed by what is inside the app, not by the surrounding environment.
         let customer = files.fileExists(atPath: resources.appendingPathComponent("customer").path)
         env["NOVA_EDITION"] = customer ? "customer" : nil

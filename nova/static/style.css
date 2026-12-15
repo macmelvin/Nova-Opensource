@@ -630,3 +630,16 @@ audio.wa-media { width:260px; }
 .mail-line { display:flex; align-items:center; gap:10px; }
 .mail-line button.wa-msg.result { flex:1; min-width:0; }
 .mail-line input[type="checkbox"], .mail-all input { flex:none; width:16px; height:16px; }
+
+/* Floating support button (only in builds with a support number) */
+#support-whatsapp { position:fixed; right:18px; bottom:18px; z-index:40; display:flex; align-items:center; gap:8px;
+  padding:11px 16px; border-radius:999px; background:#25d366; color:#fff; font-weight:600; font-size:14px;
+  text-decoration:none; box-shadow:0 6px 18px rgba(0,0,0,.28); }
+#support-whatsapp:hover { background:#1ebe5b; }
+#support-whatsapp:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (max-width:520px) { #support-whatsapp span { display:none; } #support-whatsapp { padding:13px; } }
+
+/* Heads-up before the licence ends */
+#licence-warn { position:fixed; top:0; left:0; right:0; z-index:44; margin:0; padding:10px 40px 10px 16px; background:var(--warn-soft);
+  color:var(--warn); text-align:center; border-bottom:1px solid var(--warn); }
+#licence-warn button { position:absolute; right:10px; top:6px; background:none; border:0; color:inherit; font-size:20px; cursor:pointer; }
