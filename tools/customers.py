@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A private customer register for NOVA licences. It is a plain CSV file you can open and edit in Excel.
 
-  python3 tools/customers.py add [--name "Anna"]     New customer: makes the ID and a public reference, picks the end date.
+  python3 tools/customers.py new "Anna"              The usual one: add the customer AND publish their licence in one go.
+  python3 tools/customers.py add [--name "Anna"]     Only add a row: makes the ID and a public reference.
   python3 tools/customers.py list                    Show everyone.
   python3 tools/customers.py due [--days 7]          Who needs a new licence soon.
   python3 tools/customers.py issue ID [--until DATE] Sign and publish that customer's licence, then record the date.
@@ -72,19 +73,49 @@ def next_reference(rows):
     return "C%04d" % (max(numbers, default=0) + 1)
 
 
-def add(args):
+def create(name, allow_duplicate=False):
+    """Add one customer row and save it. Refuses a name that is already in the register, unless told otherwise."""
     rows = load()
+    name = (name or "").strip()
+    if name and not allow_duplicate:
+        same = [r for r in rows if r["name"].lower() == name.lower()]
+        if same:
+            raise SystemExit("There is already a customer called '%s' (%s). To renew them, run: issue %s\n"
+                             "To add another with the same name on purpose, add --again."
+                             % (name, same[0]["reference"], same[0]["customer_id"]))
     existing = {r["customer_id"] for r in rows}
     customer = "".join(secrets.choice(ALPHABET) for _ in range(24))
     while customer in existing:
         customer = "".join(secrets.choice(ALPHABET) for _ in range(24))
-    row = {"customer_id": customer, "name": args.name or "", "reference": next_reference(rows),
+    row = {"customer_id": customer, "name": name, "reference": next_reference(rows),
            "licensed_until": "", "last_issued": "", "notes": ""}
     rows.append(row)
     save(rows)
-    print("Added %s (reference %s)." % (customer, row["reference"]))
+    return row
+
+
+def add(args):
+    row = create(args.name, args.again)
+    print("Added %s (reference %s)." % (row["customer_id"], row["reference"]))
     print("Give the customer this ID once; they paste it on the NOVA licence screen.")
-    print("Then run:  python3 tools/customers.py issue %s" % customer)
+    print("Then run:  python3 tools/customers.py issue %s" % row["customer_id"])
+
+
+def new(args):
+    """Add the customer and publish their licence. If publishing fails, the row stays and can be issued again."""
+    row = create(args.name, args.again)
+    rows = load()
+    until = datetime.date.fromisoformat(args.until) if args.until else default_until()
+    try:
+        issue_one(rows, next(r for r in rows if r["customer_id"] == row["customer_id"]), until)
+    except subprocess.CalledProcessError:
+        raise SystemExit("The licence was not published. The customer is saved; run again with:  issue %s"
+                         % row["customer_id"])
+    print()
+    print("Done. Customer %s (%s), licensed until %s." % (row["name"] or row["reference"], row["reference"], until))
+    print("Send them the installer, then this ID as a separate text message:")
+    print()
+    print("    %s" % row["customer_id"])
 
 
 def show(args):
@@ -156,7 +187,13 @@ def main(argv):
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("add")
     p.add_argument("--name", default="")
+    p.add_argument("--again", action="store_true", help="allow a name that is already in the register")
     p.set_defaults(run=add)
+    p = sub.add_parser("new")
+    p.add_argument("name")
+    p.add_argument("--until")
+    p.add_argument("--again", action="store_true", help="allow a name that is already in the register")
+    p.set_defaults(run=new)
     sub.add_parser("list").set_defaults(run=show)
     p = sub.add_parser("due")
     p.add_argument("--days", type=int, default=7)
