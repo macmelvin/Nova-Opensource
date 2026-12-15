@@ -567,35 +567,36 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 .hub-mini button[data-state="on"] { border-color:var(--ok); }
 .hub-mini button[data-state="demo"] { border-style:dashed; border-color:var(--warn); }
 
-/* AI Brain map: flat cards in the app's own colours, light or dark, like the Dashboard. */
+/* AI Brain map: a dark star field with glowing orbs, whatever the app theme. */
 .bm-wrap { display:grid; grid-template-columns:1fr 260px; gap:14px; margin-bottom:18px; }
-.bm-stage { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; padding:8px; height:max(400px, calc(100vh - 150px)); }  /* as tall as the window allows */
-.bm-svg { width:100%; height:100%; display:block; font-family:inherit; }  /* fits the box it is in, whatever the size */
-.bm-link { fill:none; stroke:var(--line2); stroke-width:1.5; stroke-dasharray:4 5; }
-.bm-link.on { stroke:var(--violet); stroke-dasharray:none; opacity:.55; }
-.bm-badge rect { fill:var(--bad); stroke:var(--panel); stroke-width:2; }
-.bm-badge text { fill:#fff; font:700 12px system-ui, sans-serif; text-anchor:middle; }
+.bm-stage { background:radial-gradient(ellipse at 50% 20%, #10224f 0%, #060b1c 60%, #03060f 100%); border:1px solid #1c2a50; border-radius:16px; overflow:hidden; }
+.bm-svg { width:100%; height:auto; display:block; }
+.bm-orb { transform-box:fill-box; transform-origin:center; animation:orb-breathe 4.2s ease-in-out infinite; }
+.bm-orb.big { animation-duration:3.6s; } .bm-orb.slow { animation-duration:5.4s; }
+.bm-orb circle[fill^="url(#glow"] { pointer-events:none; }
+.bm-pill { fill:rgba(4,9,24,.82); stroke:rgba(150,190,255,.35); }
+.bm-title { fill:#fff; font:700 17px ui-monospace, Menlo, monospace; text-anchor:middle; letter-spacing:.18em; }
+.bm-tag { fill:#b8c7ee; font:500 9.5px ui-monospace, Menlo, monospace; text-anchor:middle; letter-spacing:.1em; }
+.bm-link { fill:none; stroke:rgba(130,150,210,.35); stroke-width:1.6; stroke-dasharray:3 6; }
+.bm-link.on { stroke:rgba(120,230,190,.7); stroke-dasharray:none; filter:drop-shadow(0 0 3px rgba(80,255,190,.6)); }
+.bm-dot { fill:#c8ffe9; filter:drop-shadow(0 0 4px #6dffc4); }
+.bm-badge rect { fill:#e5484d; stroke:#0b1230; stroke-width:2; }
+.bm-badge text { fill:#fff; font:700 12px ui-monospace, Menlo, monospace; text-anchor:middle; }
 .bm-node { cursor:pointer; outline:none; }
-.bm-node.static { cursor:default; }
-.bm-disc { fill:var(--raise); stroke:var(--line); stroke-width:1.5; }
-.bm-node:hover .bm-disc, .bm-node:focus-visible .bm-disc { stroke:var(--violet); }
-.bm-node.static:hover .bm-disc { stroke:var(--line); }
-.bm-orb { pointer-events:none; }
-.bm-orb-glow { animation:bm-glow 4.2s ease-in-out infinite; }
-@keyframes bm-glow { 0%,100% { opacity:.6; } 50% { opacity:1; } }
-.bm-state { fill:var(--muted); }
-.bm-state.on { fill:var(--ok); }
-.bm-state.demo { fill:var(--warn); }
+.bm-disc { fill:#0a1228; stroke-width:2.5; }
+.bm-halo { fill:none; stroke:transparent; stroke-width:1; }
+.bm-node.on .bm-halo { stroke:rgba(80,255,170,.35); animation:hub-pulse 2.6s ease-in-out infinite; }
 .bm-node.demo .bm-disc { stroke-dasharray:4 4; }
-.bm-title { fill:var(--text); font:700 17px system-ui, sans-serif; }
-.bm-tag { fill:var(--muted); font:500 12px system-ui, sans-serif; }
-.bm-label { fill:var(--text); font:600 13px system-ui, sans-serif; }
-.bm-sub { fill:var(--muted); font:500 11px system-ui, sans-serif; }
+.bm-node:hover .bm-disc, .bm-node:focus-visible .bm-disc { fill:#14224a; }
+.bm-label { fill:#fff; font:700 10px ui-monospace, Menlo, monospace; text-anchor:middle; letter-spacing:.04em; }
+.bm-sub { fill:#a9bbe6; font:500 11px ui-monospace, Menlo, monospace; text-anchor:middle; }
 .bm-side { display:flex; flex-direction:column; gap:10px; max-height:640px; overflow:auto; }
-.bm-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--text); font-size:13px; }
-.bm-card-title { color:var(--muted); font-weight:600; font-size:12px; margin-bottom:6px; }
+.bm-card { background:#070d22; border:1px solid #1c2a50; border-radius:10px; padding:10px 12px; color:#d6e0ff; font:12px ui-monospace, Menlo, monospace; }
+.bm-card-title { color:#7fb2ff; letter-spacing:.14em; font-size:11px; margin-bottom:6px; }
 .bm-row { display:flex; justify-content:space-between; gap:10px; padding:2px 0; }
-.bm-row b { font-weight:500; text-align:right; color:var(--text); }
+.bm-row b { font-weight:500; text-align:right; color:#fff; }
+.bm-stage { height:max(400px, calc(100vh - 150px)); }  /* as tall as the window allows; the map scales to fit */
+.bm-svg { height:100%; }
 @keyframes hub-pulse { 0%,100% { opacity:.4; } 50% { opacity:1; } }
 @media (max-width:900px) { .bm-wrap { grid-template-columns:1fr; } .bm-side { max-height:none; } }
 .hub-node[data-hub="email"] { left:50%; top:12.8%; }

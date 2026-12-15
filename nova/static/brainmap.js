@@ -1,6 +1,5 @@
-/* The AI Brain map: NOVA at the top, your two brains, and the connections that feed them, drawn as flat cards in the
-   app's own colours. Every status comes from what NOVA reports right now. Click a card to open it.
-   Text is only set with textContent. */
+/* The AI Brain map: NOVA at the centre, your two brains, and the connections that feed them.
+   Every status comes from what NOVA reports right now. Click a node to open it. Text is only set with textContent. */
 const SVGNS = "http://www.w3.org/2000/svg";
 function svgEl(tag, attrs = {}, text) {
   const el = document.createElementNS(SVGNS, tag);
@@ -9,68 +8,58 @@ function svgEl(tag, attrs = {}, text) {
   return el;
 }
 
-// One flat card: a name, what it is doing right now, and a small coloured dot for its state (on / demo / off).
-function mapNode(g, cx, cy, w, h, label, sub, state, onClick) {
+// A glowing sphere with a wireframe of dots and lines (deterministic, so it does not shimmer on redraw).
+function orbArt(g, cx, cy, r, hue, seed) {
+  let x = seed;
+  const rnd = () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  g.append(svgEl("circle", { cx, cy, r: r * 1.35, fill: `url(#glow-${hue})`, opacity: ".9" }));
+  g.append(svgEl("circle", { cx, cy, r, fill: `url(#body-${hue})`, stroke: `hsl(${hue} 90% 65%)`, "stroke-width": 2 }));
+  const pts = Array.from({ length: Math.round(r / 3.2) }, () => {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.93;
+    return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+  });
+  const net = svgEl("g", { stroke: `hsl(${hue} 90% 80%)`, "stroke-width": 0.7, opacity: ".6" });
+  pts.forEach((p, i) => {
+    pts.map((q, j) => [j, Math.hypot(p[0] - q[0], p[1] - q[1])])
+      .filter(([j, d]) => j > i && d < r * 0.62).sort((a, b) => a[1] - b[1]).slice(0, 3)
+      .forEach(([j]) => net.append(svgEl("line", { x1: p[0], y1: p[1], x2: pts[j][0], y2: pts[j][1] })));
+  });
+  g.append(net);
+  for (const p of pts) g.append(svgEl("circle", { cx: p[0], cy: p[1], r: 1.7, fill: "#fff", opacity: ".85" }));
+}
+
+function mapNode(g, cx, cy, r, label, sub, state, onClick, hue) {
   const node = svgEl("g", { class: `bm-node ${state}`, tabindex: 0, role: "button", "aria-label": `${label}: ${sub}` });
-  node.append(svgEl("rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: 12, class: "bm-disc" }));
-  node.append(svgEl("circle", { cx: cx - w / 2 + 14, cy: cy - 8, r: 4.5, class: `bm-state ${state}` }));
-  node.append(svgEl("text", { x: cx - w / 2 + 26, y: cy - 4, class: "bm-label" }, label));
-  node.append(svgEl("text", { x: cx - w / 2 + 14, y: cy + 15, class: "bm-sub" }, sub));
+  node.append(svgEl("circle", { cx, cy, r: r + 7, class: "bm-halo" }));
+  node.append(svgEl("circle", { cx, cy, r, class: "bm-disc", stroke: hue ? `hsl(${hue} 85% 62%)` : "" }));
+  const words = label.split(" ");  // two short lines fit inside the circle
+  if (words.length > 1) words.forEach((w, i) => node.append(svgEl("text", { x: cx, y: cy + (i ? 10 : -2), class: "bm-label" }, w)));
+  else node.append(svgEl("text", { x: cx, y: cy + 4, class: "bm-label" }, label));
+  node.append(svgEl("text", { x: cx, y: cy + r + 18, class: "bm-sub" }, sub));
   node.dataset.node = label.toLowerCase();
-  node.dataset.center = `${cx},${cy},${w / 2},${h / 2}`;
+  node.dataset.center = `${cx},${cy},${r}`;
   node.onclick = onClick;
   node.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
   g.append(node);
 }
 
-// A glowing sphere with a wireframe of dots and lines (fixed pattern, so it does not shimmer on redraw).
-function mapOrb(g, cx, cy, r, hue, seed) {
-  let x = seed;
-  const rnd = () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296;
-  const orb = svgEl("g", { class: "bm-orb" });
-  orb.append(svgEl("circle", { cx, cy, r: r * 1.9, fill: `url(#glow-${hue})`, class: "bm-orb-glow" }));
-  orb.append(svgEl("circle", { cx, cy, r, fill: `url(#body-${hue})`, stroke: `hsl(${hue} 90% 65%)`, "stroke-width": 1.5 }));
-  const pts = Array.from({ length: Math.round(r / 2.2) }, () => {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.9;
-    return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
-  });
-  const net = svgEl("g", { stroke: `hsl(${hue} 90% 80%)`, "stroke-width": 0.6, opacity: ".65" });
-  pts.forEach((p, i) => {
-    pts.map((q, j) => [j, Math.hypot(p[0] - q[0], p[1] - q[1])])
-      .filter(([j, d]) => j > i && d < r * 0.7).sort((m, n) => m[1] - n[1]).slice(0, 3)
-      .forEach(([j]) => net.append(svgEl("line", { x1: p[0], y1: p[1], x2: pts[j][0], y2: pts[j][1] })));
-  });
-  orb.append(net);
-  for (const q of pts) orb.append(svgEl("circle", { cx: q[0], cy: q[1], r: 1.3, fill: "#fff", opacity: ".85" }));
-  g.append(orb);
-}
-
-// A bigger card for NOVA itself and for each brain. Same look, with the orb on the left.
-function mapBrain(g, cx, cy, w, h, title, tag, detail, accent, onClick) {
-  const card = svgEl("g", { class: `bm-node bm-brain ${accent}`, tabindex: 0, role: "button", "aria-label": `${title}: ${detail || tag}` });
-  const r = Math.round(h * 0.36), left = cx - w / 2, text = left + r * 2 + 40;
-  card.append(svgEl("rect", { x: left, y: cy - h / 2, width: w, height: h, rx: 14, class: "bm-disc" }));
-  mapOrb(card, left + r + 20, cy, r, { nova: 215, personal: 300, business: 42 }[accent], { nova: 11, personal: 23, business: 37 }[accent]);
-  card.append(svgEl("text", { x: text, y: cy - (detail ? 8 : 2), class: "bm-title" }, title));
-  card.append(svgEl("text", { x: text, y: cy + (detail ? 10 : 16), class: "bm-tag" }, tag));
-  if (detail) card.append(svgEl("text", { x: text, y: cy + 28, class: "bm-sub", "data-files": accent }, detail));
-  if (onClick) {
-    card.onclick = onClick;
-    card.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } };
-  } else card.classList.add("static");
-  g.append(card);
-}
-
-function mapLink(g, from, to, state, id) {
-  g.append(svgEl("path", { id, d: `M${from[0]},${from[1]} L${to[0]},${to[1]}`, class: `bm-link ${state}` }));
+function mapLink(g, from, to, state, id, bend = 0) {
+  const mx = (from[0] + to[0]) / 2 + bend, my = (from[1] + to[1]) / 2;
+  const path = svgEl("path", { id, d: `M${from[0]},${from[1]} Q${mx},${my} ${to[0]},${to[1]}`, class: `bm-link ${state}` });
+  g.append(path);
+  if (state === "on") {
+    const dot = svgEl("circle", { r: 3.2, class: "bm-dot" });
+    dot.append(svgEl("animateMotion", { dur: `${3 + (id.length % 3)}s`, repeatCount: "indefinite", path: path.getAttribute("d") }));
+    g.append(dot);
+  }
 }
 
 // A red count on a node. It is added after the map is drawn, so a slow mail server never holds the map up.
 function mapBadge(svg, name, count, more, what) {
   const node = svg.querySelector(`[data-node="${name}"]`);
   if (!node || !count) return;
-  const [cx, cy, halfWidth, halfHeight] = node.dataset.center.split(",").map(Number);
-  const text = `${count}${more ? "+" : ""}`, width = Math.max(24, 12 + text.length * 8), x = cx + halfWidth - 10, y = cy - halfHeight;
+  const [cx, cy, r] = node.dataset.center.split(",").map(Number);
+  const text = `${count}${more ? "+" : ""}`, width = Math.max(24, 12 + text.length * 8), x = cx + r * 0.75, y = cy - r * 0.75;
   const badge = svgEl("g", { class: "bm-badge" });
   badge.append(svgEl("title", {}, `${text} ${what}`),
     svgEl("rect", { x: x - width / 2, y: y - 12, width, height: 24, rx: 12 }), svgEl("text", { x, y: y + 4 }, text));
@@ -92,7 +81,7 @@ function mapUnread(svg, rows, whatsappOn) {
 
 let brainSeen = null; // what the last visit found, shown at once while it is checked again
 
-// What a brain's card says: still asking, reading the documents (the first look after NOVA starts), or the counts.
+// What a brain says under its orb: still asking, reading the documents (the first look after NOVA starts), or the counts.
 function brainText(found) {
   if (found === undefined) return "checking…";
   if (found && found.indexing) return "reading your documents…";
@@ -111,7 +100,7 @@ function applyBrainStatus(workspace, found) {
 
 let brainDraw = 0; // a newer visit makes an older one stop
 
-// The map is drawn straight away; every part fills in on its own as it arrives, so a slow one never holds up the rest.
+// The orbs are drawn straight away; every part fills in on its own as it arrives, so a slow one never holds up the rest.
 async function drawBrainMap() {
   const mine = ++brainDraw;
   paintBrainMap(brainSeen, false);
@@ -155,45 +144,65 @@ function paintBrainMap(seen, fresh) {
     calendar: settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · asks first" : "read-only",
     email: settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`,
     whatsapp: wa.customer ? "off in this edition" : wa.demo ? "demo data" : `${wa.accounts} linked${wa.view_only ? ` · ${wa.view_only} view only` : ""}`,
-    auto: "runs while open",
+    auto: "runs while NOVA is open",
     chatgpt: accounts.openai && accounts.openai.has_key ? "answers inside NOVA" : "opens in your browser",
-    tasks: "on this computer",
+    tasks: "stored on this computer",
     gtasks: accounts.gtasks && accounts.gtasks.connected ? (accounts.gtasks.can_change ? "edit · asks first" : "read-only") : "not connected",
   };
   if (!seen) for (const key of Object.keys(sub)) { sub[key] = "checking…"; state[key] = "off"; }
 
-  const svg = svgEl("svg", { viewBox: "0 0 760 500", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
+  const svg = svgEl("svg", { viewBox: "0 0 900 690", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
   const defs = svgEl("defs");
   for (const hue of [215, 300, 42]) {
     const glow = svgEl("radialGradient", { id: `glow-${hue}` });
-    glow.append(svgEl("stop", { offset: "50%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": ".65" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": "0" }));
+    glow.append(svgEl("stop", { offset: "55%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": ".45" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": "0" }));
     const body = svgEl("radialGradient", { id: `body-${hue}`, cx: "40%", cy: "35%" });
-    body.append(svgEl("stop", { offset: "0%", "stop-color": `hsl(${hue} 80% 40%)`, "stop-opacity": ".95" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 70% 12%)` }));
+    body.append(svgEl("stop", { offset: "0%", "stop-color": `hsl(${hue} 80% 40%)`, "stop-opacity": ".9" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 70% 10%)` }));
     defs.append(glow, body);
   }
   svg.append(defs);
+  let seed = 7;
+  const stars = svgEl("g", { fill: "#fff" });
+  for (let i = 0; i < 70; i++) {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    const sx = (seed % 900), sy = ((seed >> 8) % 640);
+    stars.append(svgEl("circle", { cx: sx, cy: sy, r: (seed % 3) * 0.4 + 0.5, opacity: ((seed >> 4) % 6) / 10 + 0.15 }));
+  }
+  svg.append(stars);
 
-  const NOVA = [380, 60], PERSONAL = [190, 190], BUSINESS = [570, 190];
-  const links = svgEl("g"), brains = svgEl("g"), nodes = svgEl("g");
-  const personalAgents = [["calendar", "Calendar", [110, 340], "calendar"], ["whatsapp", "WhatsApp", [270, 340], "whatsapp"], ["tasks", "Smart Tasks", [110, 420], "tasks"], ["gtasks", "Google Tasks", [270, 420], state.gtasks === "on" ? "gtasks" : "setup"]];
-  const businessAgents = [["email", "Email", [490, 340], "email"], ["auto", "Automation", [650, 340], "auto"], ["chatgpt", "Ask ChatGPT", [570, 420], "chat"]];
-  mapLink(links, [NOVA[0], NOVA[1] + 44], [PERSONAL[0], PERSONAL[1] - 46], "on", "l-np");
-  mapLink(links, [NOVA[0], NOVA[1] + 44], [BUSINESS[0], BUSINESS[1] - 46], "on", "l-nb");
-  personalAgents.forEach(([k, , p]) => mapLink(links, [PERSONAL[0], PERSONAL[1] + 46], [p[0], p[1] - 31], state[k] === "on" ? "on" : "idle", `l-p-${k}`));
-  businessAgents.forEach(([k, , p]) => mapLink(links, [BUSINESS[0], BUSINESS[1] + 46], [p[0], p[1] - 31], state[k] === "on" ? "on" : "idle", `l-b-${k}`));
+  const NOVA = [450, 140], PERSONAL = [225, 350], BUSINESS = [675, 350];
+  const links = svgEl("g"), orbs = svgEl("g"), nodes = svgEl("g");
+  mapLink(links, NOVA, PERSONAL, "on", "l-np", -30);
+  mapLink(links, NOVA, BUSINESS, "on", "l-nb", 30);
+  const personalAgents = [["calendar", "CALENDAR", [90, 510], "calendar"], ["whatsapp", "WHATSAPP", [170, 590], "whatsapp"], ["tasks", "SMART TASKS", [285, 590], "tasks"], ["gtasks", "GOOGLE TASKS", [385, 510], state.gtasks === "on" ? "gtasks" : "setup"]];
+  const businessAgents = [["email", "EMAIL", [535, 500], "email"], ["auto", "AUTOMATION", [665, 570], "auto"], ["chatgpt", "ASK CHATGPT", [805, 520], "chat"]];
+  personalAgents.forEach(([k, , p]) => mapLink(links, PERSONAL, p, state[k] === "on" ? "on" : "idle", `l-p-${k}`, k === "calendar" ? -20 : 10));
+  businessAgents.forEach(([k, , p]) => mapLink(links, BUSINESS, p, state[k] === "on" ? "on" : "idle", `l-b-${k}`, k === "chatgpt" ? 20 : -10));
 
+  const novaG = svgEl("g", { class: "bm-orb big" }), pG = svgEl("g", { class: "bm-orb" }), bG = svgEl("g", { class: "bm-orb slow" });
+  orbArt(novaG, NOVA[0], NOVA[1], 98, 215, 11); orbArt(pG, PERSONAL[0], PERSONAL[1], 66, 300, 23); orbArt(bG, BUSINESS[0], BUSINESS[1], 66, 42, 37);
+  orbs.append(novaG, pG, bG);
+  const title = (g, x, y, a, b, w) => {
+    g.append(svgEl("rect", { x: x - w / 2, y: y - 22, width: w, height: 44, rx: 22, class: "bm-pill" }),
+      svgEl("text", { x, y: y - 2, class: "bm-title" }, a), svgEl("text", { x, y: y + 14, class: "bm-tag" }, b));
+  };
+  title(orbs, NOVA[0], NOVA[1] + 4, "N O V A", "CHIEF OF STAFF · AI BRAIN", 220);
+  title(orbs, PERSONAL[0], PERSONAL[1] + 2, "PERSONAL", "SECOND BRAIN", 120);
+  title(orbs, BUSINESS[0], BUSINESS[1] + 2, "BUSINESS", "BUSINESS BRAIN", 128);
+  orbs.append(svgEl("text", { x: PERSONAL[0], y: PERSONAL[1] + 88, class: "bm-sub", "data-files": "personal" }, brainText(personal)),
+    svgEl("text", { x: BUSINESS[0], y: BUSINESS[1] + 88, class: "bm-sub", "data-files": "business" }, brainText(business)));
   const pick = (workspace) => { const select = $("brain-workspace"); if ([...select.options].some((o) => o.value === workspace)) { select.value = workspace; loadBrain().catch((err) => showError(err.message)); } };
-  mapBrain(brains, NOVA[0], NOVA[1], 320, 88, "NOVA", "Chief of staff · AI Brain", "", "nova", null);
-  mapBrain(brains, PERSONAL[0], PERSONAL[1], 320, 92, "Personal", "Second brain", brainText(personal), "personal", () => pick("personal"));
-  mapBrain(brains, BUSINESS[0], BUSINESS[1], 320, 92, "Business", "Business brain", brainText(business), "business", () => pick("business"));
+  pG.onclick = () => pick("personal"); bG.onclick = () => pick("business");
+  [pG, bG].forEach((g) => { g.style.cursor = "pointer"; });
 
+  const hue = { on: 150, demo: 42, off: 215 };
   for (const [k, label, [x, y], view] of [...personalAgents, ...businessAgents]) {
     const open = k === "chatgpt" ? () => { showView("chat"); setTimeout(() => $("always-chatgpt").focus(), 80); } : () => showView(view);
-    mapNode(nodes, x, y, 148, 62, label, sub[k], state[k], open);
+    mapNode(nodes, x, y, 36, label, sub[k], state[k], open, hue[state[k]]);
   }
-  svg.append(links, brains, nodes);
+  svg.append(links, orbs, nodes);
 
-  // Cards beside the map: plain facts, in the same style as the rest of NOVA.
+  // Cards beside the map, in the same style: plain facts, no decoration.
   const card = (heading, rows) => {
     const el = node("div", "bm-card");
     el.append(node("div", "bm-card-title", heading));
@@ -208,16 +217,16 @@ function paintBrainMap(seen, fresh) {
   const side = node("div", "bm-side");
   const unread = { email: node("b", "", "checking…"), whatsapp: node("b", "", wa.customer ? "off" : "checking…") };
   side.append(
-    card("AI Brain · Personal", [["Documents", "", "personal-docs"], ["Passages", "", "personal-passages"], ["Search", "keywords, with sources"]]),
-    card("AI Brain · Business", [["Documents", "", "business-docs"], ["Passages", "", "business-passages"]]),
-    card("Calendar", [["Status", settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : "connected"], ["Access", settings.calendar.can_change ? "read · changes ask first" : "read-only"]]),
-    card("Email", [["Status", settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`], ["Sending", settings.email.can_send ? "asks first" : "off"]]),
-    card("WhatsApp", [["Status", sub.whatsapp], ["Sending", "you press Send"]]),
-    card("Smart Tasks", [["Status", "stored on this computer"]]),
-    card("Google Tasks", [["Status", sub.gtasks], ["Shows", "tasks only"]]),
-    card("Ask ChatGPT", [["Answers", sub.chatgpt], ["Sent", "only what you type"]]),
+    card("AI BRAIN · PERSONAL", [["Documents", "", "personal-docs"], ["Passages", "", "personal-passages"], ["Search", "keywords, with sources"]]),
+    card("AI BRAIN · BUSINESS", [["Documents", "", "business-docs"], ["Passages", "", "business-passages"]]),
+    card("AGENT · CALENDAR", [["Status", settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : "connected"], ["Access", settings.calendar.can_change ? "read · changes ask first" : "read-only"]]),
+    card("AGENT · EMAIL", [["Status", settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`], ["Sending", settings.email.can_send ? "asks first" : "off"]]),
+    card("AGENT · WHATSAPP", [["Status", sub.whatsapp], ["Sending", "you press Send"]]),
+    card("AGENT · SMART TASKS", [["Status", "stored on this computer"]]),
+    card("AGENT · GOOGLE TASKS", [["Status", sub.gtasks], ["Shows", "tasks only"]]),
+    card("AGENT · ASK CHATGPT", [["Answers", sub.chatgpt], ["Sent", "only what you type"]]),
   );
-  for (const [heading, key] of [["Email", "email"], ["WhatsApp", "whatsapp"]]) {
+  for (const [heading, key] of [["AGENT · EMAIL", "email"], ["AGENT · WHATSAPP", "whatsapp"]]) {
     const found = [...side.children].find((el) => el.firstChild.textContent === heading);
     const row = node("div", "bm-row");
     row.append(node("span", "", "Unread"), unread[key]);
@@ -226,7 +235,7 @@ function paintBrainMap(seen, fresh) {
   const wrap = node("div", "bm-wrap");
   const stage = node("div", "bm-stage");
   stage.append(svg);
-  if (!seen) side.replaceChildren(card("Connections", [["Status", "checking…"]]));
+  if (!seen) side.replaceChildren(card("CONNECTIONS", [["Status", "checking…"]]));
   wrap.append(stage, side);
   host.replaceChildren(wrap);
   applyBrainStatus("personal", personal);
