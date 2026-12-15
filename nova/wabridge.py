@@ -34,6 +34,11 @@ ACCEPT = ("Using NOVA with the unofficial WhatsApp bridge can get my WhatsApp ac
 WHEN = re.compile(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)")
 
 
+def _placeholder(label):
+    """True for a stand-in name: 'Unknown contact (...)' or a bare phone number such as +6591234567."""
+    return label.startswith("Unknown contact") or (label.startswith("+") and label[1:].isdigit())
+
+
 class Registry:
     """Which slots are set up. Holds no message text, numbers or passwords."""
 
@@ -143,8 +148,8 @@ class BridgeConnector(whatsapp.Connector):
             if chat not in found:
                 found[chat] = {"id": chat, "name": label, "group": chat.endswith("@g.us"), "unread": min(n, 99),
                                "waiting": bool(theirs) and not chat.endswith("@g.us")}  # a group is rarely waiting
-            elif found[chat]["name"].startswith("Unknown contact"):
-                found[chat]["name"] = label
+            elif _placeholder(found[chat]["name"]) and not _placeholder(label):
+                found[chat]["name"] = label  # a merged person keeps a real name if either half has one
         for chat in set(twins.values()) & set(found):  # judged over both halves: a reply in one answers the other
             found[chat]["unread"], found[chat]["waiting"] = self._merged_state(account, self._ids(account, chat, names))
         return list(found.values())
@@ -221,7 +226,7 @@ class BridgeConnector(whatsapp.Connector):
 
     @staticmethod
     def _label(jid, name, known):
-        """A readable chat name: the saved one, else a contact name, else 'Unknown contact'."""
+        """A readable chat name: the saved one, else a contact name, else the phone number, else 'Unknown contact'."""
         user = jid.split("@")[0]
         if jid.endswith("@g.us") or (name and name != jid and name.strip() != user and not name.strip().isdigit()):
             return name
@@ -229,6 +234,8 @@ class BridgeConnector(whatsapp.Connector):
         for key in (jid, "%s@s.whatsapp.net" % number if number else None):
             if key and key in known["names"]:
                 return known["names"][key]
+        if number and number.isdigit():
+            return "+%s" % number  # not in your contacts, but WhatsApp told us the number: better than "Unknown"
         return "Unknown contact (…%s)" % user[-4:]
 
     def delete_chat(self, account, chat):

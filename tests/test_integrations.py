@@ -599,7 +599,7 @@ class ContactNameTest(AccountsTest):
         registry = nova.server.bridge.registry
         make_store(registry, "account_1", [])
         db = sqlite3.connect(registry.database("account_1"))
-        for jid in ("111111111111111@lid", "222222222222222@lid", "6500000002@s.whatsapp.net"):
+        for jid in ("111111111111111@lid", "222222222222222@lid", "333333333333333@lid", "6500000002@s.whatsapp.net"):
             db.execute("INSERT INTO chats VALUES (?, ?, '2026-12-11 09:00:00+08:00')", (jid, jid.split("@")[0]))
         db.commit()
         db.close()
@@ -608,6 +608,7 @@ class ContactNameTest(AccountsTest):
                     "push_name TEXT, business_name TEXT)")
         ids.execute("CREATE TABLE whatsmeow_lid_map (lid TEXT, pn TEXT)")
         ids.execute("INSERT INTO whatsmeow_lid_map VALUES ('111111111111111', '6500000003')")
+        ids.execute("INSERT INTO whatsmeow_lid_map VALUES ('333333333333333', '6500000004')")
         ids.execute("INSERT INTO whatsmeow_contacts VALUES ('me', '6500000003@s.whatsapp.net', 'Sam', 'Sam Lee', '', '')")
         ids.execute("INSERT INTO whatsmeow_contacts VALUES ('me', '6500000002@s.whatsapp.net', '', '', 'Jo', '')")
         ids.commit()
@@ -615,7 +616,8 @@ class ContactNameTest(AccountsTest):
         names = {c["id"]: c["name"] for c in nova.server.wa.connector.chats("account_1")}
         self.assertEqual(names["111111111111111@lid"], "Sam Lee")
         self.assertEqual(names["6500000002@s.whatsapp.net"], "Jo")
-        self.assertEqual(names["222222222222222@lid"], "Unknown contact (…2222)")
+        self.assertEqual(names["222222222222222@lid"], "Unknown contact (…2222)")  # no number known either
+        self.assertEqual(names["333333333333333@lid"], "+6500000004")  # number known, no name: show the number
         self.assertEqual(names["6500000001@s.whatsapp.net"], "Alex Tan")  # saved names are kept
         self.assertEqual(names["120363@g.us"], "Family group")
 
