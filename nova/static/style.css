@@ -569,8 +569,8 @@ button.wa-item:hover, button.wa-item.active { background:color-mix(in srgb, var(
 
 /* AI Brain map: flat cards in the app's own colours, light or dark, like the Dashboard. */
 .bm-wrap { display:grid; grid-template-columns:1fr 260px; gap:14px; margin-bottom:18px; }
-.bm-stage { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; padding:8px; }
-.bm-svg { width:100%; height:auto; display:block; font-family:inherit; }
+.bm-stage { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; padding:8px; height:max(400px, calc(100vh - 150px)); }  /* as tall as the window allows */
+.bm-svg { width:100%; height:100%; display:block; font-family:inherit; }  /* fits the box it is in, whatever the size */
 .bm-link { fill:none; stroke:var(--line2); stroke-width:1.5; stroke-dasharray:4 5; }
 .bm-link.on { stroke:var(--violet); stroke-dasharray:none; opacity:.55; }
 .bm-badge rect { fill:var(--bad); stroke:var(--panel); stroke-width:2; }
@@ -615,9 +615,9 @@ main { contain:inline-size; max-width:100%; }
 /* AI Brain uses the whole page width. */
 #brain-view .brain-body { padding-left:18px; padding-right:18px; }
 #brain-view .hint { padding-left:0; padding-right:0; }
-.bm-wrap { grid-template-columns:minmax(0, 1fr) 300px; }
-.bm-side { max-height:none; overflow:visible; }
-@media (max-width:1100px) { .bm-wrap { grid-template-columns:minmax(0, 1fr); } }
+.bm-wrap { grid-template-columns:minmax(0, 1fr) clamp(280px, 24vw, 440px); align-items:start; }
+.bm-side { max-height:max(400px, calc(100vh - 150px)); overflow:auto; }
+@media (max-width:1100px) { .bm-wrap { grid-template-columns:minmax(0, 1fr); } .bm-stage { height:auto; } .bm-svg { height:auto; } .bm-side { max-height:none; overflow:visible; } }
 
 /* WhatsApp pictures, video and voice notes */
 .wa-media { display:block; max-width:min(100%, 320px); max-height:320px; border-radius:8px; margin:2px 0 4px; }
