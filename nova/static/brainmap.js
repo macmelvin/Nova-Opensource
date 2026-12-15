@@ -23,22 +23,34 @@ function mapNode(g, cx, cy, w, h, label, sub, state, onClick) {
   g.append(node);
 }
 
-// NOVA's orb, as on the Dashboard: a soft glowing sphere, a dotted ring and a slowly turning arc.
-function mapOrb(g, cx, cy, r, accent) {
-  const orb = svgEl("g", { class: `bm-orb ${accent}` });
-  orb.append(svgEl("circle", { cx, cy, r: r * 1.3, fill: `url(#bm-glow-${accent})` }),
-    svgEl("circle", { cx, cy, r, fill: `url(#bm-core-${accent})` }),
-    svgEl("circle", { cx, cy, r: r * 1.12, class: "bm-orb-dots" }),
-    svgEl("circle", { cx, cy, r: r * 0.82, class: "bm-orb-arc", "stroke-dasharray": `${r * 1.6} ${r * 6}` }));
+// A glowing sphere with a wireframe of dots and lines (fixed pattern, so it does not shimmer on redraw).
+function mapOrb(g, cx, cy, r, hue, seed) {
+  let x = seed;
+  const rnd = () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const orb = svgEl("g", { class: "bm-orb" });
+  orb.append(svgEl("circle", { cx, cy, r: r * 1.9, fill: `url(#glow-${hue})`, class: "bm-orb-glow" }));
+  orb.append(svgEl("circle", { cx, cy, r, fill: `url(#body-${hue})`, stroke: `hsl(${hue} 90% 65%)`, "stroke-width": 1.5 }));
+  const pts = Array.from({ length: Math.round(r / 2.2) }, () => {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.9;
+    return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+  });
+  const net = svgEl("g", { stroke: `hsl(${hue} 90% 80%)`, "stroke-width": 0.6, opacity: ".65" });
+  pts.forEach((p, i) => {
+    pts.map((q, j) => [j, Math.hypot(p[0] - q[0], p[1] - q[1])])
+      .filter(([j, d]) => j > i && d < r * 0.7).sort((m, n) => m[1] - n[1]).slice(0, 3)
+      .forEach(([j]) => net.append(svgEl("line", { x1: p[0], y1: p[1], x2: pts[j][0], y2: pts[j][1] })));
+  });
+  orb.append(net);
+  for (const q of pts) orb.append(svgEl("circle", { cx: q[0], cy: q[1], r: 1.3, fill: "#fff", opacity: ".85" }));
   g.append(orb);
 }
 
 // A bigger card for NOVA itself and for each brain. Same look, with the orb on the left.
 function mapBrain(g, cx, cy, w, h, title, tag, detail, accent, onClick) {
   const card = svgEl("g", { class: `bm-node bm-brain ${accent}`, tabindex: 0, role: "button", "aria-label": `${title}: ${detail || tag}` });
-  const r = Math.round(h * 0.3), left = cx - w / 2, text = left + r * 2 + 34;
+  const r = Math.round(h * 0.36), left = cx - w / 2, text = left + r * 2 + 40;
   card.append(svgEl("rect", { x: left, y: cy - h / 2, width: w, height: h, rx: 14, class: "bm-disc" }));
-  mapOrb(card, left + r + 18, cy, r, accent);
+  mapOrb(card, left + r + 20, cy, r, { nova: 215, personal: 300, business: 42 }[accent], { nova: 11, personal: 23, business: 37 }[accent]);
   card.append(svgEl("text", { x: text, y: cy - (detail ? 8 : 2), class: "bm-title" }, title));
   card.append(svgEl("text", { x: text, y: cy + (detail ? 10 : 16), class: "bm-tag" }, tag));
   if (detail) card.append(svgEl("text", { x: text, y: cy + 28, class: "bm-sub", "data-files": accent }, detail));
@@ -152,27 +164,26 @@ function paintBrainMap(seen, fresh) {
 
   const svg = svgEl("svg", { viewBox: "0 0 760 500", class: "bm-svg", role: "img", "aria-label": "Map of NOVA and its connections" });
   const defs = svgEl("defs");
-  // Fixed colours, like NOVA's own logo orb, so it looks the same in light and dark.
-  for (const [accent, colour, light] of [["nova", "#8b5cf6", "#ddd2ff"], ["personal", "#3b82f6", "#cfe3ff"], ["business", "#f59e0b", "#ffe9bd"]]) {
-    const glow = svgEl("radialGradient", { id: `bm-glow-${accent}` });
-    glow.append(svgEl("stop", { offset: "50%", "stop-color": colour, "stop-opacity": ".4" }), svgEl("stop", { offset: "100%", "stop-color": colour, "stop-opacity": "0" }));
-    const core = svgEl("radialGradient", { id: `bm-core-${accent}`, cx: "35%", cy: "30%" });
-    core.append(svgEl("stop", { offset: "0%", "stop-color": light }), svgEl("stop", { offset: "55%", "stop-color": colour }), svgEl("stop", { offset: "100%", "stop-color": colour, "stop-opacity": ".6" }));
-    defs.append(glow, core);
+  for (const hue of [215, 300, 42]) {
+    const glow = svgEl("radialGradient", { id: `glow-${hue}` });
+    glow.append(svgEl("stop", { offset: "50%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": ".65" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 95% 60%)`, "stop-opacity": "0" }));
+    const body = svgEl("radialGradient", { id: `body-${hue}`, cx: "40%", cy: "35%" });
+    body.append(svgEl("stop", { offset: "0%", "stop-color": `hsl(${hue} 80% 40%)`, "stop-opacity": ".95" }), svgEl("stop", { offset: "100%", "stop-color": `hsl(${hue} 70% 12%)` }));
+    defs.append(glow, body);
   }
   svg.append(defs);
 
-  const NOVA = [380, 56], PERSONAL = [190, 190], BUSINESS = [570, 190];
+  const NOVA = [380, 60], PERSONAL = [190, 190], BUSINESS = [570, 190];
   const links = svgEl("g"), brains = svgEl("g"), nodes = svgEl("g");
   const personalAgents = [["calendar", "Calendar", [110, 340], "calendar"], ["whatsapp", "WhatsApp", [270, 340], "whatsapp"], ["tasks", "Smart Tasks", [110, 420], "tasks"], ["gtasks", "Google Tasks", [270, 420], state.gtasks === "on" ? "gtasks" : "setup"]];
   const businessAgents = [["email", "Email", [490, 340], "email"], ["auto", "Automation", [650, 340], "auto"], ["chatgpt", "Ask ChatGPT", [570, 420], "chat"]];
-  mapLink(links, [NOVA[0], NOVA[1] + 32], [PERSONAL[0], PERSONAL[1] - 46], "on", "l-np");
-  mapLink(links, [NOVA[0], NOVA[1] + 32], [BUSINESS[0], BUSINESS[1] - 46], "on", "l-nb");
+  mapLink(links, [NOVA[0], NOVA[1] + 44], [PERSONAL[0], PERSONAL[1] - 46], "on", "l-np");
+  mapLink(links, [NOVA[0], NOVA[1] + 44], [BUSINESS[0], BUSINESS[1] - 46], "on", "l-nb");
   personalAgents.forEach(([k, , p]) => mapLink(links, [PERSONAL[0], PERSONAL[1] + 46], [p[0], p[1] - 31], state[k] === "on" ? "on" : "idle", `l-p-${k}`));
   businessAgents.forEach(([k, , p]) => mapLink(links, [BUSINESS[0], BUSINESS[1] + 46], [p[0], p[1] - 31], state[k] === "on" ? "on" : "idle", `l-b-${k}`));
 
   const pick = (workspace) => { const select = $("brain-workspace"); if ([...select.options].some((o) => o.value === workspace)) { select.value = workspace; loadBrain().catch((err) => showError(err.message)); } };
-  mapBrain(brains, NOVA[0], NOVA[1], 300, 64, "NOVA", "Chief of staff · AI Brain", "", "nova", null);
+  mapBrain(brains, NOVA[0], NOVA[1], 320, 88, "NOVA", "Chief of staff · AI Brain", "", "nova", null);
   mapBrain(brains, PERSONAL[0], PERSONAL[1], 320, 92, "Personal", "Second brain", brainText(personal), "personal", () => pick("personal"));
   mapBrain(brains, BUSINESS[0], BUSINESS[1], 320, 92, "Business", "Business brain", brainText(business), "business", () => pick("business"));
 
