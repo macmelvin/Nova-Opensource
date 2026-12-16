@@ -362,6 +362,9 @@ func sendWhatsAppMessage(client *whatsmeow.Client, store *MessageStore, recipien
 		default:
 			mediaType = whatsmeow.MediaDocument
 			mimeType = "application/octet-stream"
+			if fileExt == "pdf" {
+				mimeType = "application/pdf"
+			}
 		}
 
 		// Upload media to WhatsApp servers

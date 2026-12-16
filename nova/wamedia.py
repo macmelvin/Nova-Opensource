@@ -37,6 +37,8 @@ def sniff(data):
         return "image", "webp"
     if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
         return "audio", "wav"
+    if head[:5] == b"%PDF-":
+        return "document", "pdf"
     if head[:4] == b"OggS":
         return "audio", "ogg"
     if head[:3] == b"ID3" or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
@@ -107,7 +109,9 @@ def prepare_outgoing(data, voice=False):
         raise MediaError("Choose a file up to 30 MB.", 413)
     kind, ext = sniff(data)
     if kind is None:
-        raise MediaError("NOVA can send JPG, PNG, GIF and WebP pictures, MP4 and MOV video, and voice notes.", 415)
+        raise MediaError("NOVA can send JPG, PNG, GIF and WebP pictures, MP4 and MOV video, PDF files and voice notes.", 415)
+    if kind == "document":  # a PDF goes out as it is; NOVA never opens it
+        return "document", "pdf", data
     if voice or kind == "audio":
         if kind != "audio":
             raise MediaError("That is not a sound file.", 415)

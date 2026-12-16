@@ -507,7 +507,7 @@ async function openWaChat(accountId, chatId) {
   attach.setAttribute("aria-label", "Attach a picture or video");
   const picker = node("input");
   picker.type = "file";
-  picker.accept = "image/*,video/mp4,video/quicktime,.heic,audio/*";
+  picker.accept = "image/*,video/mp4,video/quicktime,.heic,audio/*,application/pdf,.pdf";
   picker.hidden = true;
   picker.onchange = async () => {
     const file = picker.files[0];
@@ -545,7 +545,7 @@ function draftBox(draft, ids, wish) {
   if (draft.attachment) {
     const kind = draft.attachment.kind;
     box.append(node("div", "task-meta", `${WA_KIND[kind]} · ${draft.attachment.name}${waKb(draft.attachment.size)}. Not sent until you review it and press Send.`));
-    if (draft.status !== "sent") box.append(waMediaElement(kind, `/api/wa/staged?${waQuery({ ...ids, draft: draft.id })}`));
+    if (draft.status !== "sent" && kind !== "document") box.append(waMediaElement(kind, `/api/wa/staged?${waQuery({ ...ids, draft: draft.id })}`));
   }
   const text = node("textarea");
   text.value = draft.text;

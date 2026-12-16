@@ -21,13 +21,13 @@ class SniffTest(unittest.TestCase):
         self.assertEqual(wamedia.sniff(b"\x00\x00\x00\x14ftypqt  " + b"\0" * 20), ("video", "mov"))
         self.assertEqual(wamedia.sniff(b"\x00\x00\x00\x14ftypheic" + b"\0" * 20), ("image", "heic"))
         self.assertEqual(wamedia.sniff(OPUS), ("audio", "ogg"))
-        for other in (b"<svg onload=alert(1)>", b"<html></html>", b"%PDF-1.4", b"MZ\x90\x00", b"#!/bin/sh\n", b""):
+        for other in (b"<svg onload=alert(1)>", b"<html></html>", b"MZ\x90\x00", b"#!/bin/sh\n", b""):
             self.assertEqual(wamedia.sniff(other), (None, None))
 
     def test_only_pictures_video_and_voice_notes_can_be_prepared(self):
         self.assertEqual(wamedia.prepare_outgoing(PNG), ("image", "png", PNG))
         self.assertEqual(wamedia.prepare_outgoing(MP4)[:2], ("video", "mp4"))
-        for bad in (b"<svg></svg>", b"%PDF-1.4 hello", b"", b"MZ" + b"\0" * 100):
+        for bad in (b"<svg></svg>", b"", b"MZ" + b"\0" * 100):
             with self.assertRaises(wamedia.MediaError):
                 wamedia.prepare_outgoing(bad)
         with self.assertRaises(wamedia.MediaError) as big:
@@ -76,3 +76,23 @@ class SniffTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PdfTest(unittest.TestCase):
+    PDF = b"%PDF-1.7\n" + b"0" * 40
+
+    def test_a_pdf_is_recognised_by_its_contents(self):
+        self.assertEqual(wamedia.sniff(self.PDF), ("document", "pdf"))
+
+    def test_a_pdf_is_sent_unchanged_as_a_document(self):
+        self.assertEqual(wamedia.prepare_outgoing(self.PDF), ("document", "pdf", self.PDF))
+
+    def test_a_pdf_renamed_to_a_picture_is_still_a_pdf(self):
+        self.assertEqual(wamedia.sniff(self.PDF)[1], "pdf")  # the name never decides
+
+    def test_a_pdf_is_never_shown_from_a_chat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "incoming.pdf"
+            path.write_bytes(self.PDF)
+            with self.assertRaises(wamedia.MediaError):
+                wamedia.playable(path)

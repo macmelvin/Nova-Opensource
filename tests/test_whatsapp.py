@@ -168,7 +168,7 @@ class ServiceTest(unittest.TestCase):
     def test_only_ticked_chats_non_view_only_accounts_and_real_media_can_be_attached(self):
         self.refused(lambda: self.wa.attach(self.key, "personal", "alex", "x", wa.SyntheticConnector._png()))  # not ticked
         self.allow()
-        for bad in (b"<svg onload=alert(1)>", b"%PDF-1.4 hi", b"MZ" + b"\0" * 50):
+        for bad in (b"<svg onload=alert(1)>", b"MZ" + b"\0" * 50):
             with self.assertRaises(wamedia.MediaError):
                 self.wa.attach(self.key, "personal", "alex", "x", bad)
         self.assertEqual(list(self.wa.outbox.glob("*")) if self.wa.outbox.exists() else [], [])
