@@ -647,3 +647,7 @@ audio.wa-media { width:260px; }
   color:var(--warn); text-align:center; border-bottom:1px solid var(--warn); }
 #licence-warn button { position:absolute; right:10px; top:6px; background:none; border:0; color:inherit; font-size:20px; cursor:pointer; }
 #tab-whatsapp .wa-badge-count { margin-left:auto; }
+.wa-reactions { align-self:flex-start; margin-top:3px; padding:1px 8px; border:1px solid var(--line2); border-radius:999px; font-size:13px; width:fit-content; }
+.wa-emojis { display:flex; flex-wrap:wrap; gap:2px; padding:6px 10px; border-top:1px solid var(--line2); max-height:150px; overflow:auto; }
+.wa-emojis[hidden] { display:none; }
+.wa-emojis button { border:0; background:none; font-size:20px; padding:3px 5px; cursor:pointer; }

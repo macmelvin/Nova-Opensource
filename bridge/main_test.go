@@ -61,3 +61,36 @@ func TestSentMessageIsSavedAndKeepsTheChatName(t *testing.T) {
 		t.Fatalf("got %q mine=%v name=%q", content, mine, name)
 	}
 }
+
+func TestReactionIsKeptAndCanBeTakenBack(t *testing.T) {
+	start, _ := os.Getwd()
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(start)
+	store, err := NewMessageStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	count := func() (n int) {
+		if err := store.db.QueryRow("SELECT COUNT(*) FROM reactions").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, emoji := range []string{"a", "b"} { // a second one replaces the first
+		if err := store.StoreReaction("chat", "ID1", "them", emoji); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count() != 1 {
+		t.Fatalf("want one reaction, got %d", count())
+	}
+	if err := store.StoreReaction("chat", "ID1", "them", ""); err != nil {
+		t.Fatal(err)
+	}
+	if count() != 0 {
+		t.Fatalf("want none, got %d", count())
+	}
+}

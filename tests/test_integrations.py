@@ -674,8 +674,20 @@ class BorrowedNamesTest(unittest.TestCase):
             session.execute("INSERT INTO whatsmeow_lid_map VALUES ('222222222222222', '6500000012')")
             session.commit()
             session.close()
-            senders = [m["sender"] for m in wabridge.BridgeConnector(registry).messages("account_1", "120363@g.us")]
-            self.assertEqual(senders, ["Jo Lim", "+6500000012", "Group member (…3333)"])
+            connector = wabridge.BridgeConnector(registry)
+            found = connector.messages("account_1", "120363@g.us")  # an older store: no reactions table
+            self.assertEqual([m["sender"] for m in found], ["Jo Lim", "+6500000012", "Group member (…3333)"])
+            self.assertNotIn("reactions", found[0])
+            db = sqlite3.connect(path)
+            db.execute("CREATE TABLE reactions (chat_jid TEXT, message_id TEXT, sender TEXT, emoji TEXT)")
+            db.executemany("INSERT INTO reactions VALUES ('120363@g.us', 'g0', ?, '👍')", [("a",), ("b",)])
+            db.commit()
+            db.close()
+            self.assertEqual(connector.messages("account_1", "120363@g.us")[0]["reactions"], ["👍", "👍"])
+            connector.delete_chat("account_1", "120363@g.us")
+            db = sqlite3.connect(path)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM reactions").fetchone()[0], 0)  # deleted with the chat
+            db.close()
 
     def test_a_view_only_account_is_never_used_for_names(self):
         with tempfile.TemporaryDirectory() as tmp:

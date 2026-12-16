@@ -105,6 +105,14 @@ func NewMessageStore() (*MessageStore, error) {
 
 	// Create tables if they don't exist
 	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS reactions (
+			chat_jid TEXT,
+			message_id TEXT,
+			sender TEXT,
+			emoji TEXT,
+			PRIMARY KEY (chat_jid, message_id, sender)
+		);
+
 		CREATE TABLE IF NOT EXISTS chats (
 			jid TEXT PRIMARY KEY,
 			name TEXT,
@@ -184,6 +192,18 @@ func (store *MessageStore) StoreSent(id, chatJID, sender string, timestamp time.
 	mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength := extractMediaInfo(msg)
 	return store.StoreMessage(id, chatJID, sender, extractTextContent(msg), timestamp, true,
 		mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength)
+}
+
+// StoreReaction keeps one emoji per person per message; an empty one means they took it back.
+func (store *MessageStore) StoreReaction(chatJID, messageID, sender, emoji string) error {
+	if emoji == "" {
+		_, err := store.db.Exec("DELETE FROM reactions WHERE chat_jid = ? AND message_id = ? AND sender = ?",
+			chatJID, messageID, sender)
+		return err
+	}
+	_, err := store.db.Exec("INSERT OR REPLACE INTO reactions (chat_jid, message_id, sender, emoji) VALUES (?, ?, ?, ?)",
+		chatJID, messageID, sender, emoji)
+	return err
 }
 
 // Get messages from a chat
@@ -484,6 +504,14 @@ func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *ev
 	// Save message to database
 	chatJID := msg.Info.Chat.String()
 	sender := msg.Info.Sender.User
+
+	// A reaction belongs to an earlier message: keep it beside that one, not as a message of its own.
+	if reaction := msg.Message.GetReactionMessage(); reaction != nil {
+		if err := messageStore.StoreReaction(chatJID, reaction.GetKey().GetID(), sender, reaction.GetText()); err != nil {
+			logger.Warnf("Failed to store reaction: %v", err)
+		}
+		return
+	}
 
 	// Get appropriate chat name (pass nil for conversation since we don't have one for regular messages)
 	name := GetChatName(client, messageStore, msg.Info.Chat, chatJID, nil, sender, logger)

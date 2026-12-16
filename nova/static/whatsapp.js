@@ -398,6 +398,20 @@ function waRecorder(ids, micButton) {
   };
 }
 
+const WA_EMOJIS = ["😀", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😅", "😭", "😡", "😱", "🙄", "😴", "🥳", "🤗",
+  "👍", "👎", "👌", "🙏", "👏", "💪", "🤝", "✌️", "❤️", "💔", "🔥", "🎉", "✅", "❌", "⭐", "☕"];
+
+// The emojis others (or you) put on a message, each shown once with how many.
+function waReact(bubble, reactions = []) {
+  const counts = new Map();
+  for (const one of reactions) counts.set(one, (counts.get(one) || 0) + 1);
+  const text = [...counts].map(([emoji, n]) => (n > 1 ? `${emoji} ${n}` : emoji)).join("  ");
+  let line = bubble.querySelector(".wa-reactions");
+  if (!text) { if (line) line.remove(); return; }
+  if (!line) { line = node("div", "wa-reactions"); bubble.append(line); }
+  line.textContent = text;
+}
+
 async function openWaChat(accountId, chatId) {
   const data = await waCall("messages", { account: accountId, chat: chatId });
   waOpen[accountId] = chatId;
@@ -431,14 +445,13 @@ async function openWaChat(accountId, chatId) {
   // Thread: oldest at the top, newest at the bottom, like WhatsApp.
   const thread = node("div", "wa-thread");
   thread.waChat = chatId;
-  thread.waShown = new Set();  // message ids on screen, so a refresh only adds what is new
+  thread.waShown = new Map();  // message id -> bubble on screen, so a refresh only adds what is new
   thread.waDay = "";
   thread.waAdd = (messages) => {
     let added = 0;
     for (const m of messages) {
-      if (thread.waShown.has(m.id)) continue;
+      if (thread.waShown.has(m.id)) { waReact(thread.waShown.get(m.id), m.reactions); continue; }
       if (!thread.waShown.size) thread.replaceChildren();  // drops the "no saved messages" line
-      thread.waShown.add(m.id);
       added++;
       const day = waDay(m.time);
       if (day !== thread.waDay) { thread.append(node("div", "wa-day", waDayLabel(day))); thread.waDay = day; }
@@ -448,6 +461,8 @@ async function openWaChat(accountId, chatId) {
       if (m.text) bubble.append(node("div", "wa-text", m.text));
       if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
       bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
+      waReact(bubble, m.reactions);
+      thread.waShown.set(m.id, bubble);
       thread.append(bubble);
     }
     return added;
@@ -492,12 +507,20 @@ async function openWaChat(accountId, chatId) {
   mic.title = "Record a voice note";
   mic.setAttribute("aria-label", "Record a voice note");
   waRecorder(ids, mic);
-  composer.append(attach, mic, picker, reply, sendNow);
+  const emojis = node("div", "wa-emojis");
+  emojis.hidden = true;
+  for (const one of WA_EMOJIS) {
+    emojis.append(button(one, () => { reply.setRangeText(one, reply.selectionStart, reply.selectionEnd, "end"); reply.focus(); }));
+  }
+  const smile = button("😊", () => { emojis.hidden = !emojis.hidden; reply.focus(); });
+  smile.title = "Add an emoji";
+  smile.setAttribute("aria-label", "Add an emoji");
+  composer.append(smile, attach, mic, picker, reply, sendNow);
 
   pane.replaceChildren(header, thread);
   // Drafts that still need attention (failed or unclear) sit just above the box; sent ones are already in the thread.
   for (const draft of data.drafts.slice().reverse()) if (draft.status !== "sent") pane.append(draftBox(draft, ids, reply));
-  pane.append(composer);
+  pane.append(emojis, composer);
   thread.scrollTop = thread.scrollHeight;
   reply.focus();
 }

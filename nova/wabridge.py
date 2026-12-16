@@ -266,6 +266,11 @@ class BridgeConnector(whatsapp.Connector):
             return "+%s" % number  # not in your contacts, but WhatsApp told us the number: better than "Unknown"
         return "Unknown contact (…%s)" % user[-4:]
 
+    @staticmethod
+    def _has_reactions(db):
+        """A store written by an older bridge has no reactions table."""
+        return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'reactions'").fetchone())
+
     def _member(self, user, known, borrowed):
         """A group member's name: your contacts, else what your other account calls them, else their number."""
         private = user in known["numbers"] or "%s@lid" % user in known["names"] or len(user) > 13
@@ -285,6 +290,8 @@ class BridgeConnector(whatsapp.Connector):
                 count = db.execute("SELECT COUNT(*) FROM messages WHERE chat_jid IN (%s)" % marks, ids).fetchone()[0]
                 db.execute("DELETE FROM messages WHERE chat_jid IN (%s)" % marks, ids)
                 db.execute("DELETE FROM chats WHERE jid IN (%s)" % marks, ids)
+                if self._has_reactions(db):
+                    db.execute("DELETE FROM reactions WHERE chat_jid IN (%s)" % marks, ids)
         except sqlite3.Error:
             raise whatsapp.WhatsAppError("Could not delete: the bridge store is busy or read-only.", 503)
         finally:
@@ -334,6 +341,11 @@ class BridgeConnector(whatsapp.Connector):
                     "SELECT id, sender, content, timestamp, is_from_me FROM messages "
                     "WHERE chat_jid IN (" + _marks(ids) + ") AND content IS NOT NULL AND content != '' "
                     + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()]
+            reactions = {}
+            if self._has_reactions(db):
+                for ident, emoji in db.execute("SELECT message_id, emoji FROM reactions WHERE chat_jid IN ("
+                                               + _marks(ids) + ")", ids):
+                    reactions.setdefault(str(ident), []).append(str(emoji)[:8])
         found = []
         seen = set()
         group = chat.endswith("@g.us")
@@ -358,6 +370,8 @@ class BridgeConnector(whatsapp.Connector):
                 message["media"] = {"type": media if media in wamedia.KINDS else "document",
                                     "name": re.sub(r"[^\w .()+-]", "", Path(filename).name)[:60] or media,
                                     "size": int(size) if isinstance(size, int) else 0}
+            if str(ident) in reactions:
+                message["reactions"] = reactions[str(ident)]
             found.append(message)
         return found
 
