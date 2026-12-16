@@ -364,9 +364,10 @@ class Studio:
         text = untrusted.scrub(listing)[:5000]
         parts = self.engine.stream_chat(
             [{"role": "system", "content": AI_PROMPT},
-             {"role": "user", "content": "%s\nToday is %s. Use only these facts, in under 120 words. Do "
-              "not calculate or invent dates or numbers. Keep each day word (today, tomorrow, "
-              "overdue) as given. Don't add advice or urgency.\n\n<<<\n%s\n>>>"
+             {"role": "user", "content": "%s\nToday is %s. Use only these facts, in at most two short sentences "
+              "under 40 words. Give the overview only: how many items, and which are due today or overdue, by count. "
+              "Do not name or list the items, because the list is shown below the summary. Do not repeat "
+              "the date or add advice or urgency. Do not invent dates or numbers.\n\n<<<\n%s\n>>>"
               % (ai["instruction"] or "Summarise.", self.now().strftime("%A %d %B %Y"), text)}])
         return "".join(p for p in parts if isinstance(p, str)).strip()[:3000]
 
