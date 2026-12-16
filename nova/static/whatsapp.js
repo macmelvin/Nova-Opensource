@@ -401,6 +401,28 @@ function waRecorder(ids, micButton) {
 const WA_EMOJIS = ["😀", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😅", "😭", "😡", "😱", "🙄", "😴", "🥳", "🤗",
   "👍", "👎", "👌", "🙏", "👏", "💪", "🤝", "✌️", "❤️", "💔", "🔥", "🎉", "✅", "❌", "⭐", "☕"];
 
+// Message text as plain text, except web addresses, which become links. Only http and https are linked;
+// nothing opens by itself, and the link goes to a new tab with no link back to NOVA.
+function waText(text) {
+  const box = node("div", "wa-text");
+  const pattern = /https?:\/\/[^\s<>"']+/g;
+  let last = 0, match;
+  while ((match = pattern.exec(text))) {
+    const url = match[0].replace(/[.,;:!?)\]]+$/, "");
+    box.append(document.createTextNode(text.slice(last, match.index)));
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = url;
+    box.append(link);
+    last = match.index + url.length;
+    pattern.lastIndex = last;
+  }
+  box.append(document.createTextNode(text.slice(last)));
+  return box;
+}
+
 // The emojis others (or you) put on a message, each shown once with how many.
 function waReact(bubble, reactions = []) {
   const counts = new Map();
@@ -458,7 +480,7 @@ async function openWaChat(accountId, chatId) {
       const bubble = node("div", `wa-bubble ${m.mine ? "out" : "in"}`);
       if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
       if (m.media) bubble.append(waMedia(m, ids));
-      if (m.text) bubble.append(node("div", "wa-text", m.text));
+      if (m.text) bubble.append(waText(m.text));
       if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
       bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
       waReact(bubble, m.reactions);

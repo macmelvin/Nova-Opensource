@@ -651,3 +651,4 @@ audio.wa-media { width:260px; }
 .wa-emojis { display:flex; flex-wrap:wrap; gap:2px; padding:6px 10px; border-top:1px solid var(--line2); max-height:150px; overflow:auto; }
 .wa-emojis[hidden] { display:none; }
 .wa-emojis button { border:0; background:none; font-size:20px; padding:3px 5px; cursor:pointer; }
+.wa-text a { color:inherit; text-decoration:underline; word-break:break-all; }
