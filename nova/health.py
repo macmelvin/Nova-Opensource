@@ -325,7 +325,6 @@ class Health:
             ("tasks", "Tasks", self._tasks),
             ("reminders", "Reminders", self._reminders),
             ("automations", "Automations", self._automations),
-            ("mcp", "MCP tools", self._mcp),
             ("email", "Email", lambda: self._connected("email", "Email", self.server.mail.connector)),
             ("calendar", "Calendar", lambda: self._connected("calendar", "Calendar",
                                                              self.server.calendar.connector)),

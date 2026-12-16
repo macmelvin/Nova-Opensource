@@ -135,9 +135,9 @@ class StateTest(Base):
         folder.rmdir()
         self.assertEqual(self.state("brain"), "degraded")
 
-    def test_mcp_demo_and_failure(self):
+    def test_mcp_is_hidden_from_health(self):
         self.server.hub.enable("demo", True)
-        self.assertIn(self.state("mcp"), ("demo", "degraded"))
+        self.assertNotIn("mcp", [s["id"] for s in self.look()["services"]])
 
     def test_a_damaged_file_marks_one_service_only(self):
         self.server.studio.directory.mkdir(parents=True, exist_ok=True)

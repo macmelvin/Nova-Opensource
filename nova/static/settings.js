@@ -99,8 +99,6 @@ async function loadSettings() {
       s.email.demo ? "demo" : "ok"),
     settingRow("Automations", "Run while NOVA is open, after you first unlock it.",
       "They read and report. They can't send or delete.", "ok"),
-    settingRow("MCP tools", "Local tool servers. Everything is off until you allow it.",
-      "Add servers in a terminal, in the NOVA folder: python3 -m nova.mcpctl", "ok"),
     s.whatsapp.customer
       ? settingRow("WhatsApp", "Off in customer installations.", "", "none")
       : s.whatsapp.demo

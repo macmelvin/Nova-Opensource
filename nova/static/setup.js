@@ -220,18 +220,17 @@ const acCall = async (operation, body = {}) =>
 
 function suGmailSteps() {
   const box = node("div", "steps");
-  box.append(node("p", "", "Gmail app password (about 2 minutes):"));
+  box.append(node("p", "", "Gmail: 3 steps, about 2 minutes"));
   const list = node("ol");
-  const link = node("a", "", "myaccount.google.com/apppasswords");
+  const link = node("a", "", "the App passwords page");
   link.href = "https://myaccount.google.com/apppasswords";
   link.target = "_blank";
   link.rel = "noreferrer";
   const second = node("li", "", "Open ");
-  second.append(link, ", name it NOVA and press Create.");
-  list.append(node("li", "", "In your Google Account, turn on 2-Step Verification (Security › 2-Step Verification)."), second,
-    node("li", "", "Copy the 16-letter code. Spaces don't matter."),
-    node("li", "", "Paste it into App password below, with your Gmail address. Never use your normal Google password."));
-  box.append(list, node("p", "task-meta", "No App passwords page? 2-Step Verification is off, your Google Workspace admin has blocked it, or the account uses Advanced Protection."));
+  second.append(link, ", type NOVA as the name, and press Create.");
+  list.append(node("li", "", "Turn on 2-Step Verification in your Google Account (Security)."), second,
+    node("li", "", "Copy the 16-letter code and paste it below, with your Gmail address. Never use your normal Google password."));
+  box.append(list, node("p", "task-meta", "No App passwords page? Turn on 2-Step Verification first. Work or school accounts may block it."));
   return box;
 }
 
@@ -487,7 +486,19 @@ async function suGoogleTasks(data) {
   const id = suKeep("gt-id", bkInput("text", "", { autocomplete: "off", placeholder: "Client ID (…apps.googleusercontent.com)" }));
   const secret = suKeep("gt-secret", bkInput("password", "", { autocomplete: "off", placeholder: "Client secret" }));
   const code = suKeep("gt-code", bkInput("password", "", { autocomplete: "current-password", placeholder: "Your NOVA passcode" }));
-  card.append(bkText("One-time setup on console.cloud.google.com (free): create a project, turn on the Google Tasks API, set up the consent screen with yourself as a test user, then create an OAuth client ID of type Desktop app. Paste its ID and secret here.", ""),
+  const steps = node("ol");
+  const cloud = node("a", "", "Google Cloud Console");
+  cloud.href = "https://console.cloud.google.com/";
+  cloud.target = "_blank";
+  cloud.rel = "noreferrer";
+  const first = node("li", "", "Open the ");
+  first.append(cloud, " and create a project (free).");
+  steps.append(first,
+    node("li", "", "Turn on the Google Tasks API. Also turn on the Calendar API if you want Google Calendar."),
+    node("li", "", "Set up the consent screen as External, and add your own Gmail as a test user."),
+    node("li", "", "Create credentials: OAuth client ID, type Desktop app. Copy the Client ID and the secret."));
+  card.append(node("p", "", "One-time setup (about 5 minutes):"), steps,
+    bkText("Paste the Client ID and secret below. You only do this once.", ""),
     bkField("Client ID", id), bkField("Client secret", secret), bkField("Your NOVA passcode", code),
     bkRow(waButton("Save client", async () => {
       try {
