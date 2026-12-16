@@ -5,8 +5,8 @@ NOVA never pairs by itself and never touches a bridge it did not set up for itse
   so an existing installation, such as BCOS's, can never be registered by mistake;
 - port 8080 (the bridge's default, and so possibly someone else's) is refused;
 - the bridge's database is opened read-only, and only for the chats you tick;
-- Account 2 is registered as restricted: NOVA does not read, store, summarise or send for it, unless the
-  owner switches read-and-reply on (passcode plus typed words); switching it off again deletes what NOVA kept.
+- Both accounts are read from the start. The owner can pause reading on Account 2 (passcode); pausing deletes
+  what NOVA kept for it, and while paused NOVA does not read, store, summarise or send for it.
 The bridge is an unofficial WhatsApp client. WhatsApp can suspend accounts that use one.
 """
 import json
@@ -21,8 +21,8 @@ from urllib.parse import quote
 from . import wamedia, warunner, whatsapp
 from .auth import write_private
 
-SLOTS = {"account_1": {"label": "Account 1", "restricted": False},
-         "account_2": {"label": "Account 2", "restricted": True}}
+SLOTS = {"account_1": {"label": "Account 1", "pausable": False},
+         "account_2": {"label": "Account 2", "pausable": True}}
 RESERVED_PORTS = {8080}
 RISK = ("WhatsApp does not allow unofficial apps. Linking this account through the bridge can get the "
         "number temporarily or permanently suspended, and a suspension also logs out every device on it. "
@@ -54,8 +54,8 @@ class Registry:
             return {}
 
     def restricted(self, slot):
-        """Account 2 is view only unless the owner switched read-and-reply on (passcode and typed words)."""
-        return SLOTS[slot]["restricted"] and self.load().get(slot, {}).get("access") is not True
+        """An account is read unless the owner paused it (only Account 2 can be paused)."""
+        return SLOTS[slot]["pausable"] and self.load().get(slot, {}).get("paused") is True
 
     def save(self, accounts):
         write_private(self.path, json.dumps({"accounts": accounts}, indent=2).encode())
@@ -281,7 +281,7 @@ class BridgeConnector(whatsapp.Connector):
 
     def delete_chat(self, account, chat):
         """Delete this conversation's rows from the bridge's saved copy on this computer (not from WhatsApp)."""
-        self._open(account).close()  # refuses Account 2 while it is view only, and a missing store
+        self._open(account).close()  # refuses Account 2 while it is paused, and a missing store
         ids = self._ids(account, chat)
         db = sqlite3.connect(str(self.registry.database(account)), timeout=10)
         try:
@@ -379,7 +379,7 @@ class BridgeConnector(whatsapp.Connector):
         """Fetch one picture, video or voice note through the bridge, only when asked. Nothing else is opened."""
         if not re.fullmatch(r"[\w.-]{1,120}", str(message_id)):
             raise whatsapp.WhatsAppError("That message could not be found.", 404)
-        db = self._open(account)  # refuses Account 2 while it is view only
+        db = self._open(account)  # refuses Account 2 while it is paused
         with db:
             ids = self._ids(account, chat)
             row = db.execute("SELECT COALESCE(media_type, ''), COALESCE(file_length, 0), COALESCE(filename, ''), "
@@ -442,8 +442,8 @@ class Bridge:
         return {"risk": RISK, "accept": ACCEPT, "risk_accepted": self.registry.accepted(),
                 "program": self.runner.available(), "slots": [
             {"id": slot, "label": info["label"], "restricted": self.registry.restricted(slot),
-             "restricted_by_default": info["restricted"], "name": saved.get(slot, {}).get("name") or "", "access": saved.get(slot, {}).get("access") is True,
-             "access_phrase": "READ AND REPLY ON " + info["label"].upper(), "added": slot in saved,
+             "pausable": info["pausable"], "name": saved.get(slot, {}).get("name") or "", "access": not self.registry.restricted(slot),
+             "added": slot in saved,
              "port": saved.get(slot, {}).get("port"), "folder": str(self.registry.folder(slot)),
              "link": self.runner.state(slot) if slot in saved else None,
              "store_found": self.registry.database(slot).is_file(), "phrase": "PAIR " + info["label"].upper()}
@@ -475,21 +475,17 @@ class Bridge:
         return self.status()
 
     def access(self, body):
-        """Switch read-and-reply on or off for the account that starts view only (Account 2)."""
+        """Pause or resume reading for an account that can be paused (Account 2)."""
         slot = body.get("slot")
         saved = self.registry.load()
-        if slot not in SLOTS or not SLOTS[slot]["restricted"] or slot not in saved:
+        if slot not in SLOTS or not SLOTS[slot]["pausable"] or slot not in saved:
             raise whatsapp.WhatsAppError("Add this account first.", 400)
         self.server.accounts._confirm(body.get("passcode"))
         if body.get("allow") is True:
-            if body.get("risk_ack") is not True:
-                raise whatsapp.WhatsAppError("Tick the box to confirm you want NOVA to read this account.", 400)
-            if str(body.get("confirm") or "").strip() != "READ AND REPLY ON " + SLOTS[slot]["label"].upper():
-                raise whatsapp.WhatsAppError("Type the confirmation words exactly.", 400)
-            saved[slot]["access"] = True
+            saved[slot].pop("paused", None)
         else:
-            saved[slot].pop("access", None)
-            try:  # what NOVA kept for it (ticked chats, drafts) is deleted when it goes back to view only
+            saved[slot]["paused"] = True
+            try:  # what NOVA kept for it (ticked chats, drafts) is deleted when reading is paused
                 (self.server.wa.directory / (slot + ".vault")).unlink()
             except OSError:
                 pass

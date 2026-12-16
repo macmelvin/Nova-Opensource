@@ -18,7 +18,7 @@ number you can afford to lose.
   started yourself earlier is left alone until you press **Take over**.
 - NOVA discards the bridge's output (it contains message text), opens its database read-only, and sends only
   after you confirm.
-- **Account 2 stays restricted** (view only, no AI) unless you switch that on yourself.
+- **Both accounts are read from the start.** You can pause Account 2 at any time with your passcode; pausing deletes what NOVA kept for it.
 
 ## Security finding about the original bridge (checked in its source, 2025-07 commit 7d6a06d)
 Its REST server listens on **every network interface** (`:8080`) with **no password**, so anyone on the same

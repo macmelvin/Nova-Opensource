@@ -143,7 +143,7 @@ function paintBrainMap(seen, fresh) {
   const sub = {
     calendar: settings.calendar.off ? "not connected" : settings.calendar.demo ? "demo data" : settings.calendar.can_change ? "read · asks first" : "read-only",
     email: settings.email.demo ? "demo data" : `${settings.email.accounts} account(s)`,
-    whatsapp: wa.customer ? "off in this edition" : wa.demo ? "demo data" : `${wa.accounts} linked${wa.view_only ? ` · ${wa.view_only} view only` : ""}`,
+    whatsapp: wa.customer ? "off in this edition" : wa.demo ? "demo data" : `${wa.accounts} linked${wa.view_only ? ` · ${wa.view_only} paused` : ""}`,
     auto: "runs while NOVA is open",
     chatgpt: accounts.openai && accounts.openai.has_key ? "answers inside NOVA" : "opens in your browser",
     tasks: "stored on this computer",

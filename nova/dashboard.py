@@ -103,7 +103,7 @@ def overview(server):
                      for s in snap["services"]],
         "capabilities": [{"text": t, "state": s} for t, s in capabilities(bool(added), prefs)],
         "restrictions": [
-            {"text": "Account 2 is view only unless you switch read-and-reply on yourself (enforced in code)" ,
+            {"text": "NOVA does not read Account 2 while you have paused it (enforced in code)",
              "enforced": True},
             {"text": "Nothing is sent without your confirmation of the exact text", "enforced": True},
             {"text": "No cloud AI: every answer comes from Qwen on this computer", "enforced": True},

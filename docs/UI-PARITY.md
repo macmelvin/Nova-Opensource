@@ -15,7 +15,7 @@ reference screenshot, so they take the shared look only.
 | Orb | Orb, state text (LISTENING) in the header | Static | Header shows LISTENING or THINKING; the ring turns green while listening |
 | Message box | Pill with round arrow button | Text Send button | Round gradient arrow button |
 | Top bar | Engine pill, panel toggle | None | Engine pill (Local, model) and an **Intelligence panel** |
-| Intelligence panel | Engines, AI Brain diagnostics, privacy and accounts | None | Real values: local engine, documents indexed, encryption, `external_ai: never`, `account_2: view only, no AI`, sending needs approval |
+| Intelligence panel | Engines, AI Brain diagnostics, privacy and accounts | None | Real values: local engine, documents indexed, encryption, `external_ai: never`, `account_2: read, can be paused`, sending needs approval |
 | Smart Tasks | Count cards, tabs, search, status menus, New Task, AI suggestions | Plain filtered list | All of these. Suggestions come from Smart Inbox, and nothing is saved until you press Save |
 
 ## Intentionally different
@@ -23,7 +23,7 @@ reference screenshot, so they take the shared look only.
 - "Local assistant" rather than "BCOS · Prototype": NOVA is independent.
 - Kept NOVA-only screens: Today, Calendar, Email, Memory, Automations, MCP tools, WhatsApp
   (demo), Backup, Setup & updates.
-- **Account 2:** a rule shown in the panel, not yet enforced in the WhatsApp demo; see
+- **Account 2:** read from the start by the owner's decision; can be paused. See
   [WHATSAPP-MCP-ASSESSMENT.md](WHATSAPP-MCP-ASSESSMENT.md). PriceWatch is not included.
 
 ## Checked
@@ -46,4 +46,4 @@ Setup forms keep what you type when the screen redraws (checked in the installed
 - **DORA / JARVIS:** assessed, not built as modes. DORA (business) maps to Smart Inbox, Tasks, Automation Studio and
   trackers; JARVIS (personal) maps to Chat, Today, Calendar, Email and memory. Both show "partial", no new backend.
   A real mode switch would only change the system prompt and which screen opens; recommended later, not needed now.
-- Account 2 appears as "View only · no AI". Customer edition shows WhatsApp as off.
+- Account 2 appears as "Read by NOVA (you can pause it)". Customer edition shows WhatsApp as off.

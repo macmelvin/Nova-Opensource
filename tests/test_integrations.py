@@ -369,20 +369,13 @@ class BridgeTest(AccountsTest):
         self.assertEqual(texts, ["Dinner on Saturday?", "Yes, 7pm"])
         self.assertEqual(nova.call("/api/wa/messages", {"account": "account_1", "chat": "120363@g.us"})[0], 403)
 
-    def test_account_2_is_never_opened_read_stored_summarised_or_sent_from(self):
+    def test_account_2_is_read_from_the_start(self):
         nova = self.nova()
         self.add_slot(nova, "account_2", port=18082)
         make_store(nova.server.bridge.registry, "account_2", self.ROWS)
-        with mock.patch("sqlite3.connect", side_effect=AssertionError("Account 2's database was opened")):
-            overview = nova.call("/api/wa", method="GET")[1]
-            account = overview["accounts"][0]
-            self.assertEqual((account["restricted"], account["chats"]), (True, []))
-            self.assertEqual(nova.call("/api/wa/select", {"account": "account_2", "chat": "6500000001@s.whatsapp.net",
-                                                          "allowed": True})[0], 404)
-            self.assertNotIn("Dinner", json.dumps(nova.call("/api/wa/summary", {"account": "account_2"})))
-        with self.assertRaises(whatsapp.NotSent):
-            nova.server.wa.connector.send("account_2", "6500000001@s.whatsapp.net", "hi", "k")
-        self.assertFalse(list(nova.dir.rglob("account_2.vault")))  # nothing of it stored
+        account = nova.call("/api/wa", method="GET")[1]["accounts"][0]
+        self.assertEqual(account["restricted"], False)
+        self.assertTrue(account["chats"])
 
     def test_sending_goes_to_this_accounts_own_bridge_port_only_and_failures_are_clear(self):
         nova = self.nova()
@@ -484,10 +477,14 @@ class BridgeTest(AccountsTest):
         nova.server.customer = True  # customer builds never reach WhatsApp at all
         self.assertEqual(fetch("p1")[0], 403)
 
-    def test_account_2_never_fetches_or_sends_media(self):
+    def test_a_paused_account_never_fetches_or_sends_media(self):
         nova = self.nova()
         self.add_slot(nova, "account_2", port=18082)
         chat, _ = self.media_store(nova, "account_2")
+        registry = nova.server.bridge.registry
+        saved = registry.load()
+        saved["account_2"]["paused"] = True
+        registry.save(saved)
         with self.assertRaises(whatsapp.WhatsAppError):
             nova.server.wa.connector.media("account_2", chat, "p1")
         with self.assertRaises(whatsapp.NotSent):
@@ -538,7 +535,7 @@ class DashboardTest(AccountsTest):
         self.assertEqual((d["style"], d["notify"]), (None, "off"))  # nothing is switched on until you choose
         self.assertFalse(d["release"]["ready"])
         slots = {s["id"]: s for s in d["cards"]["accounts"]["slots"]}
-        self.assertTrue(slots["account_2"]["restricted"])
+        self.assertFalse(slots["account_2"]["restricted"])  # read from the start
 
     def test_bridge_state_follows_what_is_added_and_nothing_private_is_shown(self):
         nova = self.nova()
@@ -689,12 +686,12 @@ class BorrowedNamesTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM reactions").fetchone()[0], 0)  # deleted with the chat
             db.close()
 
-    def test_a_view_only_account_is_never_used_for_names(self):
+    def test_a_paused_account_is_never_used_for_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp).resolve() / "data"
             data.mkdir()
             registry = wabridge.Registry(data)
-            registry.save({"account_1": {"port": 18081}, "account_2": {"port": 18082}})  # account 2: view only
+            registry.save({"account_1": {"port": 18081}, "account_2": {"port": 18082, "paused": True}})  # account 2: paused
             for slot, rows in (("account_1", [("6500000009@s.whatsapp.net", "6500000009")]),
                                ("account_2", [("6500000009@s.whatsapp.net", "Jo Lim")])):
                 path = registry.database(slot)
@@ -708,7 +705,7 @@ class BorrowedNamesTest(unittest.TestCase):
                 db.commit()
                 db.close()
             names = {c["id"]: c["name"] for c in wabridge.BridgeConnector(registry).chats("account_1")}
-            self.assertEqual(names["6500000009@s.whatsapp.net"], "+6500000009")  # account 2 stays unread
+            self.assertEqual(names["6500000009@s.whatsapp.net"], "+6500000009")  # paused account 2 is never used for names
 
 
 class UnreadProxyTest(AccountsTest):
@@ -934,53 +931,44 @@ class ModesAndNotifierTest(AccountsTest):
 
 
 class Account2AccessTest(AccountsTest):
-    PHRASE = "READ AND REPLY ON ACCOUNT 2"
-
     def setup_slot(self, nova):
         nova.call("/api/wa/bridgeadd", dict(slot="account_2", port=18082, risk_ack=True, passcode=PASS,
                                             confirm="PAIR ACCOUNT 2"))
         make_store(nova.server.bridge.registry, "account_2", [("6500000001@s.whatsapp.net", "6500000001", "Hi", 0)])
 
     def access(self, nova, **over):
-        body = dict(slot="account_2", allow=True, risk_ack=True, passcode=PASS, confirm=self.PHRASE)
+        body = dict(slot="account_2", allow=True, passcode=PASS)
         return nova.call("/api/wa/bridgeaccess", dict(body, **over))
 
-    def test_account_2_stays_view_only_until_the_owner_switches_it_on_with_passcode_and_words(self):
+    def test_account_2_is_read_and_can_be_paused_and_resumed_with_the_passcode(self):
         nova = self.nova()
         self.setup_slot(nova)
         connector = nova.server.wa.connector
+        self.assertTrue(connector.chats("account_2"))
+        self.assertEqual(self.access(nova, allow=False, passcode="wrong wrong wrong")[0], 403)
+        self.assertTrue(connector.chats("account_2"))  # a wrong passcode pauses nothing
+        self.assertEqual(self.access(nova, allow=False)[0], 200)
         self.assertEqual(connector.chats("account_2"), [])
-        self.assertEqual(self.access(nova, passcode="wrong wrong wrong")[0], 403)
-        self.assertEqual(self.access(nova, confirm="yes")[0], 400)
-        self.assertEqual(self.access(nova, risk_ack=False)[0], 400)
-        self.assertEqual(connector.chats("account_2"), [])  # none of those opened it
+        self.assertEqual(self.access(nova, allow=True, passcode="wrong wrong wrong")[0], 403)
         self.assertEqual(self.access(nova)[0], 200)
         self.assertTrue(connector.chats("account_2"))
-        chat = "6500000001@s.whatsapp.net"
-        nova.call("/api/wa/select", {"account": "account_2", "chat": chat, "allowed": True})
-        texts = [m["text"] for m in nova.call("/api/wa/messages", {"account": "account_2", "chat": chat})[1]["messages"]]
-        self.assertEqual(texts, ["Hi"])
-        self.assertTrue((nova.server.wa.directory / "account_2.vault").exists())
 
-    def test_switching_it_off_again_closes_it_and_deletes_what_nova_kept(self):
+    def test_pausing_deletes_what_nova_kept_and_refuses_the_chat(self):
         nova = self.nova()
         self.setup_slot(nova)
-        self.access(nova)
         chat = "6500000001@s.whatsapp.net"
         nova.call("/api/wa/select", {"account": "account_2", "chat": chat, "allowed": True})
-        status, _ = nova.call("/api/wa/bridgeaccess", {"slot": "account_2", "allow": False, "passcode": PASS})
-        self.assertEqual(status, 200)
+        self.assertEqual(self.access(nova, allow=False)[0], 200)
         self.assertEqual(nova.server.wa.connector.chats("account_2"), [])
         self.assertFalse((nova.server.wa.directory / "account_2.vault").exists())
         self.assertIn(nova.call("/api/wa/messages", {"account": "account_2", "chat": chat})[0], (403, 404))  # refused
 
-    def test_only_the_owner_account_slot_that_starts_restricted_has_this_switch(self):
+    def test_only_account_2_can_be_paused(self):
         nova = self.nova()
         nova.call("/api/wa/bridgeadd", dict(slot="account_1", port=18081, risk_ack=True, passcode=PASS,
                                             confirm="PAIR ACCOUNT 1"))
-        self.assertEqual(self.access(nova, slot="account_1")[0], 400)
-        self.assertEqual(self.access(nova)[0], 400)  # account 2 not added yet
-
+        self.assertEqual(self.access(nova, slot="account_1", allow=False)[0], 400)
+        self.assertEqual(self.access(nova, allow=False)[0], 400)  # account 2 not added yet
 
 class MarkReadTest(AccountsTest):
     def test_opening_a_chat_marks_it_read_until_something_newer_arrives(self):
@@ -1025,7 +1013,7 @@ class RenameAccountTest(AccountsTest):
         self.assertEqual(status, 200)
         names = {a["id"]: a["label"] for a in nova.server.wa.connector.accounts()}
         self.assertEqual(names["account_2"], "6500000002")
-        self.assertTrue(nova.server.wa.connector.accounts()[0]["restricted"])  # renamed, still view only
+        self.assertFalse(nova.server.wa.connector.accounts()[0]["restricted"])  # renamed, still read
         nova.call("/api/wa/bridgerename", {"slot": "account_2", "name": ""})
         self.assertEqual({a["id"]: a["label"] for a in nova.server.wa.connector.accounts()}["account_2"], "Account 2")
 
@@ -1101,10 +1089,9 @@ class SettingsWhatsAppTest(AccountsTest):
         nova.call("/api/wa/bridgeadd", dict(slot="account_2", port=18082, risk_ack=True, passcode=PASS,
                                             confirm="PAIR ACCOUNT 2"))
         self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"],
-                         {"demo": False, "customer": False, "accounts": 1, "view_only": 1})
-        nova.call("/api/wa/bridgeaccess", {"slot": "account_2", "allow": True, "risk_ack": True, "passcode": PASS,
-                                           "confirm": "READ AND REPLY ON ACCOUNT 2"})
-        self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"]["accounts"], 2)
+                         {"demo": False, "customer": False, "accounts": 2, "view_only": 0})
+        nova.call("/api/wa/bridgeaccess", {"slot": "account_2", "allow": False, "passcode": PASS})
+        self.assertEqual(nova.call("/api/settings", method="GET")[1]["whatsapp"]["accounts"], 1)  # paused one is not read
         self.assertTrue(self.nova(customer=True).call("/api/settings", method="GET")[1]["whatsapp"]["customer"])
 
 

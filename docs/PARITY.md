@@ -34,12 +34,13 @@ only · **Missing** = not built · **Unverified** = can't be confirmed.
 | NOVA UI V2.0 design | Working | Integrated in NOVA-012; [differences](UI-V2.md) |
 | What BCOS does in production today | Unverified | Not accessed |
 
-## One conflict to settle before real WhatsApp
+## WhatsApp: both accounts are read (owner decision, 2026-12-16)
 
-The behaviour specification has a hard rule: **Account 2 is never read, processed or stored by
-NOVA**, groups are excluded, and WhatsApp goes only through BCOS and BridgeGuard. The
-NOVA-009 demo offers reading and replying on *both* demo accounts, including a group. That is
-harmless with made-up data. Before any real connection, decide which rule applies.
+The original specification said Account 2 is never read. The owner decided otherwise: both
+accounts are read from the start. Account 2 can be paused at any time with the passcode;
+pausing deletes what NOVA kept for it, and a paused account is never read, stored, summarised
+or sent from. Groups are still excluded from the bridge's default, and WhatsApp goes only through
+the NOVA bridge.
 
 ## Roadmap (revised 2026-12-11)
 

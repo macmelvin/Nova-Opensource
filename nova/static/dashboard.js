@@ -57,7 +57,7 @@ async function loadDashboard() {
   const accounts = dashPanel("WhatsApp accounts", ...(c.accounts.customer
     ? [node("p", "task-meta", "WhatsApp is switched off in this edition.")]
     : c.accounts.slots.map((s) => dashRow(s.label,
-        s.restricted ? dashDot("off", s.added ? "View only · no AI" : "Not added · no AI") : dashDot(s.added ? (s.bridge_running ? "ok" : "warn") : "off", s.added ? (s.bridge_running ? "Bridge running" : "Bridge not running") : "Not added"),
+        s.restricted ? dashDot("off", s.added ? "Paused · no AI" : "Not added · no AI") : dashDot(s.added ? (s.bridge_running ? "ok" : "warn") : "off", s.added ? (s.bridge_running ? "Bridge running" : "Bridge not running") : "Not added"),
         s.restricted ? "Excluded from AI processing" : s.added ? `Port ${s.port}` : "Optional; off until you add it"))));
 
   const security = dashPanel("Security & control", ...d.security.map((s) => dashRow(s.name, dashDot(s.state, s.detail))));
@@ -78,8 +78,8 @@ async function loadDashboard() {
   // Each number as it really is now, including whether you switched read and reply on for Account 2.
   for (const slot of acc) {
     const text = !slot.added ? "Not linked"
-      : slot.restricted ? "View only · never read by AI"
-      : slot.id === "account_2" ? "Read and reply (switched on by you)" : "Through your own bridge";
+      : slot.restricted ? "Paused · never read by AI"
+      : slot.pausable ? "Read by NOVA (you can pause it)" : "Through your own bridge";
     col.append(flowBox(`WhatsApp · ${slot.label}`, text, !slot.added || slot.restricted ? "off" : slot.bridge_running ? "ok" : "warn"));
   }
   const arrow = () => node("span", "flow-arrow", "→");
