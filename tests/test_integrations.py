@@ -648,6 +648,35 @@ class BorrowedNamesTest(unittest.TestCase):
             first = {c["id"]: c["name"] for c in connector.chats("account_1")}
             self.assertEqual(first["6500000010@s.whatsapp.net"], "+6500000010")
 
+    def test_group_messages_name_the_sender(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp).resolve() / "data"
+            data.mkdir()
+            registry = wabridge.Registry(data)
+            registry.save({"account_1": {"port": 18081}})
+            path = registry.database("account_1")
+            path.parent.mkdir(parents=True)
+            db = sqlite3.connect(path)
+            db.execute("CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)")
+            db.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, sender TEXT, content TEXT, timestamp TIMESTAMP, "
+                       "is_from_me BOOLEAN, PRIMARY KEY (id, chat_jid))")
+            db.execute("INSERT INTO chats VALUES ('120363@g.us', 'Club', '2026-12-11 09:00:00+08:00')")
+            for n, sender in enumerate(("111111111111111", "222222222222222", "333333333333333")):
+                db.execute("INSERT INTO messages VALUES (?, '120363@g.us', ?, 'hi', ?, 0)",
+                           ("g%d" % n, sender, "2026-12-11 09:0%d:00+08:00" % n))
+            db.commit()
+            db.close()
+            session = sqlite3.connect(path.parent / "whatsapp.db")
+            session.execute("CREATE TABLE whatsmeow_contacts (their_jid TEXT, first_name TEXT, full_name TEXT, "
+                            "push_name TEXT, business_name TEXT)")
+            session.execute("CREATE TABLE whatsmeow_lid_map (lid TEXT, pn TEXT)")
+            session.execute("INSERT INTO whatsmeow_contacts VALUES ('111111111111111@lid', '', '', 'Jo Lim', '')")
+            session.execute("INSERT INTO whatsmeow_lid_map VALUES ('222222222222222', '6500000012')")
+            session.commit()
+            session.close()
+            senders = [m["sender"] for m in wabridge.BridgeConnector(registry).messages("account_1", "120363@g.us")]
+            self.assertEqual(senders, ["Jo Lim", "+6500000012", "Group member (…3333)"])
+
     def test_a_view_only_account_is_never_used_for_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp).resolve() / "data"

@@ -266,6 +266,14 @@ class BridgeConnector(whatsapp.Connector):
             return "+%s" % number  # not in your contacts, but WhatsApp told us the number: better than "Unknown"
         return "Unknown contact (…%s)" % user[-4:]
 
+    def _member(self, user, known, borrowed):
+        """A group member's name: your contacts, else what your other account calls them, else their number."""
+        private = user in known["numbers"] or "%s@lid" % user in known["names"] or len(user) > 13
+        label = self._label("%s@%s" % (user, "lid" if private else "s.whatsapp.net"), user, known)
+        if label.startswith("Unknown contact"):
+            return "Group member (…%s)" % user[-4:]
+        return borrowed.get(label[1:], label) if label.startswith("+") else label
+
     def delete_chat(self, account, chat):
         """Delete this conversation's rows from the bridge's saved copy on this computer (not from WhatsApp)."""
         self._open(account).close()  # refuses Account 2 while it is view only, and a missing store
@@ -328,12 +336,22 @@ class BridgeConnector(whatsapp.Connector):
                     + where + "ORDER BY timestamp DESC LIMIT 100", values).fetchall()]
         found = []
         seen = set()
+        group = chat.endswith("@g.us")
+        known = self._contacts(account) if group else None
+        borrowed, people = None, {}
         for ident, sender, content, stamp, mine, media, filename, size in reversed(rows):
             if ident in seen:  # saved under both ids
                 continue
             seen.add(ident)
             when = WHEN.search(str(stamp))
-            message = {"id": str(ident), "sender": "Me" if mine else str(sender).split("@")[0],
+            who = str(sender).split("@")[0]
+            if group and not mine and who.isdigit():  # in a group, say who it is rather than WhatsApp's private ID
+                if who not in people:
+                    if borrowed is None:
+                        borrowed = self._borrowed(account)
+                    people[who] = self._member(who, known, borrowed)
+                who = people[who]
+            message = {"id": str(ident), "sender": "Me" if mine else who,
                        "mine": bool(mine), "time": "%s %s" % when.groups() if when else str(stamp)[:16],
                        "text": content or ""}
             if media:  # only what it is; the file itself is fetched when you press Show
