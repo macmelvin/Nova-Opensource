@@ -133,7 +133,7 @@ async function drawBridge() {
   let n = {};
   try { n = await waCall("notifystatus"); } catch (err) { n = {}; }
   note.append(node("h3", "", "Notifications"),
-    node("p", "task-meta", "A macOS notification when a chat you ticked gets a new message, while NOVA is open and unlocked. Account 2 is never included. A notification banner cannot take a reply: use Quick reply below, which drafts for you to check and confirm."));
+    node("p", "task-meta", "A macOS notification when a chat you ticked gets a new message, while NOVA is open and unlocked. Paused accounts are never included. A notification banner cannot take a reply: use Quick reply below, which drafts for you to check and confirm."));
   const row = node("div", "row");
   for (const [id, label] of [["off", "Off"], ["private", "Private (chat name only)"], ["full", "Full (shows the start of the message)"]]) {
     const b = waButton(label + (n.notify === id ? " ✓" : ""), async () => { await waCall("notifyset", { mode: id }); await drawBridge(); });

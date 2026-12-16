@@ -108,7 +108,7 @@ class Notifier:
         seen, shown = dict(prefs.seen()), 0
         for account in wa.connector.accounts():
             if account.get("restricted"):
-                continue  # Account 2 is never read
+                continue  # a paused account is never read
             try:
                 names = {c["id"]: c["name"] for c in wa.connector.chats(account["id"])}
                 chats = list(wa._load(key, account["id"])["selected"])

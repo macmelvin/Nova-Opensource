@@ -88,7 +88,7 @@ async function loadDashboard() {
   row.append(col, arrow(), flowBox("NOVA", `${d.edition} edition · this computer`, "ok"), arrow(),
     flowBox("Local Qwen", `${c.engine.model || "no model"} · Chat · Smart Inbox${c.accounts.customer ? "" : " · AI Brain"}`, c.engine.ready ? "ok" : "warn"));
   flow.append(row);
-  const modesPanel = dashPanel("Notification modes", node("p", "task-meta", c.accounts.customer ? "Off in this edition." : "Shown on this Mac for chats you ticked, while NOVA is open and unlocked. Account 2 is never included."),
+  const modesPanel = dashPanel("Notification modes", node("p", "task-meta", c.accounts.customer ? "Off in this edition." : "Shown on this Mac for chats you ticked, while NOVA is open and unlocked. Paused accounts are never included."),
     ...(c.accounts.customer ? [] : [["full", "Full mode", "Chat name and the start of the message"], ["private", "Private mode", "Chat name only, no message text"], ["off", "Off", "No notifications"]].map(([id, n, t]) => {
       const row = dashRow(n, dashDot(d.notify === id ? "ok" : "off", d.notify === id ? "Selected" : ""), t);
       if (d.notify !== id) { const b = node("button", "", "Choose"); b.type = "button";
