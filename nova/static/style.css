@@ -646,3 +646,4 @@ audio.wa-media { width:260px; }
 #licence-warn { position:fixed; top:0; left:0; right:0; z-index:44; margin:0; padding:10px 40px 10px 16px; background:var(--warn-soft);
   color:var(--warn); text-align:center; border-bottom:1px solid var(--warn); }
 #licence-warn button { position:absolute; right:10px; top:6px; background:none; border:0; color:inherit; font-size:20px; cursor:pointer; }
+#tab-whatsapp .wa-badge-count { margin-left:auto; }

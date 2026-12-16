@@ -164,6 +164,7 @@ function showEmpty() {
 
 // The orb with its three connection nodes. A node opens that connection's page. Once a service is really connected,
 // its sidebar entry is tucked away (the node still opens it), and the node glows. Demo data is shown as not connected.
+// WhatsApp is the exception: it stays in the sidebar, because that is where its unread count shows.
 let hubState = null;
 function applyHub() {
   const s = hubState;
@@ -174,7 +175,8 @@ function applyHub() {
     whatsapp: s.whatsapp.customer ? "off" : s.whatsapp.demo ? "demo" : "on",
   };
   for (const key of Object.keys(state)) {
-    $(`tab-${key}`).hidden = state[key] === "on" || state[key] === "off";  // connected (or not part of this edition): out of the sidebar
+    $(`tab-${key}`).hidden = state[key] === "off" || (state[key] === "on" && key !== "whatsapp");  // connected (or not part of this edition): out of the sidebar
+    const chip = $(`tab-${key}`).querySelector(".chip"); if (chip) chip.hidden = state[key] !== "demo";
     for (const el of document.querySelectorAll(`[data-hub="${key}"]`)) {
       el.hidden = state[key] === "off";
       el.dataset.state = state[key];

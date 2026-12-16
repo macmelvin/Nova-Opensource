@@ -208,7 +208,19 @@ function waPlaceholder(id) {
 }
 
 // The chat list on the left: avatars, names and unread badges. No message text is shown for chats you have not opened.
+// The number of chats with something unread, on the sidebar button, so you see it from any page.
+function waSideCount(accounts) {
+  const tab = $("tab-whatsapp");
+  const count = accounts.reduce((sum, a) => sum + a.chats.filter((c) => c.unread).length, 0);
+  let badge = tab.querySelector(".wa-badge-count");
+  if (!count) { if (badge) badge.remove(); return; }
+  if (!badge) { badge = node("span", "wa-badge-count"); tab.append(badge); }
+  badge.textContent = count > 99 ? "99+" : String(count);
+  badge.title = `${count} unread chat${count === 1 ? "" : "s"}`;
+}
+
 function drawWaList() {
+  waSideCount($("wa-badge").hidden ? waAccounts : []);  // no count for made-up demo chats
   $("wa-f-unread").classList.toggle("on", waFilter === "unread");
   $("wa-f-waiting").classList.toggle("on", waFilter === "waiting");
   $("wa-f-groups").classList.toggle("on", waFilter === "groups");
@@ -575,15 +587,20 @@ $("wa-search-form").onsubmit = (event) => {
 };
 $("tab-whatsapp").onclick = () => showView("whatsapp");
 
-// New messages reach this computer on their own, so the screen has to look for them. Only while you can see this page,
-// and always marked as "not you", so it never keeps NOVA unlocked.
-let waChecking = false;
+// New messages reach this computer on their own, so the screen has to look for them. Only while you can see NOVA,
+// and always marked as "not you", so it never keeps NOVA unlocked. Away from this page only the sidebar count is
+// kept up to date, less often.
+let waChecking = false, waTick = 0;
 async function waRefresh() {
-  if (waChecking || document.hidden || $("whatsapp-view").hidden || !$("lock").hidden || !waAccounts.length) return;
+  if (waChecking || document.hidden || !$("lock").hidden || $("tab-whatsapp").hidden) return;
+  const here = !$("whatsapp-view").hidden && waAccounts.length > 0;
+  if (!here && waTick++ % 3) return;
   waChecking = true;
   const idle = { "X-Nova-Idle": "1" };
   try {
     const data = await (await api("/api/wa", { headers: idle })).json();
+    waSideCount(data.synthetic ? [] : data.accounts);
+    if (!here) return;
     if (JSON.stringify(data.accounts) !== JSON.stringify(waAccounts)) {
       waAccounts = data.accounts;
       drawWaList();
@@ -601,4 +618,5 @@ async function waRefresh() {
   finally { waChecking = false; }
 }
 setInterval(waRefresh, 5000);
+setTimeout(waRefresh, 1500);
 document.addEventListener("visibilitychange", waRefresh);
