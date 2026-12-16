@@ -665,3 +665,22 @@ async function waRefresh() {
 setInterval(waRefresh, 5000);
 setTimeout(waRefresh, 1500);
 document.addEventListener("visibilitychange", waRefresh);
+
+// Hover over a picture in a chat to see it large. One floating copy, shown only while the pointer is over the picture.
+let waZoom = null;
+document.addEventListener("mouseover", (event) => {
+  const picture = event.target.closest && event.target.closest(".wa-thread img.wa-media");
+  if (!picture) return;
+  if (!waZoom) {
+    waZoom = node("img", "wa-zoom");
+    waZoom.alt = "Picture, enlarged";
+    document.body.append(waZoom);
+  }
+  waZoom.src = picture.src;
+  waZoom.hidden = false;
+});
+document.addEventListener("mouseout", (event) => {
+  const picture = event.target.closest && event.target.closest(".wa-thread img.wa-media");
+  if (picture && waZoom) waZoom.hidden = true;
+});
+

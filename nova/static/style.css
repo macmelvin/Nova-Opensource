@@ -652,3 +652,5 @@ audio.wa-media { width:260px; }
 .wa-emojis[hidden] { display:none; }
 .wa-emojis button { border:0; background:none; font-size:20px; padding:3px 5px; cursor:pointer; }
 .wa-text a { color:inherit; text-decoration:underline; word-break:break-all; }
+.wa-zoom { position:fixed; left:50%; top:50%; transform:translate(-50%, -50%); max-width:min(90vw, 900px); max-height:90vh; z-index:1000; border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.5); pointer-events:none; background:var(--bg, #fff); }
+.wa-zoom[hidden] { display:none; }
