@@ -42,7 +42,7 @@ function deviceRows(s) {
       : `Not run here. ${d.why}`, "", d.scheduling ? "ok" : "off"),
     settingRow("Remote access", !r.enabled ? "Off. Only this computer can reach NOVA."
         : r.listening ? `On for paired devices at ${r.address}` : "Switched on. Restart NOVA to open it.",
-      r.enabled ? "" : "Advanced. Turning it on is deliberately done in Terminal: cd /Applications/NOVA.app/Contents/Resources/app && python3 -m nova.remote", r.enabled ? "ok" : "off"),
+      r.enabled ? "" : "Advanced. Turning it on is deliberately done in Terminal. This checks what is still needed: cd /Applications/NOVA.app/Contents/Resources/app && NOVA_HOME=\"$HOME/Library/Application Support/NOVA\" /usr/bin/python3 -B -m nova.remote", r.enabled ? "ok" : "off"),
   ];
   // Shutting devices out is offered here; letting them in is not.
   if (s.on_this_computer !== false) {

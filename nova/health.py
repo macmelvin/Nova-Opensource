@@ -279,7 +279,7 @@ class Health:
             return _service("remote", "Remote access", UNSET, "Off. Only this computer can reach NOVA.")
         if not status["listening"]:
             return _service("remote", "Remote access", DOWN, "Switched on, but not listening.",
-                            "Restart NOVA. To see why: python3 -m nova.remote")
+                            "Restart NOVA. To see why, run the command on the Remote access card in Settings.")
         return _service("remote", "Remote access", OK, "Encrypted. %s paired."
                         % _plural(len(status["devices"]), "device"))
 
