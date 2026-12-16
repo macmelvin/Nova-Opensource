@@ -170,7 +170,7 @@ class InstallTest(unittest.TestCase):
     def test_the_service_has_its_own_model_server(self):
         found = service.Supervisor(temp(self)).environment()
         self.assertEqual(found["NOVA_OLLAMA_URL"], "http://127.0.0.1:11435")
-        self.assertEqual(found["NOVA_KEEP_ALIVE"], "2m")
+        self.assertEqual(found["NOVA_KEEP_ALIVE"], "30m")
 
     def test_logs_are_trimmed(self):
         log = temp(self) / "nova.log"

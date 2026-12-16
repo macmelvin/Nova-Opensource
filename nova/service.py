@@ -30,7 +30,7 @@ BUNDLED = Path(__file__).resolve().parent.parent
 LABEL = os.environ.get("NOVA_SERVICE_LABEL", "local.nova.service")
 RESTART = 75  # NOVA asks to be started again (update, restore)
 LOG_LIMIT = 5 * 1024 * 1024
-DEFAULTS = {"port": 8830, "ollama_port": 11435, "keep_alive": "2m"}
+DEFAULTS = {"port": 8830, "ollama_port": 11435, "keep_alive": "30m"}
 
 
 def home():
