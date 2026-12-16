@@ -418,19 +418,29 @@ async function openWaChat(accountId, chatId) {
 
   // Thread: oldest at the top, newest at the bottom, like WhatsApp.
   const thread = node("div", "wa-thread");
-  let lastDay = "";
-  for (const m of data.messages) {
-    const day = waDay(m.time);
-    if (day !== lastDay) { thread.append(node("div", "wa-day", waDayLabel(day))); lastDay = day; }
-    const bubble = node("div", `wa-bubble ${m.mine ? "out" : "in"}`);
-    if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
-    if (m.media) bubble.append(waMedia(m, ids));
-    if (m.text) bubble.append(node("div", "wa-text", m.text));
-    if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
-    bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
-    thread.append(bubble);
-  }
-  if (!data.messages.length) thread.append(node("div", "wa-empty", "No saved messages in this conversation yet."));
+  thread.waChat = chatId;
+  thread.waShown = new Set();  // message ids on screen, so a refresh only adds what is new
+  thread.waDay = "";
+  thread.waAdd = (messages) => {
+    let added = 0;
+    for (const m of messages) {
+      if (thread.waShown.has(m.id)) continue;
+      if (!thread.waShown.size) thread.replaceChildren();  // drops the "no saved messages" line
+      thread.waShown.add(m.id);
+      added++;
+      const day = waDay(m.time);
+      if (day !== thread.waDay) { thread.append(node("div", "wa-day", waDayLabel(day))); thread.waDay = day; }
+      const bubble = node("div", `wa-bubble ${m.mine ? "out" : "in"}`);
+      if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
+      if (m.media) bubble.append(waMedia(m, ids));
+      if (m.text) bubble.append(node("div", "wa-text", m.text));
+      if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
+      bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
+      thread.append(bubble);
+    }
+    return added;
+  };
+  if (!thread.waAdd(data.messages)) thread.append(node("div", "wa-empty", "No saved messages in this conversation yet."));
 
   // Composer: type, press Enter or Send. What you type is exactly what is sent.
   const composer = node("div", "wa-composer");
@@ -564,3 +574,31 @@ $("wa-search-form").onsubmit = (event) => {
   });
 };
 $("tab-whatsapp").onclick = () => showView("whatsapp");
+
+// New messages reach this computer on their own, so the screen has to look for them. Only while you can see this page,
+// and always marked as "not you", so it never keeps NOVA unlocked.
+let waChecking = false;
+async function waRefresh() {
+  if (waChecking || document.hidden || $("whatsapp-view").hidden || !$("lock").hidden || !waAccounts.length) return;
+  waChecking = true;
+  const idle = { "X-Nova-Idle": "1" };
+  try {
+    const data = await (await api("/api/wa", { headers: idle })).json();
+    if (JSON.stringify(data.accounts) !== JSON.stringify(waAccounts)) {
+      waAccounts = data.accounts;
+      drawWaList();
+    }
+    for (const [account, chat] of Object.entries(waOpen)) {
+      const thread = waColumn(account).pane.querySelector(".wa-thread");
+      if (!thread || thread.waChat !== chat) continue;
+      const fresh = await (await api("/api/wa/messages", { method: "POST",
+        headers: { ...idle, "Content-Type": "application/json" }, body: JSON.stringify({ account, chat }) })).json();
+      if (waOpen[account] !== chat || !thread.isConnected) continue;  // you moved on while it loaded
+      const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
+      if (thread.waAdd(fresh.messages) && atEnd) thread.scrollTop = thread.scrollHeight;
+    }
+  } catch { /* NOVA busy or restarting: the next look tries again */ }
+  finally { waChecking = false; }
+}
+setInterval(waRefresh, 5000);
+document.addEventListener("visibilitychange", waRefresh);
