@@ -193,8 +193,8 @@ body.replying .hero-orb { animation:orb-breathe 1.6s ease-in-out infinite; }
 #quick-input, #memory-input { flex:1; min-width:0; }
 #task-filters { display:flex; flex-wrap:wrap; gap:8px; padding:10px max(18px, calc((100% - var(--wide)) / 2)) 0; }
 #task-filters select, #task-filters input { font-size:13px; padding:5px 9px; }
-#task-list, #memory-list { flex:1; overflow-y:auto; padding:4px max(18px, calc((100% - var(--wide)) / 2)) 28px; display:flex; flex-direction:column; }
-#task-list > *, #memory-list > * { flex-shrink:0; }
+#task-list, #memory-list, #second-list { flex:1; overflow-y:auto; padding:4px max(18px, calc((100% - var(--wide)) / 2)) 28px; display:flex; flex-direction:column; }
+#task-list > *, #memory-list > *, #second-list > * { flex-shrink:0; }
 #task-list h2, .brief-card h2, .settings-group { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:18px 0 6px; }
 #task-list h2.overdue, .brief-card.overdue h2 { color:var(--bad); }
 #task-list ul, #memory-list ul { list-style:none; margin:0; padding:0; }
@@ -668,7 +668,8 @@ audio.wa-media { width:260px; }
 
 /* WhatsApp message actions: ⋯ menu, selection bar, Starred list */
 .wa-msg-actions { display: inline-block; margin-left: 6px; }
-.wa-msg-actions > summary { cursor: pointer; list-style: none; opacity: .5; padding: 0 4px; }
+.wa-msg-actions > summary { cursor: pointer; list-style: none; color: var(--muted, #8a8a99); font-size: 16px; line-height: 1; padding: 4px 8px; border-radius: 6px; user-select: none; }
+.wa-msg-actions > summary:hover, .wa-msg-actions > summary:focus-visible { background: rgba(127,127,127,.18); color: var(--text); }
 .wa-msg-actions[open] > .wa-menu { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 4px;
   background: var(--panel, #fff); border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px; min-width: 200px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 .wa-menu .wa-reaction-pick { display: flex; gap: 2px; flex-wrap: wrap; }
@@ -681,3 +682,18 @@ audio.wa-media { width:260px; }
 .wa-starred-row { border-bottom: 1px solid var(--line, #eee); padding-bottom: 6px; }
 .wa-starred-row p { margin: 2px 0; }
 .wa-forward { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; margin: 8px 0; }
+
+/* Second Brain page */
+#second-form, .second-search { padding:14px max(18px, calc((100% - var(--wide)) / 2)) 0; }
+#second-form { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#second-form #second-text { flex:1 1 100%; resize:vertical; min-height:70px; }
+#second-form #second-tags { flex:1 1 200px; }
+#second-form #second-files { flex:1 1 220px; min-width:0; }
+.second-search { display:flex; flex-direction:column; gap:8px; }
+.second-search #second-query { width:100%; }
+#second-list { gap:12px; }
+.second-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+.second-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.second-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.second-file { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+.second-picture { max-width:100%; max-height:70vh; height:auto; border-radius:10px; object-fit:contain; }
