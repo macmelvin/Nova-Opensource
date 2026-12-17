@@ -503,6 +503,9 @@ nav { flex: none; overflow: visible; }
 .wa-side { min-height:0; overflow-y:auto; padding:0 6px; border-right:1px solid var(--line); }
 .wa-searchbar { display:flex; gap:6px; padding:10px 10px 4px; }
 .wa-searchbar input { flex:1; min-width:0; }
+.wa-searchrow { display:flex; gap:10px; align-items:center; padding:10px 10px 4px; flex-wrap:wrap; }
+.wa-searchrow .wa-searchbar { flex:1 1 300px; padding:0; min-width:0; }
+.wa-searchrow #wa-filter { flex:1 1 200px; min-width:0; }
 #wa-results { padding:0 10px; max-height:30vh; overflow:auto; }
 .wa-tools { padding:10px 10px 4px; display:flex; gap:8px; }
 .wa-tools input { flex:1; min-width:0; }

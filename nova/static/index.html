@@ -258,6 +258,13 @@
       <div class="wa-shell">
         <div class="wa-bar">
           <div id="wa-ready">
+            <div class="wa-searchrow">
+              <form id="wa-search-form" class="wa-searchbar">
+                <input id="wa-query" maxlength="100" placeholder="Search messages · 搜索消息" aria-label="Search messages">
+                <button id="wa-search" type="submit">Search</button>
+              </form>
+              <input id="wa-filter" maxlength="60" placeholder="Search chats by name" aria-label="Search chats by name">
+            </div>
             <details class="wa-newchat">
               <summary>Start a new chat with a phone number</summary>
               <form id="wa-new-form" class="wa-newchat-form">
@@ -271,14 +278,9 @@
               </form>
               <div id="wa-find-results"></div>
             </details>
-            <form id="wa-search-form" class="wa-searchbar">
-              <input id="wa-query" maxlength="100" placeholder="Search messages · 搜索消息" aria-label="Search messages">
-              <button id="wa-search" type="submit">Search</button>
-            </form>
             <div id="wa-results"></div>
           </div>
           <div class="wa-tools">
-            <input id="wa-filter" maxlength="60" placeholder="Search chats by name" aria-label="Search chats by name">
             <div class="wa-chips" role="group" aria-label="Show">
               <button id="wa-f-unread" type="button" class="on">Unread</button>
               <button id="wa-f-waiting" type="button" title="One-to-one chats from the last 30 days where the latest message is theirs">Not replied</button>
