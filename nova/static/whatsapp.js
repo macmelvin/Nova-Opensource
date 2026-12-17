@@ -737,19 +737,34 @@ function waFillNewChatAccounts() {
   if (keep) select.value = keep;
 }
 
+async function startNewChat(accountId, number) {
+  const chat = await waCall("newchat", { account: accountId, number });
+  const account = waAccounts.find((a) => a.id === accountId);
+  if (account && !account.chats.some((c) => c.id === chat.id)) {
+    account.chats.unshift({ id: chat.id, name: chat.name, group: false, selected: true, unread: 0, waiting: false, preview: "", time: "" });
+  }
+  await openWaChat(accountId, chat.id);
+}
+
 $("wa-new-form").onsubmit = (event) => {
   event.preventDefault();
   waRun($("wa-new-start"), async () => {
     const accountId = $("wa-new-account").value;
     const number = $("wa-new-number").value.trim();
     if (!accountId || !number) return showError("Choose an account and type a phone number.");
-    const chat = await waCall("newchat", { account: accountId, number });
-    const account = waAccounts.find((a) => a.id === accountId);
-    if (account && !account.chats.some((c) => c.id === chat.id)) {
-      account.chats.unshift({ id: chat.id, name: chat.name, group: false, selected: true, unread: 0, waiting: false, preview: "", time: "" });
-    }
+    await startNewChat(accountId, number);
     $("wa-new-number").value = "";
-    await openWaChat(accountId, chat.id);
+  });
+};
+
+$("wa-find-form").onsubmit = (event) => {
+  event.preventDefault();
+  waRun($("wa-find-start"), async () => {
+    const { results } = await waCall("findcontact", { query: $("wa-find-name").value.trim() });
+    $("wa-find-results").replaceChildren(...(results.length ? results.map((r) => {
+      const button = waButton(`${r.name} · ${r.number} (${r.label})`, () => startNewChat(r.account, r.number));
+      return button;
+    }) : [node("p", "task-meta", "No saved contact has that name. Type their number above instead.")]));
   });
 };
 

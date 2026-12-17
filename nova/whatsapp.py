@@ -60,6 +60,10 @@ class Connector:
         """[{id, name, group, unread}] — names only, no message text."""
         raise NotImplementedError
 
+    def contact_names(self, account):
+        """{jid: saved name} for this account's contacts. Names only."""
+        return {}
+
     def messages(self, account, chat):
         """[{id, sender, mine, time, text}] oldest first; time is "YYYY-MM-DD HH:MM"."""
         raise NotImplementedError
@@ -138,6 +142,9 @@ class SyntheticConnector(Connector):
 
     def accounts(self):
         return [{"id": k, "label": v["label"], "number": v["number"]} for k, v in self.data.items()]
+
+    def contact_names(self, account):
+        return {c_id: c["name"] for c_id, c in self.data[account]["chats"].items() if not c["group"]}
 
     def chats(self, account):
         return [{"id": k, "name": v["name"], "group": v["group"], "unread": v["unread"],
@@ -551,6 +558,20 @@ class WhatsApp:
             self._save(key, account, state)
             return draft
 
+    def find_contact(self, key, query):
+        """Saved contacts whose name contains the text, from every account that is not paused. Names only."""
+        if not isinstance(query, str) or not 0 < len(query.strip()) <= 100:
+            raise WhatsAppError("Type a name, up to 100 characters.")
+        wanted, found = query.strip().casefold(), []
+        for account in self.connector.accounts():
+            if account.get("restricted"):
+                continue
+            for jid, name in sorted(self.connector.contact_names(account["id"]).items(), key=lambda item: item[1].casefold()):
+                number = jid.split("@")[0]
+                if jid.endswith("@s.whatsapp.net") and re.fullmatch(r"[0-9]{7,15}", number) and wanted in str(name).casefold():
+                    found.append({"account": account["id"], "label": account["label"], "name": str(name)[:60], "number": number})
+        return found[:20]
+
     def new_chat(self, key, account, number):
         """Start a conversation with a phone number. Nothing is sent until you approve a message in it."""
         info = self._account(account)
@@ -857,6 +878,8 @@ def handle(service, key, engine, operation, body):
         return service.select_many(key, account, body.get("chats"), body.get("allowed") is True)
     if operation == "compose":
         return service.compose(key, account, chat, body.get("text"))
+    if operation == "findcontact":
+        return {"results": service.find_contact(key, body.get("query"))}
     if operation == "newchat":
         return service.new_chat(key, account, body.get("number"))
     if operation == "edit":

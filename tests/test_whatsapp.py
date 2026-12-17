@@ -534,3 +534,19 @@ class NewChatTest(ServiceTest):
         self.assertTrue(token)
         with self.assertRaises(wa.WhatsAppError):  # changed text needs a new review
             self.wa.approve(self.key, "personal", chat, d["id"], "changed")
+
+
+class FindContactTest(ServiceTest):
+    def test_a_name_finds_the_number_to_start_a_chat_with(self):
+        self.wa.select(self.key, "personal", "alex", True)  # any chat, for setup
+        self.link.data["personal"]["chats"]["6598765432@s.whatsapp.net"] = {
+            "name": "Rebecca Lim", "group": False, "unread": 0, "messages": []}
+        found = self.wa.find_contact(self.key, "rebecca")
+        self.assertEqual(found, [{"account": "personal", "label": found[0]["label"], "name": "Rebecca Lim",
+                                  "number": "6598765432"}])
+
+    def test_groups_and_empty_names_are_never_listed(self):
+        self.link.data["personal"]["chats"]["12345@g.us"] = {"name": "Family", "group": True, "unread": 0, "messages": []}
+        self.assertEqual(self.wa.find_contact(self.key, "family"), [])
+        with self.assertRaises(wa.WhatsAppError):
+            self.wa.find_contact(self.key, "   ")

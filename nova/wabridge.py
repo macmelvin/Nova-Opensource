@@ -228,6 +228,12 @@ class BridgeConnector(whatsapp.Connector):
                     found.setdefault(number, name.strip())
         return found
 
+    def contact_names(self, account):
+        """Saved names of this account's contacts. Nothing for a paused account."""
+        if account not in self._slots() or self.registry.restricted(account):
+            return {}
+        return dict(self._contacts(account)["names"])
+
     def _contacts(self, account):
         """Names the bridge's own session store knows (read-only). Empty when it has none."""
         path = self.registry.folder(account) / "store" / "whatsapp.db"
