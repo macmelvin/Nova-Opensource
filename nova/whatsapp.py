@@ -417,9 +417,15 @@ class WhatsApp:
                 return item
         raise WhatsAppError("That conversation is not in this account.", 404)
 
+    def _info_for(self, state, account, chat):
+        """A chat's details: a chat you started yourself (no history yet), or one the bridge knows."""
+        if chat in state.get("new_chats", {}):
+            return {"id": chat, "name": state["new_chats"][chat], "group": False}
+        return self._chat_info(account, chat)
+
     def _selected(self, state, account, chat):
         """The conversation, only if the owner has allowed it."""
-        info = self._chat_info(account, chat)
+        info = self._info_for(state, account, chat)
         if chat not in state["selected"]:
             raise WhatsAppError("You haven't allowed NOVA to read that conversation.", 403)
         return info
@@ -455,8 +461,8 @@ class WhatsApp:
 
     def select(self, key, account, chat, allowed):
         with self.lock:
-            self._chat_info(account, chat)
             state = self._load(key, account)
+            self._info_for(state, account, chat)
             if allowed:
                 state["selected"].setdefault(chat, [])
             else:  # forget its messages and any drafts at once
@@ -545,6 +551,22 @@ class WhatsApp:
             self._save(key, account, state)
             return draft
 
+    def new_chat(self, key, account, number):
+        """Start a conversation with a phone number. Nothing is sent until you approve a message in it."""
+        info = self._account(account)
+        if info.get("restricted"):
+            raise WhatsAppError("NOVA never sends from this account.", 403)
+        digits = re.sub(r"[\s+()-]", "", str(number or ""))
+        if not re.fullmatch(r"[0-9]{7,15}", digits):
+            raise WhatsAppError("Type the phone number with its country code, digits only, for example 6598765432.")
+        chat = digits + "@s.whatsapp.net"
+        with self.lock:
+            state = self._load(key, account)
+            state.setdefault("new_chats", {})[chat] = digits
+            state["selected"].setdefault(chat, [])
+            self._save(key, account, state)
+        return {"id": chat, "name": digits}
+
     def compose(self, key, account, chat, text):
         """A message you typed yourself. It is a draft like any other, so every send check still applies."""
         if not isinstance(text, str) or not 0 < len(text.strip()) <= MAX_TEXT:
@@ -574,8 +596,8 @@ class WhatsApp:
         if confirmed is not True:
             raise WhatsAppError("Confirm the deletion first.", 400)
         with self.lock:
-            self._chat_info(account, chat)
             state = self._load(key, account)
+            self._info_for(state, account, chat)
             if chat not in state["selected"]:
                 raise WhatsAppError("Tick this conversation before deleting its messages.", 403)
             if any(d["chat"] == chat and d["status"] == "sending" for d in state["drafts"].values()):
@@ -737,7 +759,7 @@ class WhatsApp:
             token = secrets.token_urlsafe(24)
             self.approvals[token] = (account, chat, draft_id, _fingerprint(text, draft.get("attachment")),
                                      time.time() + APPROVAL_SECONDS)
-            sender, recipient = self._account(account), self._chat_info(account, chat)
+            sender, recipient = self._account(account), self._info_for(state, account, chat)
             return {"approval": token, "from": "%s %s" % (sender["label"], sender["number"]),
                     "to": recipient["name"], "group": recipient["group"], "text": draft["text"],
                     "attachment": ({k: draft["attachment"][k] for k in ("kind", "name", "size")}
@@ -835,6 +857,8 @@ def handle(service, key, engine, operation, body):
         return service.select_many(key, account, body.get("chats"), body.get("allowed") is True)
     if operation == "compose":
         return service.compose(key, account, chat, body.get("text"))
+    if operation == "newchat":
+        return service.new_chat(key, account, body.get("number"))
     if operation == "edit":
         return service.edit(key, account, chat, draft, body.get("text"))
     if operation == "delete":

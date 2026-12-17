@@ -167,6 +167,7 @@ async function loadWhatsApp(settings = true) {
     return;
   }
   waAccounts = data.accounts;
+  waFillNewChatAccounts();
   $("wa-badge").hidden = !data.synthetic;
   const chip = document.querySelector("#tab-whatsapp .chip"); if (chip) chip.hidden = !data.synthetic;
   $("wa-note").textContent = data.synthetic ? "Made-up messages. No real number is connected and nothing is sent."
@@ -471,6 +472,10 @@ async function openWaChat(accountId, chatId) {
       if (chat.group && !m.mine) bubble.append(node("div", "wa-from", m.sender));
       if (m.media) bubble.append(waMedia(m, ids));
       if (m.text) bubble.append(waText(m.text));
+      if (m.text && !m.mine) {
+        const found = waSuggestEvent(m.text, new Date(m.time));
+        if (found) bubble.append(waButton(`Add to calendar: ${found.start.slice(0, 16)}`, () => openEventDialog(null, found)));
+      }
       if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
       bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
       waReact(bubble, m.reactions);
@@ -532,7 +537,7 @@ async function openWaChat(accountId, chatId) {
   pane.replaceChildren(header, thread);
   // Drafts that still need attention (failed or unclear) sit just above the box; sent ones are already in the thread.
   for (const draft of data.drafts.slice().reverse()) if (draft.status !== "sent") pane.append(draftBox(draft, ids, reply));
-  pane.append(emojis, composer);
+  pane.append(emojis, quickReplies(reply), composer);
   thread.scrollTop = thread.scrollHeight;
   reply.focus();
 }
@@ -638,6 +643,7 @@ async function waRefresh() {
     if (!here) return;
     if (JSON.stringify(data.accounts) !== JSON.stringify(waAccounts)) {
       waAccounts = data.accounts;
+      waFillNewChatAccounts();
       drawWaList();
     }
     for (const [account, chat] of Object.entries(waOpen)) {
@@ -674,3 +680,110 @@ document.addEventListener("mouseout", (event) => {
   if (picture && waZoom) waZoom.hidden = true;
 });
 
+
+// Quick replies: saved phrases on this computer. Tapping one only fills the reply box; you still press Send.
+const WA_QUICK_KEY = "nova.waQuickReplies";
+const WA_QUICK_DEFAULT = ["Thanks, I'll get back to you.", "Yes, that works.", "Can we talk later?"];
+
+function waQuickList() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WA_QUICK_KEY) || "null");
+    return Array.isArray(saved) ? saved.filter((x) => typeof x === "string" && x) : WA_QUICK_DEFAULT.slice();
+  } catch (err) { return WA_QUICK_DEFAULT.slice(); }
+}
+
+function waQuickSave(list) {
+  localStorage.setItem(WA_QUICK_KEY, JSON.stringify(list.slice(0, 20)));
+}
+
+function quickReplies(replyBox) {
+  const row = node("div", "wa-quick");
+  const list = waQuickList();
+  for (const phrase of list) {
+    const chip = node("span", "wa-quick-chip");
+    const use = waButton(phrase.length > 40 ? phrase.slice(0, 40) + "…" : phrase, () => {
+      replyBox.value = phrase;
+      replyBox.focus();
+    });
+    use.title = "Put this in the reply box. You still press Send.";
+    const remove = waButton("×", () => { waQuickSave(waQuickList().filter((x) => x !== phrase)); row.replaceWith(quickReplies(replyBox)); });
+    remove.setAttribute("aria-label", "Remove quick reply");
+    chip.append(use, remove);
+    row.append(chip);
+  }
+  const add = node("input");
+  add.placeholder = "New quick reply";
+  add.maxLength = 200;
+  add.setAttribute("aria-label", "New quick reply");
+  const save = waButton("Save quick reply", () => {
+    const text = add.value.trim();
+    if (!text) return;
+    waQuickSave([...waQuickList(), text]);
+    row.replaceWith(quickReplies(replyBox));
+  });
+  row.append(add, save);
+  return row;
+}
+
+// Start a chat with a phone number. It opens an empty chat; nothing is sent until you approve a message in it.
+function waFillNewChatAccounts() {
+  const select = $("wa-new-account");
+  const keep = select.value;
+  select.replaceChildren(...waAccounts.filter((a) => !a.restricted && a.number !== "bridge not started").map((a) => {
+    const option = node("option", "", a.label);
+    option.value = a.id;
+    return option;
+  }));
+  if (keep) select.value = keep;
+}
+
+$("wa-new-form").onsubmit = (event) => {
+  event.preventDefault();
+  waRun($("wa-new-start"), async () => {
+    const accountId = $("wa-new-account").value;
+    const number = $("wa-new-number").value.trim();
+    if (!accountId || !number) return showError("Choose an account and type a phone number.");
+    const chat = await waCall("newchat", { account: accountId, number });
+    const account = waAccounts.find((a) => a.id === accountId);
+    if (account && !account.chats.some((c) => c.id === chat.id)) {
+      account.chats.unshift({ id: chat.id, name: chat.name, group: false, selected: true, unread: 0, waiting: false, preview: "", time: "" });
+    }
+    $("wa-new-number").value = "";
+    await openWaChat(accountId, chat.id);
+  });
+};
+
+// Finds a simple date and time in a message, such as "tomorrow 7pm", "Sat 3pm" or "20 Dec at 2:30pm".
+// Only a suggestion: the calendar dialog still shows it and waits for you to save.
+const WA_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+function waSuggestEvent(text, base = new Date()) {
+  const lower = String(text || "").toLowerCase();
+  const time = lower.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+  if (!time) return null;
+  let hour = Number(time[1]) % 12 + (time[3] === "pm" ? 12 : 0);
+  const minute = Number(time[2] || 0);
+  if (Number(time[1]) < 1 || Number(time[1]) > 12 || minute > 59) return null;
+  const day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  let found = false;
+  if (/\btoday\b/.test(lower)) found = true;
+  if (/\b(tomorrow|tmr|tmrw)\b/.test(lower)) { day.setDate(day.getDate() + 1); found = true; }
+  const weekday = lower.match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
+  if (!found && weekday) {
+    const want = WA_DAYS.indexOf(weekday[1]);
+    day.setDate(day.getDate() + ((want - day.getDay() + 7) % 7 || 7));
+    found = true;
+  }
+  const dated = lower.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/);
+  if (!found && dated) {
+    const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(dated[2]);
+    day.setMonth(month, Number(dated[1]));
+    if (day < base) day.setFullYear(day.getFullYear() + 1);
+    found = true;
+  }
+  if (!found) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  const start = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())} ${pad(hour)}:${pad(minute)}`;
+  const endHour = (hour + 1) % 24;
+  const end = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())} ${pad(endHour)}:${pad(minute)}`;
+  return { title: String(text).replace(/\s+/g, " ").trim().slice(0, 60), start, end };
+}

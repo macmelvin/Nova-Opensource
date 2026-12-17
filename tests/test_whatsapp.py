@@ -510,3 +510,27 @@ class LoginServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewChatTest(ServiceTest):
+    def test_a_new_number_becomes_a_chat_you_can_draft_in(self):
+        self.wa.new_chat(self.key, "personal", "+65 9876 5432")
+        state = self.wa._load(self.key, "personal")
+        self.assertIn("6598765432@s.whatsapp.net", state["selected"])
+        d = self.wa.compose(self.key, "personal", "6598765432@s.whatsapp.net", "Hello")
+        self.assertEqual(d["status"], "draft")
+        self.assertEqual(d["text"], "Hello")
+
+    def test_bad_numbers_are_refused(self):
+        for bad in ("", "abc", "123", "1" * 16, "65 98 abc"):
+            with self.assertRaises(wa.WhatsAppError):
+                self.wa.new_chat(self.key, "personal", bad)
+
+    def test_a_new_chat_still_needs_approval_before_anything_is_sent(self):
+        self.wa.new_chat(self.key, "personal", "6598765432")
+        chat = "6598765432@s.whatsapp.net"
+        d = self.wa.compose(self.key, "personal", chat, "Hi there")
+        token = self.wa.approve(self.key, "personal", chat, d["id"], d["text"])["approval"]
+        self.assertTrue(token)
+        with self.assertRaises(wa.WhatsAppError):  # changed text needs a new review
+            self.wa.approve(self.key, "personal", chat, d["id"], "changed")
