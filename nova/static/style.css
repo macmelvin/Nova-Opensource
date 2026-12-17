@@ -658,3 +658,7 @@ audio.wa-media { width:260px; }
 .wa-quick { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:4px 0; }
 .wa-quick-chip { display:inline-flex; gap:2px; align-items:center; }
 .wa-quick input { min-width:180px; }
+.wa-newchat { margin:6px 0; font-size:13px; }
+.wa-newchat summary { cursor:pointer; color:var(--muted, #667); padding:4px 0; }
+.wa-newchat-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px 0; }
+.wa-newchat-form input { flex:1 1 260px; min-width:0; }
