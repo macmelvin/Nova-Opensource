@@ -64,6 +64,10 @@ class Connector:
         """{jid: saved name} for this account's contacts. Names only."""
         return {}
 
+    def act(self, account, action, body):
+        """Delete for everyone, or react, on one message through the bridge. Raises WhatsAppError if refused."""
+        raise WhatsAppError("This account cannot do that here.", 403)
+
     def messages(self, account, chat):
         """[{id, sender, mine, time, text}] oldest first; time is "YYYY-MM-DD HH:MM"."""
         raise NotImplementedError
@@ -142,6 +146,9 @@ class SyntheticConnector(Connector):
 
     def accounts(self):
         return [{"id": k, "label": v["label"], "number": v["number"]} for k, v in self.data.items()]
+
+    def act(self, account, action, body):
+        self.acted = getattr(self, "acted", []) + [(account, action, body)]  # made-up data: nothing leaves this computer
 
     def contact_names(self, account):
         return {c_id: c["name"] for c_id, c in self.data[account]["chats"].items() if not c["group"]}
@@ -487,10 +494,87 @@ class WhatsApp:
             if marker:  # opening a chat marks it read here, until something newer arrives
                 state.setdefault("seen", {})[chat] = marker
                 self._save(key, account, state)
-            messages = [dict(m, hidden_from_ai=untrusted.REMOVED in untrusted.scrub(m["text"]))
-                        for m in state["selected"][chat]]
+            hidden, starred = set(state.get("hidden", [])), state.get("starred", {})
+            messages = [dict(m, hidden_from_ai=untrusted.REMOVED in untrusted.scrub(m["text"]), starred=m["id"] in starred)
+                        for m in state["selected"][chat] if m["id"] not in hidden]
             drafts = [d for d in state["drafts"].values() if d["chat"] == chat]
             return {"messages": messages, "drafts": sorted(drafts, key=lambda d: d["created"])}
+
+    def _message(self, key, account, chat, message_id):
+        """One message from this conversation, as NOVA holds it. Raises if it is not there."""
+        state = self._sync(key, account)
+        self._selected(state, account, chat)
+        if not isinstance(message_id, str) or not message_id:
+            raise WhatsAppError("Choose a message first.", 400)
+        for m in state["selected"][chat]:
+            if m["id"] == message_id:
+                return m
+        raise WhatsAppError("That message is not in this conversation.", 404)
+
+    def delete_for_me(self, key, account, chat, message_id):
+        """Hides the message in NOVA only. WhatsApp and the other person are not touched."""
+        with self.lock:
+            self._message(key, account, chat, message_id)
+            state = self._load(key, account)
+            state.setdefault("hidden", [])
+            if message_id not in state["hidden"]:
+                state["hidden"].append(message_id)
+            self._save(key, account, state)
+        return {"deleted": True}
+
+    def delete_for_everyone(self, key, account, chat, message_id, confirmed):
+        """Recalls a message you sent, on WhatsApp, for everyone in the chat. It cannot be undone."""
+        if confirmed is not True:
+            raise WhatsAppError("Confirm the deletion first.", 400)
+        with self.lock:
+            message = self._message(key, account, chat, message_id)
+            if not message.get("mine"):
+                raise WhatsAppError("You can only delete messages you sent.", 403)
+            self.connector.act(account, "revoke", {"recipient": chat, "message_id": message_id})
+            state = self._load(key, account)
+            state.setdefault("hidden", [])
+            if message_id not in state["hidden"]:
+                state["hidden"].append(message_id)
+            self._save(key, account, state)
+        return {"deleted": True}
+
+    def star(self, key, account, chat, message_id, on):
+        with self.lock:
+            message = self._message(key, account, chat, message_id)
+            state = self._load(key, account)
+            starred = state.setdefault("starred", {})
+            if on is True:
+                starred[message_id] = {"chat": chat, "text": message["text"][:300], "time": message["time"],
+                                       "name": self._info_for(state, account, chat).get("name", "")}
+            else:
+                starred.pop(message_id, None)
+            self._save(key, account, state)
+        return {"starred": on is True}
+
+    def starred(self, key):
+        """Starred messages from every account, newest first. Text and times only."""
+        found = []
+        for account in self.connector.accounts():
+            if account.get("restricted"):
+                continue
+            state = self._load(key, account["id"])
+            for message_id, info in state.get("starred", {}).items():
+                found.append(dict(info, id=message_id, account=account["id"]))
+        return sorted(found, key=lambda i: i["time"], reverse=True)
+
+    REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+    def react(self, key, account, chat, message_id, reaction):
+        """A reaction to one message, one-to-one chats only. An empty reaction takes it back."""
+        with self.lock:
+            message = self._message(key, account, chat, message_id)
+            if reaction not in self.REACTIONS and reaction != "":
+                raise WhatsAppError("Choose one of the reactions offered.", 400)
+            if self._info_for(self._load(key, account), account, chat).get("group"):
+                raise WhatsAppError("Reactions in group chats are not supported yet.", 400)
+            self.connector.act(account, "react", {"recipient": chat, "message_id": message_id, "reaction": reaction,
+                                                  "mine": bool(message.get("mine"))})
+        return {"reacted": reaction}
 
     def search(self, key, query):
         if not isinstance(query, str) or not 0 < len(query.strip()) <= 100:
@@ -880,6 +964,16 @@ def handle(service, key, engine, operation, body):
         return service.compose(key, account, chat, body.get("text"))
     if operation == "findcontact":
         return {"results": service.find_contact(key, body.get("query"))}
+    if operation == "hide":
+        return service.delete_for_me(key, account, chat, body.get("message"))
+    if operation == "revoke":
+        return service.delete_for_everyone(key, account, chat, body.get("message"), body.get("confirmed"))
+    if operation == "star":
+        return service.star(key, account, chat, body.get("message"), body.get("on"))
+    if operation == "starred":
+        return {"starred": service.starred(key)}
+    if operation == "react":
+        return service.react(key, account, chat, body.get("message"), body.get("reaction", ""))
     if operation == "newchat":
         return service.new_chat(key, account, body.get("number"))
     if operation == "edit":

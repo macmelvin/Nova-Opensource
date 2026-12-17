@@ -665,3 +665,19 @@ audio.wa-media { width:260px; }
 .wa-newchat summary { cursor:pointer; color:var(--muted, #667); padding:4px 0; }
 .wa-newchat-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px 0; }
 .wa-newchat-form input { flex:1 1 260px; min-width:0; }
+
+/* WhatsApp message actions: ⋯ menu, selection bar, Starred list */
+.wa-msg-actions { display: inline-block; margin-left: 6px; }
+.wa-msg-actions > summary { cursor: pointer; list-style: none; opacity: .5; padding: 0 4px; }
+.wa-msg-actions[open] > .wa-menu { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 4px;
+  background: var(--panel, #fff); border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px; min-width: 200px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+.wa-menu .wa-reaction-pick { display: flex; gap: 2px; flex-wrap: wrap; }
+.wa-menu a { display: block; padding: 4px 8px; }
+.wa-bubble.starred::after { content: "★"; margin-left: 4px; font-size: .8em; }
+.wa-bubble.selected { outline: 2px solid var(--accent, #2b7fff); outline-offset: 2px; }
+.wa-select-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; margin-bottom: 8px;
+  border: 1px solid var(--line, #ddd); border-radius: 8px; }
+.wa-starred { display: grid; gap: 8px; margin: 8px 0; }
+.wa-starred-row { border-bottom: 1px solid var(--line, #eee); padding-bottom: 6px; }
+.wa-starred-row p { margin: 2px 0; }
+.wa-forward { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; margin: 8px 0; }

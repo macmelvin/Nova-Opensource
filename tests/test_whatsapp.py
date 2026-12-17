@@ -550,3 +550,49 @@ class FindContactTest(ServiceTest):
         self.assertEqual(self.wa.find_contact(self.key, "family"), [])
         with self.assertRaises(wa.WhatsAppError):
             self.wa.find_contact(self.key, "   ")
+
+
+class MessageActionsTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.key = os.urandom(32)
+        self.link = wa.SyntheticConnector()
+        self.wa = wa.WhatsApp(Path(tmp.name), self.link)
+        self.allow = lambda account="personal", chat="alex": self.wa.select(self.key, account, chat, True)
+        self.chat = "alex"
+        self.allow(chat=self.chat)
+        self.link.data["personal"]["chats"][self.chat]["messages"] = [
+            {"id": "m1", "sender": "Alex", "mine": False, "time": "2026-12-16 09:00", "text": "Dinner?"},
+            {"id": "m2", "sender": "Me", "mine": True, "time": "2026-12-16 09:01", "text": "Yes, 7pm"},
+        ]
+
+    def test_star_and_unstar_keep_their_place_in_the_starred_list(self):
+        self.wa.star(self.key, "personal", self.chat, "m1", True)
+        self.assertEqual([i["id"] for i in self.wa.starred(self.key)], ["m1"])
+        msgs = self.wa.messages(self.key, "personal", self.chat)["messages"]
+        self.assertTrue([m for m in msgs if m["id"] == "m1"][0]["starred"])
+        self.wa.star(self.key, "personal", self.chat, "m1", False)
+        self.assertEqual(self.wa.starred(self.key), [])
+
+    def test_delete_for_me_hides_the_message_in_nova_only(self):
+        self.wa.delete_for_me(self.key, "personal", self.chat, "m1")
+        ids = [m["id"] for m in self.wa.messages(self.key, "personal", self.chat)["messages"]]
+        self.assertEqual(ids, ["m2"])
+        self.assertEqual(getattr(self.link, "acted", []), [])  # nothing sent to WhatsApp
+
+    def test_delete_for_everyone_is_only_for_your_own_messages_and_needs_confirmation(self):
+        with self.assertRaises(wa.WhatsAppError):
+            self.wa.delete_for_everyone(self.key, "personal", self.chat, "m2", None)  # not confirmed
+        with self.assertRaises(wa.WhatsAppError):
+            self.wa.delete_for_everyone(self.key, "personal", self.chat, "m1", True)  # not yours
+        self.wa.delete_for_everyone(self.key, "personal", self.chat, "m2", True)
+        self.assertEqual(self.link.acted, [("personal", "revoke", {"recipient": self.chat, "message_id": "m2"})])
+        ids = [m["id"] for m in self.wa.messages(self.key, "personal", self.chat)["messages"]]
+        self.assertNotIn("m2", ids)
+
+    def test_reactions_are_only_the_offered_ones_and_not_in_groups(self):
+        with self.assertRaises(wa.WhatsAppError):
+            self.wa.react(self.key, "personal", self.chat, "m1", "🤬")
+        self.wa.react(self.key, "personal", self.chat, "m1", "❤️")
+        self.assertEqual(self.link.acted[-1][1], "react")

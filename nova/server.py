@@ -22,6 +22,7 @@ from .mcpclient import MCPError
 from . import wamedia, whatsapp
 from .auth import Auth, AuthError
 from .extract import draft_task
+from .secondbrain import MAX_FILE as SECOND_MAX_FILE, SecondBrain, SecondBrainError
 from .memory import approved as memory_approved
 from .memory import (MemoryError_, MemoryStore, blocked_reason, context_block, handle_command,
                      parse_command, should_pin)
@@ -41,6 +42,7 @@ FILES = {
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
+    "/secondbrain.js": ("secondbrain.js", "text/javascript; charset=utf-8"),
     "/brain.js": ("brain.js", "text/javascript; charset=utf-8"),
     "/notes.js": ("notes.js", "text/javascript; charset=utf-8"),
     "/health.js": ("health.js", "text/javascript; charset=utf-8"),
@@ -188,6 +190,7 @@ class NovaServer(ThreadingHTTPServer):
         self.tasks = tasks or TaskStore(store.directory / "tasks")
         self.schedule = briefing.Schedule(self.tasks.directory)
         self.memory = memory or MemoryStore(store.directory / "memory")
+        self.second = SecondBrain(store.directory / "second")
         self.voice = voice or Voice()
         self.brain = brain or knowledge.Brain(store.directory / "brain", store.directory)
         self.web = web or websearch.Web(store.directory)
@@ -428,6 +431,60 @@ class Handler(BaseHTTPRequestHandler):
         if key is None:
             self._error(403, "WhatsApp needs a passcode.")
         return key
+
+    def _second_get(self):
+        url = urlsplit(self.path)
+        one = lambda name: parse_qs(url.query).get(name, [""])[0]
+        try:
+            if url.path == "/api/second":
+                return self._json(200, self.server.second.list(one("q"), one("tag")))
+            if url.path == "/api/second/file":
+                data, ctype, name = self.server.second.file(one("id"), one("file"))
+                disposition = "inline" if ctype.startswith("image/") else "attachment"  # never run or render a PDF or video here
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition", '%s; filename="%s"' % (disposition, name.replace('"', "")))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        except SecondBrainError as err:
+            return self._error(err.code, str(err))
+        self._error(404, "Not found.")
+
+    def _second_post(self):
+        url = urlsplit(self.path)
+        one = lambda name: parse_qs(url.query).get(name, [""])[0]
+        try:
+            if url.path == "/api/second/file":  # raw bytes, checked by what is inside
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = 0
+                if not 0 < length <= SECOND_MAX_FILE:
+                    self.close_connection = True
+                    return self._error(413, "Choose a file up to 20 MB.")
+                stored = self.server.second.add_file(one("id"), one("name"), self.rfile.read(length))
+                return self._json(200, stored)
+            body = self._body()
+            if body is None:
+                return
+            if url.path == "/api/second/item":
+                return self._json(200, self.server.second.add(body.get("text"), body.get("tags")))
+            if url.path == "/api/second/update":
+                fields = {k: body[k] for k in ("text", "tags", "pinned") if k in body}
+                return self._json(200, self.server.second.update(str(body.get("id", "")), fields))
+            if url.path == "/api/second/delete":
+                self.server.second.delete(str(body.get("id", "")))
+                return self._json(200, {"deleted": True})
+            if url.path == "/api/second/filedelete":
+                self.server.second.delete_file(str(body.get("id", "")), str(body.get("file", "")))
+                return self._json(200, {"deleted": True})
+        except SecondBrainError as err:
+            return self._error(err.code, str(err))
+        self._error(404, "Not found.")
 
     def _wa_attach(self):
         """A picture, video or voice note as raw bytes. It becomes a draft; nothing is sent."""
@@ -963,6 +1020,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(403, "Local requests only.")
         if self._locked():
             return
+        if urlsplit(self.path).path.startswith("/api/second"):
+            return self._second_get()
         if self.path == "/api/auth":
             configured = self.server.auth.configured()
             return self._json(200, {"configured": configured, "unlocked": bool(
@@ -1038,6 +1097,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if urlsplit(self.path).path == "/api/voice/transcribe":
             return self._transcribe()
+        if urlsplit(self.path).path.startswith("/api/second"):
+            return self._second_post()
         if urlsplit(self.path).path == "/api/wa/attach":
             return self._wa_attach()
         if urlsplit(self.path).path == "/api/licence/customer":

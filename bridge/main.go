@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"strconv"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -15,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -278,6 +278,13 @@ type SendMessageResponse struct {
 }
 
 // SendMessageRequest represents the request body for the send message API
+type MessageActionRequest struct {
+	Recipient string `json:"recipient"`
+	MessageID string `json:"message_id"`
+	Reaction  string `json:"reaction,omitempty"`
+	Sender    string `json:"sender,omitempty"` // empty for your own message; the friend's number for theirs
+}
+
 type SendMessageRequest struct {
 	Recipient string `json:"recipient"`
 	Message   string `json:"message"`
@@ -819,6 +826,53 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 			Success: success,
 			Message: message,
 		})
+	})
+
+	// Delete a message you sent, for everyone in the chat (WhatsApp's own "delete for everyone").
+	http.HandleFunc("/api/revoke", func(w http.ResponseWriter, r *http.Request) {
+		var req MessageActionRequest
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req.MessageID == "" {
+			http.Error(w, "Bad request", http.StatusBadRequest)
+			return
+		}
+		chat, err := types.ParseJID(req.Recipient)
+		if err != nil {
+			http.Error(w, "Bad chat", http.StatusBadRequest)
+			return
+		}
+		if _, err := client.SendMessage(context.Background(), chat, client.BuildRevoke(chat, types.EmptyJID, types.MessageID(req.MessageID))); err != nil {
+			json.NewEncoder(w).Encode(SendMessageResponse{Success: false, Message: err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(SendMessageResponse{Success: true, Message: "Deleted for everyone"})
+	})
+
+	// React to a message with one emoji, or take the reaction back when it is empty.
+	http.HandleFunc("/api/react", func(w http.ResponseWriter, r *http.Request) {
+		var req MessageActionRequest
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || req.MessageID == "" {
+			http.Error(w, "Bad request", http.StatusBadRequest)
+			return
+		}
+		chat, err := types.ParseJID(req.Recipient)
+		if err != nil {
+			http.Error(w, "Bad chat", http.StatusBadRequest)
+			return
+		}
+		sender := types.EmptyJID
+		if req.Sender != "" {
+			if sender, err = types.ParseJID(req.Sender); err != nil {
+				http.Error(w, "Bad sender", http.StatusBadRequest)
+				return
+			}
+		}
+		if _, err := client.SendMessage(context.Background(), chat, client.BuildReaction(chat, sender, types.MessageID(req.MessageID), req.Reaction)); err != nil {
+			json.NewEncoder(w).Encode(SendMessageResponse{Success: false, Message: err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(SendMessageResponse{Success: true, Message: "Reaction sent"})
 	})
 
 	// Handler for downloading media

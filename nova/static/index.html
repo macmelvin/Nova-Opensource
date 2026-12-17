@@ -29,6 +29,7 @@
       <div class="side-label nav-label">Workspace</div>
       <button id="tab-today" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg><span>Today</span></button>
       <button id="tab-memory" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Memory</span></button>
+      <button id="tab-second" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Second Brain</span></button>
       <button id="tab-mcp" type="button" aria-current="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></svg><span>MCP tools</span></button>
       <div class="side-label nav-label">NOVA</div>
       <button id="tab-backup" type="button" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>Backup &amp; Recovery</span></button>
@@ -144,6 +145,21 @@
       <section id="task-list"><p class="empty">Loading…</p></section>
       <aside id="task-suggest" aria-label="Suggestions from Smart Inbox" hidden></aside>
     </div>
+  </main>
+  <main id="second-view" hidden>
+    <header><h1 class="heading">Second Brain</h1><span class="note" id="second-count"></span></header>
+    <form id="second-form" class="second-form">
+      <textarea id="second-text" rows="3" maxlength="4000" placeholder="Write a note, or leave it empty and add a picture, PDF or short video" aria-label="New note"></textarea>
+      <input id="second-tags" maxlength="200" placeholder="Tags, separated by commas, e.g. visa, travel" aria-label="Tags">
+      <input id="second-files" type="file" accept="image/*,application/pdf,video/mp4,video/quicktime" multiple aria-label="Add files">
+      <button type="submit">Save</button>
+    </form>
+    <div class="second-search">
+      <input id="second-query" maxlength="100" placeholder="Search notes, tags and file names" aria-label="Search the Second Brain">
+      <div id="second-tagchips" class="wa-chips" role="group" aria-label="Tags"></div>
+    </div>
+    <p class="hint">Stored only on this computer. Pictures show here; PDFs and videos open as downloads. Nothing here is sent to the AI.</p>
+    <section id="second-list"><p class="empty">Loading…</p></section>
   </main>
   <main id="memory-view" hidden>
     <header><h1 class="heading">Memory</h1><label class="inline note"><input id="memory-enabled" type="checkbox"> Use memory</label></header>
@@ -286,6 +302,7 @@
               <button id="wa-f-waiting" type="button" title="One-to-one chats from the last 30 days where the latest message is theirs">Not replied</button>
               <button id="wa-f-groups" type="button">Groups</button>
               <button id="wa-f-all" type="button">All</button>
+              <button id="wa-f-starred" type="button">Starred</button>
             </div>
           </div>
         </div>
@@ -511,5 +528,6 @@
   <script src="/shell.js"></script>
   <script src="/intel.js"></script>
   <script src="/dashboard.js"></script>
+  <script src="/secondbrain.js"></script>
 </body>
 </html>

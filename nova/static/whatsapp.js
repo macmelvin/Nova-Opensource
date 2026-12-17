@@ -478,6 +478,12 @@ async function openWaChat(accountId, chatId) {
       }
       if (m.hidden_from_ai) bubble.append(node("div", "warn", "Contains text aimed at an AI. That part is hidden from Qwen."));
       bubble.append(node("div", "wa-time", String(m.time).slice(11, 16)));
+      bubble.append(waActions(accountId, chatId, m));
+      if (m.starred) bubble.classList.add("starred");
+      bubble.onclick = (event) => {
+        if (waSelection.on && !event.target.closest("button, a, details")) waToggleSelect(accountId, chatId, m.id, bubble);
+      };
+      if (waSelection.on && waSelection.ids.has(m.id)) bubble.classList.add("selected");
       waReact(bubble, m.reactions);
       thread.waShown.set(m.id, bubble);
       thread.append(bubble);
@@ -802,3 +808,130 @@ function waSuggestEvent(text, base = new Date()) {
   const end = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())} ${pad(endHour)}:${pad(minute)}`;
   return { title: String(text).replace(/\s+/g, " ").trim().slice(0, 60), start, end };
 }
+
+// Message actions: a "⋯" menu on each message. Anything that reaches a friend (delete for everyone, reactions)
+// needs a second tap. Forwarding only fills the reply box: you still press Send yourself.
+const WA_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+let waSelection = { on: false, account: "", chat: "", ids: new Set() };
+
+function waButtonTwoStep(label, confirmLabel, action) {
+  // The first tap asks; the second tap does it. No browser pop-up needed.
+  let armed = false;
+  const button = waButton(label, async () => {
+    if (!armed) { armed = true; button.textContent = confirmLabel; return; }
+    armed = false;
+    await action();
+  });
+  return button;
+}
+
+function waActions(accountId, chatId, m) {
+  const box = node("details", "wa-msg-actions");
+  box.append(node("summary", "", "⋯"));
+  const menu = node("div", "wa-menu");
+  const ids = { account: accountId, chat: chatId, message: m.id };
+  const refresh = () => openWaChat(accountId, chatId).catch((err) => showError(err.message));
+  const act = (label, fn) => menu.append(waButton(label, async () => {
+    try { await fn(); box.open = false; } catch (err) { showError(err.message); }
+  }));
+  act(m.starred ? "Unstar" : "Star", () => waCall("star", { ...ids, on: !m.starred }).then(refresh));
+  act("Copy", () => navigator.clipboard.writeText(m.text || ""));
+  act("Select", () => { waSelectStart(accountId, chatId); waToggleSelect(accountId, chatId, m.id, null); refresh(); });
+  if (m.media) {
+    const download = node("a", "", "Save to Downloads");
+    download.href = `/api/wa/file?${waQuery({ account: accountId, chat: chatId, id: m.id })}`;
+    download.download = "";
+    menu.append(download);
+  }
+  if (m.text) act("Forward…", () => waForward(accountId, chatId, m));
+  const picks = node("div", "wa-reaction-pick");
+  for (const emoji of WA_REACTIONS) {
+    picks.append(waButtonTwoStep(emoji, `Tap ${emoji} again to react`, () =>
+      waCall("react", { ...ids, reaction: emoji }).then(() => { box.open = false; refresh(); }).catch((err) => showError(err.message))));
+  }
+  menu.append(picks);
+  if (m.mine) {
+    menu.append(waButtonTwoStep("Delete for everyone", "Tap again to delete for everyone", () =>
+      waCall("revoke", { ...ids, confirmed: true }).then(refresh).catch((err) => showError(err.message))));
+  }
+  menu.append(waButtonTwoStep("Delete for me", "Tap again to hide it in NOVA", () =>
+    waCall("hide", ids).then(refresh).catch((err) => showError(err.message))));
+  box.append(menu);
+  return box;
+}
+
+async function waForward(accountId, chatId, m) {
+  const account = waAccounts.find((a) => a.id === accountId);
+  const targets = (account?.chats || []).filter((c) => c.id !== chatId);
+  const pick = node("div", "wa-forward");
+  pick.append(node("p", "task-meta", "Forward to (opens that chat with the text ready; press Send there):"));
+  for (const c of targets.slice(0, 30)) {
+    pick.append(waButton(c.name, async () => {
+      await waCall("select", { account: accountId, chat: c.id, allowed: true });
+      await waCall("compose", { account: accountId, chat: c.id, text: m.text });
+      await openWaChat(accountId, c.id);
+    }));
+  }
+  pick.append(waButton("Cancel", async () => pick.remove()));
+  $("wa-bridge")?.before(pick);
+}
+
+// Select several messages in one chat, then act on them together from the bar above the thread.
+function waSelectStart(accountId, chatId) {
+  if (waSelection.chat !== chatId) waSelection = { on: true, account: accountId, chat: chatId, ids: new Set() };
+  waSelection.on = true;
+}
+
+function waToggleSelect(accountId, chatId, id, bubble) {
+  waSelectStart(accountId, chatId);
+  if (waSelection.ids.has(id)) waSelection.ids.delete(id); else waSelection.ids.add(id);
+  if (bubble) bubble.classList.toggle("selected", waSelection.ids.has(id));
+  waRenderSelectBar();
+}
+
+function waRenderSelectBar() {
+  document.querySelector(".wa-select-bar")?.remove();
+  if (!waSelection.on) return;
+  const bar = node("div", "wa-select-bar");
+  const count = waSelection.ids.size;
+  bar.append(node("span", "", `${count} selected`));
+  const each = async (fn) => {
+    if (!count) return;
+    try {
+      for (const id of waSelection.ids) await fn(id);
+      waClearSelection();
+      await openWaChat(waSelection.account, waSelection.chat);
+    } catch (err) { showError(err.message); }
+  };
+  bar.append(waButton("Copy", async () => {
+    const texts = [...document.querySelectorAll(".wa-bubble.selected .wa-text")].map((el) => el.textContent);
+    await navigator.clipboard.writeText(texts.join("\n"));
+  }));
+  bar.append(waButton("Star", () => each((id) => waCall("star", { account: waSelection.account, chat: waSelection.chat, message: id, on: true }))));
+  bar.append(waButtonTwoStep("Delete for me", "Tap again to hide them in NOVA", () =>
+    each((id) => waCall("hide", { account: waSelection.account, chat: waSelection.chat, message: id }))));
+  bar.append(waButton("Done", async () => { waClearSelection(); await openWaChat(waSelection.account, waSelection.chat); }));
+  document.querySelector(".wa-thread")?.before(bar);
+}
+
+function waClearSelection() {
+  waSelection = { on: false, account: "", chat: "", ids: new Set() };
+  document.querySelector(".wa-select-bar")?.remove();
+}
+
+// Starred messages from every account, in one list. Text and times only.
+async function waShowStarred() {
+  const data = await waCall("starred");
+  const panel = node("div", "wa-starred");
+  panel.append(node("p", "task-meta", data.starred.length ? "Starred messages" : "Nothing starred yet. Use ⋯ on a message, then Star."));
+  for (const item of data.starred.slice(0, 200)) {
+    const row = node("div", "wa-starred-row");
+    row.append(node("span", "task-meta", `${item.name || "Chat"} · ${String(item.time).slice(0, 16)}`), node("p", "", item.text));
+    row.append(waButton("Open chat", () => openWaChat(item.account, item.chat)));
+    panel.append(row);
+  }
+  panel.append(waButton("Close", async () => panel.remove()));
+  $("wa-results").replaceChildren(panel);
+}
+
+$("wa-f-starred").onclick = () => waShowStarred().catch((err) => showError(err.message));

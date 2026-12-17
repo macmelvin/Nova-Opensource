@@ -228,6 +228,27 @@ class BridgeConnector(whatsapp.Connector):
                     found.setdefault(number, name.strip())
         return found
 
+    def act(self, account, action, body):
+        """Ask the bridge to delete a message for everyone, or react. Only for accounts NOVA may use."""
+        if account not in self._slots() or self.registry.restricted(account):
+            raise whatsapp.WhatsAppError("NOVA never acts on this account.", 403)
+        path = {"revoke": "revoke", "react": "react"}.get(action)
+        if action == "react" and not body.get("sender") and body.get("mine") is False:
+            body = dict(body, sender=body["recipient"])  # their message: the sender is the chat's number
+        if not path:
+            raise whatsapp.WhatsAppError("Not supported.", 400)
+        request = self._request(account, path, body)
+        try:
+            with self.urlopen(request, timeout=30) as reply:
+                answer = json.loads(reply.read() or b"{}")
+        except urllib.error.URLError as err:
+            if isinstance(err.reason, (ConnectionRefusedError, socket.gaierror)):
+                raise whatsapp.WhatsAppError("The bridge is not running.", 503)
+            raise whatsapp.WhatsAppError("WhatsApp did not answer. Check your phone.", 502)
+        if answer.get("success") is not True:
+            raise whatsapp.WhatsAppError("WhatsApp refused it. Check your phone.", 502)
+        return answer
+
     def contact_names(self, account):
         """Saved names of this account's contacts. Nothing for a paused account."""
         if account not in self._slots() or self.registry.restricted(account):
