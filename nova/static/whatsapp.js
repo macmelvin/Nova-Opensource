@@ -857,6 +857,16 @@ function waActions(accountId, chatId, m) {
   menu.append(waButtonTwoStep("Delete for me", "Tap again to hide it in NOVA", () =>
     waCall("hide", ids).then(refresh).catch((err) => showError(err.message))));
   box.append(menu);
+  // The menu is placed on screen from the button's position, so it is never hidden below the chat.
+  box.addEventListener("toggle", () => {
+    if (!box.open) return;
+    const at = box.querySelector("summary").getBoundingClientRect();
+    const height = menu.offsetHeight || 260;
+    const top = at.bottom + height + 8 > window.innerHeight ? at.top - height - 4 : at.bottom + 4;
+    menu.style.position = "fixed";
+    menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 220))}px`;
+    menu.style.top = `${Math.max(8, top)}px`;
+  });
   return box;
 }
 
